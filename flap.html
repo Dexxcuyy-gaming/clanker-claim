@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flap Farm — Dispatch + Withdraw</title>
+<style>
+  body{font-family:system-ui,-apple-system,sans-serif;background:#0f1115;color:#e8eaed;margin:0;padding:16px;max-width:640px;margin:0 auto}
+  h1{font-size:20px;margin:8px 0 4px}
+  .sub{color:#9aa0a6;font-size:13px;margin-bottom:16px;line-height:1.5}
+  button{background:#f0b90b;color:#111;border:0;border-radius:10px;padding:12px 16px;font-size:15px;font-weight:600;cursor:pointer;width:100%}
+  button:disabled{opacity:.45;cursor:default}
+  button.sec{background:#2a2f3a;color:#e8eaed}
+  .card{background:#1a1e27;border:1px solid #2a2f3a;border-radius:14px;padding:14px;margin:12px 0}
+  .name{font-size:17px;font-weight:700}
+  .meta{color:#9aa0a6;font-size:12px;word-break:break-all;margin:2px 0 8px}
+  .stat{font-size:14px;margin:3px 0}
+  .stat b{color:#f0b90b}
+  .row{display:flex;gap:8px;margin-top:10px}
+  .row button{flex:1}
+  .step{background:#141820;border:1px solid #2a2f3a;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.6;margin:12px 0}
+  .warn{color:#f28b82}
+  #log{font-size:12px;color:#9aa0a6;white-space:pre-wrap;margin-top:12px}
+  a{color:#8ab4f8}
+</style>
+</head>
+<body>
+<h1>Flap Farm — Dispatch + Withdraw</h1>
+<div class="sub">Urutan per token: <b>1)</b> buy 100.000 token di halaman Flap-nya (link di kartu), <b>2)</b> balik ke sini pencet <b>Dispatch</b>, <b>3)</b> pencet <b>Withdraw</b>, <b>4)</b> jual balik tokennya di Flap. Jangan jeda lama antara buy dan dispatch.</div>
+<button id="connect">Connect Wallet (BSC)</button>
+<div id="cards"></div>
+<div class="step">Status "Pending" = BNB yang ngendap di TaxProcessor. "Shares" harus 0 sebelum lu buy — kalau sudah di atas 0 dan bukan dari buy lu, skip token itu. Cap belanja buy: 0,00067 BNB per token (1,2× dari 0,00056). Kalau quote Flap lebih mahal dari itu, berhenti.</div>
+<div id="log"></div>
+<script>
+const RPC="https://bsc-dataseed.binance.org";
+const TOKENS=[
+ {n:"1 · 羊羔子", tok:"0xfa876d7c2ba88a26b50e590807bb1a31d9c27777", tp:"0xd7b6502e3bdef45c1c6f57861d5f4312b7ccaa94", div:"0x8970582f346188f17cf4bdad810aaf939ef2b220"},
+ {n:"4 · 时间的坐标是什么", tok:"0xa569673b740ce208f0a37636372de3083ff67777", tp:"0x8b6bcca20b84c0cde233eff4abd3fa415f1135d1", div:"0x67a0aeddfa2d3290446658584533ac43964ccb3d"},
+ {n:"5 · 圣诞羊", tok:"0x2a8fb6786610246fb8c1f505601591d5e8f07777", tp:"0xe2b87aa6cf6d858f3df38a8565cbd570b2768db6", div:"0x24757384262c7071ba6bab7099f37bea7d56ce6a"},
+ {n:"6 · HAT", tok:"0x8f7153ac76b421467b2da6bda467e196f17777", tp:"0xbbd63c92bd22dd4c642ee9e8f230dd60022b7817", div:"0x94ca7ad7b87a33772abca7ed4d73519c94bd8947"},
+];
+const SEL_DQB="0xe39a13d6", SEL_TS="0x3a98ef39", SEL_DISPATCH="0xe9c4a3ac", SEL_WITHDRAW="0x2e92abdd";
+let account=null;
+const logEl=document.getElementById("log");
+function log(m){logEl.textContent+=m+"\n";}
+async function rpcCall(to,data){
+  const r=await fetch(RPC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_call",params:[{to,data},"latest"]})});
+  const j=await r.json(); return j.result||"0x0";
+}
+function fmt(x){return (Number(BigInt(x))/1e18).toFixed(6);}
+async function refresh(){
+  for(let i=0;i<TOKENS.length;i++){
+    const t=TOKENS[i];
+    try{
+      const d=await rpcCall(t.tp,SEL_DQB), s=await rpcCall(t.div,SEL_TS);
+      document.getElementById("pend"+i).textContent=fmt(d)+" BNB";
+      const sh=fmt(s);
+      const el=document.getElementById("shr"+i);
+      el.textContent=sh;
+      el.className=Number(sh)>0?"warn":"";
+    }catch(e){document.getElementById("pend"+i).textContent="RPC error";}
+  }
+}
+const cards=document.getElementById("cards");
+TOKENS.forEach((t,i)=>{
+  const d=document.createElement("div"); d.className="card";
+  d.innerHTML=`<div class="name">${t.n}</div>
+  <div class="meta">${t.tok}</div>
+  <div class="stat">Pending: <b id="pend${i}">…</b></div>
+  <div class="stat">Total shares: <b id="shr${i}">…</b></div>
+  <div class="row"><button class="sec" onclick="window.open('https://flap.sh/bnb/${t.tok}','_blank')">1 · Buy di Flap</button></div>
+  <div class="row"><button id="dsp${i}" onclick="sendTx('${t.tp}','${SEL_DISPATCH}','Dispatch ${t.n}')">2 · Dispatch</button>
+  <button id="wd${i}" onclick="sendTx('${t.div}','${SEL_WITHDRAW}','Withdraw ${t.n}')">3 · Withdraw</button></div>`;
+  cards.appendChild(d);
+});
+async function sendTx(to,data,label){
+  if(!account){alert("Connect wallet dulu");return;}
+  try{
+    log(label+" …");
+    const tx=await window.ethereum.request({method:"eth_sendTransaction",params:[{from:account,to,data}]});
+    log(label+" terkirim: "+tx);
+    setTimeout(refresh,4000);
+  }catch(e){log(label+" gagal: "+(e.message||e));}
+}
+document.getElementById("connect").onclick=async()=>{
+  if(!window.ethereum){alert("Wallet tidak terdeteksi. Buka halaman ini di browser wallet (MetaMask/Trust) atau browser dengan extension wallet.");return;}
+  try{
+    await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x38"}]});
+  }catch(e){}
+  const accs=await window.ethereum.request({method:"eth_requestAccounts"});
+  account=accs[0];
+  document.getElementById("connect").textContent="Terhubung: "+account.slice(0,6)+"…"+account.slice(-4);
+  log("Wallet terhubung di BSC.");
+};
+refresh(); setInterval(refresh,20000);
+</script>
+</body>
+</html>
