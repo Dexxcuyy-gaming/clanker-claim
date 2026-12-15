@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claim Fee Pons — Semua Wallet</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px}
+h1{font-size:20px} .sub{color:#9aa3b2;font-size:13px;line-height:1.5}
+.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:14px;margin:12px 0}
+.card.done{opacity:.55;border-color:#2e7d32}
+button{background:#4f7cff;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:15px;cursor:pointer}
+button:disabled{background:#555;cursor:default}
+.warn{background:#3a2b12;border:1px solid #8a6d1f;border-radius:12px;padding:12px;margin:12px 0;font-size:14px}
+.exp{color:#9aa3b2;font-size:13px} .st{font-size:13px;margin-top:6px;word-break:break-all}
+#acct{font-size:13px;color:#9aa3b2;word-break:break-all}
+</style></head><body>
+<h1>Claim Fee Pons — Semua Wallet</h1>
+<p class="sub">Total 10 transaksi, semua di Robinhood Chain, semua value = 0. Total yang bisa di-claim ±$0,55 (RIVERS $0,25 + MEMEBITCOI $0,22 + DEX $0,02 + v1 receh $0,06). <b>Tiap tx WAJIB di-sign wallet pemilik fee-nya</b> — halaman ini nolak kirim kalau wallet-nya salah.</p>
+<p class="sub">Gas Robinhood per wallet ±0,00002 ETH udah lebih dari cukup. Yang perlu top-up gas kecil dulu: 2af3, 659a, bcaa, a36D (kirim dari 7672). daa6 (0,000179 ETH) dan 714E (0,000288 ETH) udah cukup.</p>
+<p class="sub">Urutan: kerjain per wallet dari atas. Buat RIVERS &amp; MEMEBITCOI, sweep dulu baru claim. Tunggu tiap tx sukses sebelum lanjut.</p>
+<button id="connect">Connect Wallet</button> <span id="acct"></span>
+<div id="list"></div>
+<script>
+const TXS = [{"chain": 4663, "label": "RIVERS \u2014 sweepFees (curve)", "to": "0x48d08832daf2b39c9ef349e57faddc32bc3ef848", "data": "0x3729bb9a0000000000000000000000000000000000000000000000000000000000000000", "expect": "fee RIVERS masuk escrow \u00b10,000177 ETH (\u00b1$0,25)", "needs": "0x2af32d53d53b6d1764c77cd40e04a2908e8fedbf", "needsName": "2af3"}, {"chain": 4663, "label": "RIVERS \u2014 claim (escrow)", "to": "0xd3AFEB2a57f70eF218Aa82451c51B2fb0416Ac9e", "data": "0x4e71d92d", "expect": "0,000177 ETH masuk wallet 2af3", "needs": "0x2af32d53d53b6d1764c77cd40e04a2908e8fedbf", "needsName": "2af3"}, {"chain": 4663, "label": "MEMEBITCOI \u2014 sweepFees (curve)", "to": "0xd553b4768ae7f813538d6699cbc640db9c7b560f", "data": "0x3729bb9a0000000000000000000000000000000000000000000000000000000000000000", "expect": "fee MEMEBITCOI masuk escrow \u00b10,000155 ETH (\u00b1$0,22)", "needs": "0x659a2192f2db507c5ded4a859566699b64846e62", "needsName": "659a"}, {"chain": 4663, "label": "MEMEBITCOI \u2014 claim (escrow)", "to": "0xd3AFEB2a57f70eF218Aa82451c51B2fb0416Ac9e", "data": "0x4e71d92d", "expect": "0,000155 ETH masuk wallet 659a", "needs": "0x659a2192f2db507c5ded4a859566699b64846e62", "needsName": "659a"}, {"chain": 4663, "label": "DEX \u2014 collectFees (locker v1)", "to": "0x736D76699C26D0d966744cAe304C000d471f7F35", "data": "0xa480ca790000000000000000000000005a7d9bdc94650af7786b2c3990737e4f80b8839e", "expect": "10.534,83 DEX masuk daa6 (\u00b1$0,02)", "needs": "0xdaa66340b34ce73f7f3b9ca844cb3659fc92434d", "needsName": "daa6"}, {"chain": 4663, "label": "DEXXCUYY \u2014 collectFees (locker v1)", "to": "0x736D76699C26D0d966744cAe304C000d471f7F35", "data": "0xa480ca7900000000000000000000000055f314b96d00d4e4ffe214148c4c91dbf7d12b67", "expect": "2.128,85 DEXXCUYY + 0,0000029 WETH masuk bcaa", "needs": "0xbcaa503d49e429e22b3c5ebd53dbf31259db6e15", "needsName": "bcaa"}, {"chain": 4663, "label": "MON \u2014 collectFees (locker v1)", "to": "0x736D76699C26D0d966744cAe304C000d471f7F35", "data": "0xa480ca790000000000000000000000000412ad871df12f9168495fef20f85221de9ab9e0", "expect": "2.432,18 MON + 0,0000031 WETH masuk bcaa", "needs": "0xbcaa503d49e429e22b3c5ebd53dbf31259db6e15", "needsName": "bcaa"}, {"chain": 4663, "label": "CUTE \u2014 collectFees (locker v1)", "to": "0x736D76699C26D0d966744cAe304C000d471f7F35", "data": "0xa480ca790000000000000000000000009706ab8cbc630fec9a5fccf95807bf45baa51430", "expect": "4.235,55 CUTE + 0,0000058 WETH masuk a36D", "needs": "0xa36d5321971c7633a8c17bc6d4a573275c7e3495", "needsName": "a36D"}, {"chain": 4663, "label": "CUCKCOIN \u2014 collectFees (locker v1)", "to": "0x736D76699C26D0d966744cAe304C000d471f7F35", "data": "0xa480ca790000000000000000000000000f830f2d48d54860400261d54af83d63ec9c5896", "expect": "2.129,18 CUCKCOIN + 0,0000029 WETH masuk a36D", "needs": "0xa36d5321971c7633a8c17bc6d4a573275c7e3495", "needsName": "a36D"}, {"chain": 4663, "label": "RWOG \u2014 collectFees (locker v1)", "to": "0x736D76699C26D0d966744cAe304C000d471f7F35", "data": "0xa480ca790000000000000000000000003c3a9ca38c0ac6e65c8d19a05d215d4ebeb6addb", "expect": "4.254,51 RWOG + 0,0000058 WETH masuk 714E", "needs": "0x714e12fb882e081ddfe92087756681cba25f7fa0", "needsName": "714E"}];
+const CHAINS = {4663:{chainId:'0x1237',chainName:'Robinhood Chain',rpcUrls:['https://rpc.mainnet.chain.robinhood.com'],nativeCurrency:{name:'ETH',symbol:'ETH',decimals:18},blockExplorerUrls:['https://robin.etherscan.io']}};
+let acct=null;
+const done=JSON.parse(localStorage.getItem('ponsClaimDone')||'{}');
+function render(){
+ const list=document.getElementById('list'); list.innerHTML='';
+ TXS.forEach((t,i)=>{
+  const d=document.createElement('div'); d.className='card'+(done[i]?' done':'');
+  const needs=t.needs?`<div class="warn">WAJIB connect wallet ${t.needsName}: ${t.needs}</div>`:'';
+  d.innerHTML=`<b>${i+1}. ${t.label}</b><div class="exp">${t.expect||''}</div>${needs}<div class="st" id="st${i}">${done[i]?'Sudah terkirim: '+done[i]:''}</div>`;
+  const b=document.createElement('button'); b.textContent=done[i]?'Sudah':'Kirim tx '+(i+1); b.disabled=!!done[i];
+  b.onclick=()=>send(i,b); d.appendChild(b); list.appendChild(d);
+ });
+}
+async function ensureChain(cid){
+ const hex=CHAINS[cid].chainId;
+ try{ await ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:hex}]}); }
+ catch(e){ if(e.code===4902){ await ethereum.request({method:'wallet_addEthereumChain',params:[CHAINS[cid]]}); } else throw e; }
+}
+async function send(i,b){
+ const st=document.getElementById('st'+i);
+ try{
+  if(!acct){ st.textContent='Connect wallet dulu.'; return; }
+  const t=TXS[i];
+  if(t.needs && acct.toLowerCase()!==t.needs.toLowerCase()){ st.textContent='Wallet salah — tx ini wajib dari '+t.needsName+'. Ganti akun di wallet lu ke '+t.needsName+', lalu Connect lagi.'; return; }
+  b.disabled=true; st.textContent='Menyiapkan...';
+  await ensureChain(t.chain);
+  const hash=await ethereum.request({method:'eth_sendTransaction',params:[{from:acct,to:t.to,value:'0x0',data:t.data}]});
+  done[i]=hash; localStorage.setItem('ponsClaimDone',JSON.stringify(done));
+  st.innerHTML='Terkirim: <a href="'+CHAINS[t.chain].blockExplorerUrls[0]+'/tx/'+hash+'" target="_blank" style="color:#8ab4ff">'+hash+'</a> — tunggu sukses sebelum lanjut tx berikutnya.';
+  render();
+ }catch(e){ st.textContent='Gagal: '+(e.message||e); b.disabled=false; }
+}
+document.getElementById('connect').onclick=async()=>{
+ try{
+  const a=await ethereum.request({method:'eth_requestAccounts'});
+  acct=a[0]; document.getElementById('acct').textContent='Terhubung: '+acct;
+ }catch(e){ document.getElementById('acct').textContent='Gagal connect: '+(e.message||e); }
+};
+render();
+</script></body></html>
