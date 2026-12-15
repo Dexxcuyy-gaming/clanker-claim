@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harvest Fee Pons — Calypso + Basilisk</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaed;margin:0;padding:16px;max-width:560px;margin:auto}
+  h1{font-size:19px;margin:8px 0 4px}
+  .sub{color:#9aa0a6;font-size:13px;margin-bottom:16px;line-height:1.5}
+  button{background:#1a73e8;color:#fff;border:0;border-radius:10px;padding:12px 16px;font-size:15px;width:100%;cursor:pointer}
+  button:disabled{background:#3c4043;cursor:not-allowed}
+  .card{background:#1c1f24;border:1px solid #2b2f36;border-radius:14px;padding:16px;margin:14px 0}
+  .card h2{font-size:16px;margin:0 0 6px}
+  .meta{color:#9aa0a6;font-size:13px;line-height:1.6;margin-bottom:12px}
+  .meta b{color:#e8eaed}
+  .row{display:flex;gap:8px}
+  .row button{flex:1}
+  .ghost{background:#2b2f36}
+  .status{font-size:13px;margin-top:10px;min-height:18px}
+  .ok{color:#81c995}.err{color:#f28b82}.warn{color:#fdd663}
+  a{color:#8ab4f8}
+  .note{font-size:12.5px;color:#9aa0a6;line-height:1.6;margin-top:18px}
+</style>
+</head>
+<body>
+<h1>Harvest Fee Pons — Calypso + Basilisk</h1>
+<div class="sub">Tombol <b>Harvest</b> narik fee dari escrow ke distributor biar pot epoch berikutnya nambah. Tombol <b>Sweep</b> nyapu fee dari curve lewat operator — sekarang masih di bawah lantai minimum, jadi mungkin gagal sampai fee numpuk lebih besar. Semua tx value 0, chain Robinhood (4663), gas kecil dibayar wallet yang connect.</div>
+<button id="connect">Connect Wallet</button>
+<div class="status" id="walletStatus"></div>
+
+<div class="card">
+  <h2>Calypso</h2>
+  <div class="meta" id="calMeta">Memuat status…</div>
+  <div class="row">
+    <button id="calHarvest" disabled>Harvest</button>
+    <button id="calSweep" class="ghost" disabled>Sweep Curve</button>
+  </div>
+  <div class="status" id="calStatus"></div>
+</div>
+
+<div class="card">
+  <h2>Basilisk</h2>
+  <div class="meta" id="basMeta">Memuat status…</div>
+  <div class="row">
+    <button id="basHarvest" disabled>Harvest</button>
+    <button id="basSweep" class="ghost" disabled>Sweep Curve</button>
+  </div>
+  <div class="status" id="basStatus"></div>
+</div>
+
+<div class="note">
+  Setelah epoch berikutnya terbit, claim di halaman token Pons pakai wallet 7672 (proof Merkle diurus UI Pons). Jangan jual sebelum epoch terbit — jatah time-weighted hangus kalau keluar duluan.<br><br>
+  <a href="https://ponsfamily.com/launchpad/0xed0cab041f18cd026958c4c55fa66569d77acda1">Calypso di Pons</a> ·
+  <a href="https://ponsfamily.com/launchpad/0xb173f9a66320884bbab2756aa69866dcec6689f0">Basilisk di Pons</a>
+</div>
+
+<script>
+const RPC="https://rpc.mainnet.chain.robinhood.com";
+const CHAIN_ID="0x1237";
+const OP="0xa1018c1D9655292A2dE0F7dEa9a0F848EaA8cA83";
+const TOKENS={
+  cal:{dist:"0x0b0f542013429ea363a37e03c3001092aa7ccb33",curve:"0x29bf5f38e643348a8bc7e797d3e71cfe81c7dc71",meta:"calMeta",status:"calStatus",harvest:"calHarvest",sweep:"calSweep"},
+  bas:{dist:"0x44fb4faa54c778fe2dc4c2973f6630cc73c71d87",curve:"0x3c4b49126ab432bcbcde8eb9b8189ea54264943b",meta:"basMeta",status:"basStatus",harvest:"basHarvest",sweep:"basSweep"}
+};
+const HARVEST="0x4641257d";
+function sweepData(curve){return "0x"+SEL_SWEEP+curve.slice(2).toLowerCase().padStart(64,"0");}
+const SEL_SWEEP="e6b71b11";
+const SEL_UNALLOC="2a29f60e";
+const SEL_EPOCH="829965cc";
+const SEL_QFEE="ed479c47";
+let account=null;
+async function rpcCall(method,params){
+  const r=await fetch(RPC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+  const j=await r.json(); return j.result;
+}
+async function ethCall(to,data){return rpcCall("eth_call",[{to,data},"latest"]);}
+function fmtAnt(wei){return (Number(BigInt(wei))/1e18).toFixed(5);}
+async function refresh(key){
+  const t=TOKENS[key];
+  try{
+    const un=await ethCall(t.dist,"0x"+SEL_UNALLOC);
+    const ep=await ethCall(t.dist,"0x"+SEL_EPOCH);
+    const qf=await ethCall(t.curve,"0x"+SEL_QFEE);
+    document.getElementById(t.meta).innerHTML=
+      "Pot next round: <b>"+fmtAnt(un)+" ANT</b><br>"+
+      "Epoch terbit: <b>"+Number(BigInt(ep))+"</b><br>"+
+      "Fee belum kesapu di curve: <b>"+fmtAnt(qf)+" ANT</b>";
+  }catch(e){document.getElementById(t.meta).textContent="Gagal memuat status.";}
+}
+async function connect(){
+  if(!window.ethereum){document.getElementById("walletStatus").innerHTML='<span class="err">Buka halaman ini di browser wallet (MetaMask/Rabby/dll).</span>';return;}
+  const accs=await window.ethereum.request({method:"eth_requestAccounts"});
+  account=accs[0];
+  try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN_ID}]});}catch(e){
+    await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:CHAIN_ID,chainName:"Robinhood Chain",rpcUrls:[RPC],nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},blockExplorerUrls:["https://robin.etherscan.io"]}]});
+  }
+  document.getElementById("walletStatus").innerHTML='<span class="ok">Terhubung: '+account.slice(0,6)+"…"+account.slice(-4)+"</span>";
+  for(const k in TOKENS){document.getElementById(TOKENS[k].harvest).disabled=false;document.getElementById(TOKENS[k].sweep).disabled=false;}
+}
+async function sendTx(to,data,statusEl,label){
+  const el=document.getElementById(statusEl);
+  el.innerHTML='<span class="warn">Mengirim '+label+"… cek wallet lu.</span>";
+  try{
+    const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[{from:account,to,data,value:"0x0"}]});
+    el.innerHTML='<span class="warn">Tx terkirim, menunggu konfirmasi…</span> <a href="https://robin.etherscan.io/tx/'+hash+'">lihat tx</a>';
+    for(let i=0;i<60;i++){
+      const rc=await rpcCall("eth_getTransactionReceipt",[hash]);
+      if(rc){
+        if(rc.status==="0x1"){el.innerHTML='<span class="ok">'+label+' berhasil.</span> <a href="https://robin.etherscan.io/tx/'+hash+'">lihat tx</a>';}
+        else{el.innerHTML='<span class="err">'+label+' gagal (revert). Buat Sweep: fee curve masih di bawah lantai minimum — coba lagi nanti setelah ada trade baru.</span> <a href="https://robin.etherscan.io/tx/'+hash+'">lihat tx</a>';}
+        refresh("cal");refresh("bas");return;
+      }
+      await new Promise(r=>setTimeout(r,2000));
+    }
+    el.innerHTML='<span class="warn">Belum terkonfirmasi, cek explorer.</span> <a href="https://robin.etherscan.io/tx/'+hash+'">lihat tx</a>';
+  }catch(e){el.innerHTML='<span class="err">'+label+' dibatalkan/gagal: '+(e.message||e)+"</span>";}
+}
+document.getElementById("connect").onclick=connect;
+for(const k in TOKENS){
+  const t=TOKENS[k];
+  document.getElementById(t.harvest).onclick=()=>sendTx(t.dist,HARVEST,t.status,"Harvest");
+  document.getElementById(t.sweep).onclick=()=>sendTx(OP,sweepData(t.curve),t.status,"Sweep");
+}
+refresh("cal");refresh("bas");
+</script>
+</body>
+</html>
