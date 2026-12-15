@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Harvest Fee Pons — 8 Token</title>
+<title>Harvest Fee Pons — 11 Token</title>
 <style>
   body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaed;margin:0;padding:16px;max-width:560px;margin:auto}
   h1{font-size:19px;margin:8px 0 4px}
@@ -24,11 +24,10 @@
 </style>
 </head>
 <body>
-<h1>Harvest Fee Pons — 8 Token</h1>
+<h1>Harvest Fee Pons — 11 Token</h1>
 <div class="sub">Tombol <b>Harvest</b> narik fee dari escrow ke distributor biar pot epoch berikutnya nambah. Tombol <b>Sweep</b> nyapu fee dari curve lewat operator — kalau fee curve masih kecil bakal gagal (BelowFloor), coba lagi setelah ada trade baru. Semua tx value 0, chain Robinhood (4663).</div>
 <button id="connect">Connect Wallet</button>
 <div class="status" id="walletStatus"></div>
-
 <div class="card">
   <h2>Calypso</h2>
   <div class="meta" id="calMeta">Memuat status…</div>
@@ -46,6 +45,33 @@
     <button id="basSweep" class="ghost" disabled>Sweep Curve</button>
   </div>
   <div class="status" id="basStatus"></div>
+</div>
+<div class="card">
+  <h2>CASHCOW</h2>
+  <div class="meta" id="t0Meta">Memuat status…</div>
+  <div class="row">
+    <button id="t0Harvest" disabled>Harvest</button>
+    <button id="t0Sweep" class="ghost" disabled>Sweep Curve</button>
+  </div>
+  <div class="status" id="t0Status"></div>
+</div>
+<div class="card">
+  <h2>RAGEPROMPT</h2>
+  <div class="meta" id="t1Meta">Memuat status…</div>
+  <div class="row">
+    <button id="t1Harvest" disabled>Harvest</button>
+    <button id="t1Sweep" class="ghost" disabled>Sweep Curve</button>
+  </div>
+  <div class="status" id="t1Status"></div>
+</div>
+<div class="card">
+  <h2>COUNCIL</h2>
+  <div class="meta" id="t2Meta">Memuat status…</div>
+  <div class="row">
+    <button id="t2Harvest" disabled>Harvest</button>
+    <button id="t2Sweep" class="ghost" disabled>Sweep Curve</button>
+  </div>
+  <div class="status" id="t2Status"></div>
 </div>
 <div class="card">
   <h2>ur all retarded · 0xC6e308</h2>
@@ -101,12 +127,12 @@
   </div>
   <div class="status" id="s5Status"></div>
 </div>
-<div class="note">Setelah epoch berikutnya terbit, claim di halaman token Pons pakai wallet 7672. Jangan jual sebelum epoch terbit — jatah time-weighted hangus kalau keluar duluan.<br><br><a href="https://ponsfamily.com/launchpad/0xed0cab041f18cd026958c4c55fa66569d77acda1">Calypso</a> · <a href="https://ponsfamily.com/launchpad/0xb173f9a66320884bbab2756aa69866dcec6689f0">Basilisk</a> · <a href="https://ponsfamily.com/launchpad/0xC6e3084f6c7EcB2137F48f8f15c24936b30c1D9A">ur all retarded · 0xC6e308</a> · <a href="https://ponsfamily.com/launchpad/0x5cE7876aEAEb43684104d8bCA3E20E58AABE67DF">ur all retarded · 0x5cE787</a> · <a href="https://ponsfamily.com/launchpad/0x437611cd12012C2BCAe78993952e62F092870e8F">ur all retarded · 0x437611</a> · <a href="https://ponsfamily.com/launchpad/0xc0d46a7079fB6d4169C06C4C19dEba32c230E537">ur all retarded · 0xc0d46a</a> · <a href="https://ponsfamily.com/launchpad/0x5Cd9c9A13f2c9f235EF676579349b38724ceC117">ur all retarded · 0x5Cd9c9</a> · <a href="https://ponsfamily.com/launchpad/0x0fB2410984D7FD8336E564F3388a7b81Dd9E3035">ur all retarded · 0x0fB241</a></div>
+<div class="note">Setelah epoch berikutnya terbit, claim di halaman token Pons pakai wallet 7672. Jangan jual sebelum epoch terbit — jatah time-weighted hangus kalau keluar duluan.<br><br><a href="https://ponsfamily.com/launchpad/0xed0cab041f18cd026958c4c55fa66569d77acda1">Calypso</a> · <a href="https://ponsfamily.com/launchpad/0xb173f9a66320884bbab2756aa69866dcec6689f0">Basilisk</a> · <a href="https://ponsfamily.com/launchpad/0x7db64f462dfd7c73d068480326b7f4742c7b5a6b">CASHCOW</a> · <a href="https://ponsfamily.com/launchpad/0xd2a252443742e0662b7bf1ca60fac62c1380f913">RAGEPROMPT</a> · <a href="https://ponsfamily.com/launchpad/0x47ebb1eec8e64454fb3145b97bb394e8e4a512cb">COUNCIL</a> · <a href="https://ponsfamily.com/launchpad/0xC6e3084f6c7EcB2137F48f8f15c24936b30c1D9A">ur all retarded · 0xC6e308</a> · <a href="https://ponsfamily.com/launchpad/0x5cE7876aEAEb43684104d8bCA3E20E58AABE67DF">ur all retarded · 0x5cE787</a> · <a href="https://ponsfamily.com/launchpad/0x437611cd12012C2BCAe78993952e62F092870e8F">ur all retarded · 0x437611</a> · <a href="https://ponsfamily.com/launchpad/0xc0d46a7079fB6d4169C06C4C19dEba32c230E537">ur all retarded · 0xc0d46a</a> · <a href="https://ponsfamily.com/launchpad/0x5Cd9c9A13f2c9f235EF676579349b38724ceC117">ur all retarded · 0x5Cd9c9</a> · <a href="https://ponsfamily.com/launchpad/0x0fB2410984D7FD8336E564F3388a7b81Dd9E3035">ur all retarded · 0x0fB241</a></div>
 <script>
 const RPC="https://rpc.mainnet.chain.robinhood.com";
 const CHAIN_ID="0x1237";
 const OP="0xa1018c1D9655292A2dE0F7dEa9a0F848EaA8cA83";
-const TOKENS=[{"key": "cal", "name": "Calypso", "token": "0xed0cab041f18cd026958c4c55fa66569d77acda1", "dist": "0x0b0f542013429ea363a37e03c3001092aa7ccb33", "curve": "0x29bf5f38e643348a8bc7e797d3e71cfe81c7dc71", "pair": "ANT", "dec": 18}, {"key": "bas", "name": "Basilisk", "token": "0xb173f9a66320884bbab2756aa69866dcec6689f0", "dist": "0x44fb4faa54c778fe2dc4c2973f6630cc73c71d87", "curve": "0x3c4b49126ab432bcbcde8eb9b8189ea54264943b", "pair": "ANT", "dec": 18}, {"key": "s0", "name": "ur all retarded \u00b7 0xC6e308", "token": "0xC6e3084f6c7EcB2137F48f8f15c24936b30c1D9A", "dist": "0x21a34bfb7cf766f5941afa351173f1f202460a8a", "curve": "0x09fec07d5f963f5ad55d050c88309dc9e98d5a49", "pair": "USDG", "dec": 6}, {"key": "s1", "name": "ur all retarded \u00b7 0x5cE787", "token": "0x5cE7876aEAEb43684104d8bCA3E20E58AABE67DF", "dist": "0x8574128fe374f029b3973e1b596fb8fc8fdd5baf", "curve": "0x22075e3929a6cf7a4deb72e9dab32ff58ee42012", "pair": "USDG", "dec": 6}, {"key": "s2", "name": "ur all retarded \u00b7 0x437611", "token": "0x437611cd12012C2BCAe78993952e62F092870e8F", "dist": "0x99a9ff024bf553be0ce970bd525f6b756c0e46dc", "curve": "0x6efd541b7813cb52162b6bd6e43482b17bb4de51", "pair": "USDG", "dec": 6}, {"key": "s3", "name": "ur all retarded \u00b7 0xc0d46a", "token": "0xc0d46a7079fB6d4169C06C4C19dEba32c230E537", "dist": "0xd5480e81b4e5b80c72b5ca7f4cccc2a8e5724db9", "curve": "0x02042a41e611ffb6e1ca040452e6cd42b0e66d3a", "pair": "USDG", "dec": 6}, {"key": "s4", "name": "ur all retarded \u00b7 0x5Cd9c9", "token": "0x5Cd9c9A13f2c9f235EF676579349b38724ceC117", "dist": "0xaa97afe1dc76712a07c5b07599c04a7376dcc787", "curve": "0x31f5af0671d044bdefbd5305390d68054bb03fb0", "pair": "USDG", "dec": 6}, {"key": "s5", "name": "ur all retarded \u00b7 0x0fB241", "token": "0x0fB2410984D7FD8336E564F3388a7b81Dd9E3035", "dist": "0xc628bfd603c2fa7a473e5daccf103a9ef72ca6ad", "curve": "0x8707ed811bff5c394df19adddfcd13e4c25d0f1c", "pair": "USDG", "dec": 6}];
+const TOKENS=[{"key": "cal", "name": "Calypso", "token": "0xed0cab041f18cd026958c4c55fa66569d77acda1", "dist": "0x0b0f542013429ea363a37e03c3001092aa7ccb33", "curve": "0x29bf5f38e643348a8bc7e797d3e71cfe81c7dc71", "pair": "ANT", "dec": 18}, {"key": "bas", "name": "Basilisk", "token": "0xb173f9a66320884bbab2756aa69866dcec6689f0", "dist": "0x44fb4faa54c778fe2dc4c2973f6630cc73c71d87", "curve": "0x3c4b49126ab432bcbcde8eb9b8189ea54264943b", "pair": "ANT", "dec": 18}, {"key": "t0", "name": "CASHCOW", "token": "0x7db64f462dfd7c73d068480326b7f4742c7b5a6b", "dist": "0xbdeb1dc7562dcdb1c28b8868b6461a4f0893484c", "curve": "0xcc17d633f5c7669e38a092f50df9b40a71fbceb4", "pair": "USDG", "dec": 6}, {"key": "t1", "name": "RAGEPROMPT", "token": "0xd2a252443742e0662b7bf1ca60fac62c1380f913", "dist": "0x08729d4008c14bc69379615bc411ff6989aa3858", "curve": "0xd26960fd29fdc315a15f28db91efc750d1cff011", "pair": "ANT", "dec": 18}, {"key": "t2", "name": "COUNCIL", "token": "0x47ebb1eec8e64454fb3145b97bb394e8e4a512cb", "dist": "0x4da931eb091733774253a79282dbe4eb004f16a3", "curve": "0x0e2a2985c94d33d3d170e966dfcee71a9fd420aa", "pair": "ANT", "dec": 18}, {"key": "s0", "name": "ur all retarded \u00b7 0xC6e308", "token": "0xC6e3084f6c7EcB2137F48f8f15c24936b30c1D9A", "dist": "0x21a34bfb7cf766f5941afa351173f1f202460a8a", "curve": "0x09fec07d5f963f5ad55d050c88309dc9e98d5a49", "pair": "USDG", "dec": 6}, {"key": "s1", "name": "ur all retarded \u00b7 0x5cE787", "token": "0x5cE7876aEAEb43684104d8bCA3E20E58AABE67DF", "dist": "0x8574128fe374f029b3973e1b596fb8fc8fdd5baf", "curve": "0x22075e3929a6cf7a4deb72e9dab32ff58ee42012", "pair": "USDG", "dec": 6}, {"key": "s2", "name": "ur all retarded \u00b7 0x437611", "token": "0x437611cd12012C2BCAe78993952e62F092870e8F", "dist": "0x99a9ff024bf553be0ce970bd525f6b756c0e46dc", "curve": "0x6efd541b7813cb52162b6bd6e43482b17bb4de51", "pair": "USDG", "dec": 6}, {"key": "s3", "name": "ur all retarded \u00b7 0xc0d46a", "token": "0xc0d46a7079fB6d4169C06C4C19dEba32c230E537", "dist": "0xd5480e81b4e5b80c72b5ca7f4cccc2a8e5724db9", "curve": "0x02042a41e611ffb6e1ca040452e6cd42b0e66d3a", "pair": "USDG", "dec": 6}, {"key": "s4", "name": "ur all retarded \u00b7 0x5Cd9c9", "token": "0x5Cd9c9A13f2c9f235EF676579349b38724ceC117", "dist": "0xaa97afe1dc76712a07c5b07599c04a7376dcc787", "curve": "0x31f5af0671d044bdefbd5305390d68054bb03fb0", "pair": "USDG", "dec": 6}, {"key": "s5", "name": "ur all retarded \u00b7 0x0fB241", "token": "0x0fB2410984D7FD8336E564F3388a7b81Dd9E3035", "dist": "0xc628bfd603c2fa7a473e5daccf103a9ef72ca6ad", "curve": "0x8707ed811bff5c394df19adddfcd13e4c25d0f1c", "pair": "USDG", "dec": 6}];
 const HARVEST="0x4641257d";
 function sweepData(curve){return "0xe6b71b11"+curve.slice(2).toLowerCase().padStart(64,"0");}
 let account=null;
