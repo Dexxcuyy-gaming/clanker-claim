@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Desk Farm — Distribute + Claim</title>
+<title>Desk Farm — 17 Token</title>
 <style>
   body{font-family:system-ui,-apple-system,sans-serif;background:#0f1115;color:#e8eaed;margin:0;padding:16px;max-width:640px;margin:0 auto}
   h1{font-size:20px;margin:8px 0 4px}
@@ -23,8 +23,8 @@
 </style>
 </head>
 <body>
-<h1>Desk Farm — Distribute + Claim</h1>
-<div class="sub">Urutan per token: <b>1)</b> buy di Flap (SI dkk 0,001 BNB; DOGEFATHER 0,0024 BNB), <b>2)</b> pencet <b>Distribute</b> tiap ≥7,5 menit sampai Units Waiting = 0, <b>3)</b> pencet <b>Claim</b>, <b>4)</b> jual balik tokennya. Jangan jual sebelum units habis.</div>
+<h1>Desk Farm — 17 Token</h1>
+<div class="sub">Semua token sudah dibeli. Pencet <b>Sync (poke keeper)</b> di tiap kartu buat ngebangunin keeper, lalu <b>Claim</b> pas claimable numpuk. Jual balik tokennya di Flap hanya setelah Units Waiting = 0.</div>
 <button id="connect">Connect Wallet (BSC)</button>
 <div id="cards"></div>
 <div class="step">Distribute publik melepas ±2,25 units per langkah. SI butuh ±7 langkah (±52 menit), DOGEFATHER ±11 langkah. Semua token bisa dirotasi paralel dalam ritme 7,5 menit yang sama. Kalau keeper Desk bangun, release-nya jauh lebih cepat — tombol Distribute tetap aman dipencet.</div>
@@ -33,11 +33,22 @@
 const RPC="https://bsc-dataseed.binance.org";
 const TOKENS=[
  {n:"SI", tok:"0xDf97AE876053A0a1463bAA6AD942749204f67777", vault:"0x2AA7A34763598667d3efE94A0A8bFbE30b32192c", div:"", buy:"0,001 BNB"},
- {n:"DOGEFATHER", tok:"0xc724f1F89CBE805c5a019e252cd9c0484c747777", vault:"0xd1603722091ee974b10C4de9674A07cb9D0b2F7f", div:"", buy:"0,0024 BNB"},
+ {n:"DOGEFATHER", tok:"0xc724f1F89CBE805c5a019e252cd9c0484c747777", vault:"0xd1603722091ee974b10C4de9674A07cb9D0b2F7f", div:"", buy:"0,001 BNB"},
  {n:"ELONCOIN", tok:"0x84F6dc392150e5fB94A87C256304bc4aCC1d7777", vault:"0xDd4Fe239681cDC569D93C3ef66963Bdc2d54642C", div:"", buy:"0,001 BNB"},
  {n:"MUSKVERSE", tok:"0xC82061a1D9Ed8943201F731A1DEaA26601387777", vault:"0x29E3031bcA9C35DF909A2B569227d2a78b7a157F", div:"", buy:"0,001 BNB"},
  {n:"ONECOIN", tok:"0x988493090bEE7E55137Afc092242b805a1157777", vault:"0xaFa81FcDd31E0ee43f7EaC3bd4285dF661668eC6", div:"", buy:"0,001 BNB"},
  {n:"TEST", tok:"0x549102A6c775422cc750d7E143ffdfbEbeE27777", vault:"0xf257C5b4a4008097B0Dc37Bdd000F9ab9a0dC2B7", div:"", buy:"0,001 BNB"},
+ {n:"BIBI", tok:"0x94Cf074d29bB59cdA3856ba3d03E530E01CB7777", vault:"0xC7290c0483AeF283062728C15bAd068416bF6A84", div:"", buy:"0,001 BNB"},
+ {n:"FI", tok:"0x9b47314b80862C2b49701bcc1e5391DEF8377777", vault:"0x86c72eE1ab3658a07c0dDdB115ce42b0D1cc80Ef", div:"", buy:"0,001 BNB"},
+ {n:"ONECOIN-klon", tok:"0x9B2d6624b4499220Cf2B5171A891378db82b7777", vault:"0x530e9653fA5B9B32b01407eC3baB9C316e00e0e3", div:"", buy:"0,001 BNB"},
+ {n:"401K", tok:"0x813A07982AA45293fFB66e34b0583B77277e7777", vault:"0x05ca861597B2b97aC6Ca43516329BDDdA0E1d9F4", div:"", buy:"0,001 BNB"},
+ {n:"SBALL", tok:"0x9a5FC1709fceC9DB504C106FE2bB4CF473dF7777", vault:"0xa074741996e1D6D559b5c7c49699A7bf8587a31d", div:"", buy:"0,001 BNB"},
+ {n:"DOGE", tok:"0x4ABEf33760c398B4175ec9c88c04eb2cD2367777", vault:"0x8Ea0722a7ff0cd02eF2eB1Ecd6e7361177531382", div:"", buy:"0,001 BNB"},
+ {n:"HODL", tok:"0x077814f624376399c6D0b30a508A84fD29de7777", vault:"0x44aF20B84bB5741C28e9404238d8238B68667Ccf", div:"", buy:"0,001 BNB"},
+ {n:"FATCOIN", tok:"0x42AE991aB4B0f968680190be4F587dA412567777", vault:"0x5306709f6f5cb2fC1eE13b0ac08b7D26A7837997", div:"", buy:"0,001 BNB"},
+ {n:"CLOWNFLARE", tok:"0x036E4507F926F07CA176193AD8A14Dd4A4247777", vault:"0x97A2cD11bAfc455743e59B4504BDe57D725D794F", div:"", buy:"0,001 BNB"},
+ {n:"STOCKCOIN", tok:"0x8bBb110fF2b3807448BF402F0135bEa65c467777", vault:"0xE3E889f8C89aDb46Ee66b21089be9e5102D98153", div:"", buy:"0,001 BNB"},
+ {n:"DESKSPLIT", tok:"0xdc7CF1038504C7C47B5e6a4876422B5400C17777", vault:"0xe6fB02B770D5fe905cCCDa2de9731F262CEE7A9E", div:"", buy:"0,001 BNB"},
 ];
 const SEL_UNITS="0x75d5363d", SEL_DIST="0x91c05b0b"+"0".repeat(64), SEL_CLAIM="0x4e71d92d";
 let account=null;
