@@ -64,7 +64,8 @@ TOKENS.forEach((t,i)=>{
   <div class="stat">Buy target: <b>${t.buy}</b></div>
   <div class="row"><button class="sec" onclick="window.open('https://flap.sh/bnb/${t.tok}','_blank')">1 · Buy di Flap</button></div>
   <div class="row"><button onclick="sendTx('${t.vault}','${SEL_DIST}','Distribute ${t.n}')">2 · Distribute</button>
-  <button onclick="sendTx('${t.vault}','${SEL_CLAIM}','Claim ${t.n}')">3 · Claim</button></div>`;
+  <button onclick="sendTx('${t.vault}','${SEL_CLAIM}','Claim ${t.n}')">3 · Claim</button></div>
+  <div class="row"><button class="sec" onclick="sendTx('${t.vault}','0xfff6cae9','Sync ${t.n}')">Sync (poke keeper)</button></div>`;
   cards.appendChild(d);
 });
 async function sendTx(to,data,label){
