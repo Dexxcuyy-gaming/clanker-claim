@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Harvest Fee Pons — Calypso + Basilisk</title>
+<title>Harvest Fee Pons — 8 Token</title>
 <style>
   body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaed;margin:0;padding:16px;max-width:560px;margin:auto}
   h1{font-size:19px;margin:8px 0 4px}
@@ -24,8 +24,8 @@
 </style>
 </head>
 <body>
-<h1>Harvest Fee Pons — Calypso + Basilisk</h1>
-<div class="sub">Tombol <b>Harvest</b> narik fee dari escrow ke distributor biar pot epoch berikutnya nambah. Tombol <b>Sweep</b> nyapu fee dari curve lewat operator — sekarang masih di bawah lantai minimum, jadi mungkin gagal sampai fee numpuk lebih besar. Semua tx value 0, chain Robinhood (4663), gas kecil dibayar wallet yang connect.</div>
+<h1>Harvest Fee Pons — 8 Token</h1>
+<div class="sub">Tombol <b>Harvest</b> narik fee dari escrow ke distributor biar pot epoch berikutnya nambah. Tombol <b>Sweep</b> nyapu fee dari curve lewat operator — kalau fee curve masih kecil bakal gagal (BelowFloor), coba lagi setelah ada trade baru. Semua tx value 0, chain Robinhood (4663).</div>
 <button id="connect">Connect Wallet</button>
 <div class="status" id="walletStatus"></div>
 
@@ -38,7 +38,6 @@
   </div>
   <div class="status" id="calStatus"></div>
 </div>
-
 <div class="card">
   <h2>Basilisk</h2>
   <div class="meta" id="basMeta">Memuat status…</div>
@@ -48,45 +47,85 @@
   </div>
   <div class="status" id="basStatus"></div>
 </div>
-
-<div class="note">
-  Setelah epoch berikutnya terbit, claim di halaman token Pons pakai wallet 7672 (proof Merkle diurus UI Pons). Jangan jual sebelum epoch terbit — jatah time-weighted hangus kalau keluar duluan.<br><br>
-  <a href="https://ponsfamily.com/launchpad/0xed0cab041f18cd026958c4c55fa66569d77acda1">Calypso di Pons</a> ·
-  <a href="https://ponsfamily.com/launchpad/0xb173f9a66320884bbab2756aa69866dcec6689f0">Basilisk di Pons</a>
+<div class="card">
+  <h2>ur all retarded · 0xC6e308</h2>
+  <div class="meta" id="s0Meta">Memuat status…</div>
+  <div class="row">
+    <button id="s0Harvest" disabled>Harvest</button>
+    <button id="s0Sweep" class="ghost" disabled>Sweep Curve</button>
+  </div>
+  <div class="status" id="s0Status"></div>
 </div>
-
+<div class="card">
+  <h2>ur all retarded · 0x5cE787</h2>
+  <div class="meta" id="s1Meta">Memuat status…</div>
+  <div class="row">
+    <button id="s1Harvest" disabled>Harvest</button>
+    <button id="s1Sweep" class="ghost" disabled>Sweep Curve</button>
+  </div>
+  <div class="status" id="s1Status"></div>
+</div>
+<div class="card">
+  <h2>ur all retarded · 0x437611</h2>
+  <div class="meta" id="s2Meta">Memuat status…</div>
+  <div class="row">
+    <button id="s2Harvest" disabled>Harvest</button>
+    <button id="s2Sweep" class="ghost" disabled>Sweep Curve</button>
+  </div>
+  <div class="status" id="s2Status"></div>
+</div>
+<div class="card">
+  <h2>ur all retarded · 0xc0d46a</h2>
+  <div class="meta" id="s3Meta">Memuat status…</div>
+  <div class="row">
+    <button id="s3Harvest" disabled>Harvest</button>
+    <button id="s3Sweep" class="ghost" disabled>Sweep Curve</button>
+  </div>
+  <div class="status" id="s3Status"></div>
+</div>
+<div class="card">
+  <h2>ur all retarded · 0x5Cd9c9</h2>
+  <div class="meta" id="s4Meta">Memuat status…</div>
+  <div class="row">
+    <button id="s4Harvest" disabled>Harvest</button>
+    <button id="s4Sweep" class="ghost" disabled>Sweep Curve</button>
+  </div>
+  <div class="status" id="s4Status"></div>
+</div>
+<div class="card">
+  <h2>ur all retarded · 0x0fB241</h2>
+  <div class="meta" id="s5Meta">Memuat status…</div>
+  <div class="row">
+    <button id="s5Harvest" disabled>Harvest</button>
+    <button id="s5Sweep" class="ghost" disabled>Sweep Curve</button>
+  </div>
+  <div class="status" id="s5Status"></div>
+</div>
+<div class="note">Setelah epoch berikutnya terbit, claim di halaman token Pons pakai wallet 7672. Jangan jual sebelum epoch terbit — jatah time-weighted hangus kalau keluar duluan.<br><br><a href="https://ponsfamily.com/launchpad/0xed0cab041f18cd026958c4c55fa66569d77acda1">Calypso</a> · <a href="https://ponsfamily.com/launchpad/0xb173f9a66320884bbab2756aa69866dcec6689f0">Basilisk</a> · <a href="https://ponsfamily.com/launchpad/0xC6e3084f6c7EcB2137F48f8f15c24936b30c1D9A">ur all retarded · 0xC6e308</a> · <a href="https://ponsfamily.com/launchpad/0x5cE7876aEAEb43684104d8bCA3E20E58AABE67DF">ur all retarded · 0x5cE787</a> · <a href="https://ponsfamily.com/launchpad/0x437611cd12012C2BCAe78993952e62F092870e8F">ur all retarded · 0x437611</a> · <a href="https://ponsfamily.com/launchpad/0xc0d46a7079fB6d4169C06C4C19dEba32c230E537">ur all retarded · 0xc0d46a</a> · <a href="https://ponsfamily.com/launchpad/0x5Cd9c9A13f2c9f235EF676579349b38724ceC117">ur all retarded · 0x5Cd9c9</a> · <a href="https://ponsfamily.com/launchpad/0x0fB2410984D7FD8336E564F3388a7b81Dd9E3035">ur all retarded · 0x0fB241</a></div>
 <script>
 const RPC="https://rpc.mainnet.chain.robinhood.com";
 const CHAIN_ID="0x1237";
 const OP="0xa1018c1D9655292A2dE0F7dEa9a0F848EaA8cA83";
-const TOKENS={
-  cal:{dist:"0x0b0f542013429ea363a37e03c3001092aa7ccb33",curve:"0x29bf5f38e643348a8bc7e797d3e71cfe81c7dc71",meta:"calMeta",status:"calStatus",harvest:"calHarvest",sweep:"calSweep"},
-  bas:{dist:"0x44fb4faa54c778fe2dc4c2973f6630cc73c71d87",curve:"0x3c4b49126ab432bcbcde8eb9b8189ea54264943b",meta:"basMeta",status:"basStatus",harvest:"basHarvest",sweep:"basSweep"}
-};
+const TOKENS=[{"key": "cal", "name": "Calypso", "token": "0xed0cab041f18cd026958c4c55fa66569d77acda1", "dist": "0x0b0f542013429ea363a37e03c3001092aa7ccb33", "curve": "0x29bf5f38e643348a8bc7e797d3e71cfe81c7dc71", "pair": "ANT", "dec": 18}, {"key": "bas", "name": "Basilisk", "token": "0xb173f9a66320884bbab2756aa69866dcec6689f0", "dist": "0x44fb4faa54c778fe2dc4c2973f6630cc73c71d87", "curve": "0x3c4b49126ab432bcbcde8eb9b8189ea54264943b", "pair": "ANT", "dec": 18}, {"key": "s0", "name": "ur all retarded \u00b7 0xC6e308", "token": "0xC6e3084f6c7EcB2137F48f8f15c24936b30c1D9A", "dist": "0x21a34bfb7cf766f5941afa351173f1f202460a8a", "curve": "0x09fec07d5f963f5ad55d050c88309dc9e98d5a49", "pair": "USDG", "dec": 6}, {"key": "s1", "name": "ur all retarded \u00b7 0x5cE787", "token": "0x5cE7876aEAEb43684104d8bCA3E20E58AABE67DF", "dist": "0x8574128fe374f029b3973e1b596fb8fc8fdd5baf", "curve": "0x22075e3929a6cf7a4deb72e9dab32ff58ee42012", "pair": "USDG", "dec": 6}, {"key": "s2", "name": "ur all retarded \u00b7 0x437611", "token": "0x437611cd12012C2BCAe78993952e62F092870e8F", "dist": "0x99a9ff024bf553be0ce970bd525f6b756c0e46dc", "curve": "0x6efd541b7813cb52162b6bd6e43482b17bb4de51", "pair": "USDG", "dec": 6}, {"key": "s3", "name": "ur all retarded \u00b7 0xc0d46a", "token": "0xc0d46a7079fB6d4169C06C4C19dEba32c230E537", "dist": "0xd5480e81b4e5b80c72b5ca7f4cccc2a8e5724db9", "curve": "0x02042a41e611ffb6e1ca040452e6cd42b0e66d3a", "pair": "USDG", "dec": 6}, {"key": "s4", "name": "ur all retarded \u00b7 0x5Cd9c9", "token": "0x5Cd9c9A13f2c9f235EF676579349b38724ceC117", "dist": "0xaa97afe1dc76712a07c5b07599c04a7376dcc787", "curve": "0x31f5af0671d044bdefbd5305390d68054bb03fb0", "pair": "USDG", "dec": 6}, {"key": "s5", "name": "ur all retarded \u00b7 0x0fB241", "token": "0x0fB2410984D7FD8336E564F3388a7b81Dd9E3035", "dist": "0xc628bfd603c2fa7a473e5daccf103a9ef72ca6ad", "curve": "0x8707ed811bff5c394df19adddfcd13e4c25d0f1c", "pair": "USDG", "dec": 6}];
 const HARVEST="0x4641257d";
-function sweepData(curve){return "0x"+SEL_SWEEP+curve.slice(2).toLowerCase().padStart(64,"0");}
-const SEL_SWEEP="e6b71b11";
-const SEL_UNALLOC="2a29f60e";
-const SEL_EPOCH="829965cc";
-const SEL_QFEE="ed479c47";
+function sweepData(curve){return "0xe6b71b11"+curve.slice(2).toLowerCase().padStart(64,"0");}
 let account=null;
 async function rpcCall(method,params){
   const r=await fetch(RPC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
   const j=await r.json(); return j.result;
 }
 async function ethCall(to,data){return rpcCall("eth_call",[{to,data},"latest"]);}
-function fmtAnt(wei){return (Number(BigInt(wei))/1e18).toFixed(5);}
-async function refresh(key){
-  const t=TOKENS[key];
+function fmt(v,dec){return (Number(BigInt(v))/10**dec).toFixed(dec===6?2:5);}
+async function refresh(t){
   try{
-    const un=await ethCall(t.dist,"0x"+SEL_UNALLOC);
-    const ep=await ethCall(t.dist,"0x"+SEL_EPOCH);
-    const qf=await ethCall(t.curve,"0x"+SEL_QFEE);
-    document.getElementById(t.meta).innerHTML=
-      "Pot next round: <b>"+fmtAnt(un)+" ANT</b><br>"+
+    const un=await ethCall(t.dist,"0x2a29f60e");
+    const ep=await ethCall(t.dist,"0x829965cc");
+    const qf=await ethCall(t.curve,"0xed479c47");
+    document.getElementById(t.key+"Meta").innerHTML=
+      "Pot next round: <b>"+fmt(un,t.dec)+" "+t.pair+"</b><br>"+
       "Epoch terbit: <b>"+Number(BigInt(ep))+"</b><br>"+
-      "Fee belum kesapu di curve: <b>"+fmtAnt(qf)+" ANT</b>";
-  }catch(e){document.getElementById(t.meta).textContent="Gagal memuat status.";}
+      "Fee belum kesapu di curve: <b>"+fmt(qf,t.dec)+" "+t.pair+"</b>";
+  }catch(e){document.getElementById(t.key+"Meta").textContent="Gagal memuat status.";}
 }
 async function connect(){
   if(!window.ethereum){document.getElementById("walletStatus").innerHTML='<span class="err">Buka halaman ini di browser wallet (MetaMask/Rabby/dll).</span>';return;}
@@ -96,7 +135,7 @@ async function connect(){
     await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:CHAIN_ID,chainName:"Robinhood Chain",rpcUrls:[RPC],nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},blockExplorerUrls:["https://robin.etherscan.io"]}]});
   }
   document.getElementById("walletStatus").innerHTML='<span class="ok">Terhubung: '+account.slice(0,6)+"…"+account.slice(-4)+"</span>";
-  for(const k in TOKENS){document.getElementById(TOKENS[k].harvest).disabled=false;document.getElementById(TOKENS[k].sweep).disabled=false;}
+  for(const t of TOKENS){document.getElementById(t.key+"Harvest").disabled=false;document.getElementById(t.key+"Sweep").disabled=false;}
 }
 async function sendTx(to,data,statusEl,label){
   const el=document.getElementById(statusEl);
@@ -109,7 +148,8 @@ async function sendTx(to,data,statusEl,label){
       if(rc){
         if(rc.status==="0x1"){el.innerHTML='<span class="ok">'+label+' berhasil.</span> <a href="https://robin.etherscan.io/tx/'+hash+'">lihat tx</a>';}
         else{el.innerHTML='<span class="err">'+label+' gagal (revert). Buat Sweep: fee curve masih di bawah lantai minimum — coba lagi nanti setelah ada trade baru.</span> <a href="https://robin.etherscan.io/tx/'+hash+'">lihat tx</a>';}
-        refresh("cal");refresh("bas");return;
+        for(const t of TOKENS) refresh(t);
+        return;
       }
       await new Promise(r=>setTimeout(r,2000));
     }
@@ -117,12 +157,11 @@ async function sendTx(to,data,statusEl,label){
   }catch(e){el.innerHTML='<span class="err">'+label+' dibatalkan/gagal: '+(e.message||e)+"</span>";}
 }
 document.getElementById("connect").onclick=connect;
-for(const k in TOKENS){
-  const t=TOKENS[k];
-  document.getElementById(t.harvest).onclick=()=>sendTx(t.dist,HARVEST,t.status,"Harvest");
-  document.getElementById(t.sweep).onclick=()=>sendTx(OP,sweepData(t.curve),t.status,"Sweep");
+for(const t of TOKENS){
+  document.getElementById(t.key+"Harvest").onclick=()=>sendTx(t.dist,HARVEST,t.key+"Status","Harvest");
+  document.getElementById(t.key+"Sweep").onclick=()=>sendTx(OP,sweepData(t.curve),t.key+"Status","Sweep");
+  refresh(t);
 }
-refresh("cal");refresh("bas");
 </script>
 </body>
 </html>
