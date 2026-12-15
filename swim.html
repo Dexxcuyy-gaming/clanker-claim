@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bucket Shop — Sweep SWIM (Canary $0,12)</title>
+<style>
+  body{font-family:system-ui,-apple-system,sans-serif;background:#0f1115;color:#e8eaed;margin:0;padding:16px;max-width:640px;margin:0 auto}
+  h1{font-size:20px;margin:8px 0 4px}
+  .sub{color:#9aa0a6;font-size:13px;margin-bottom:16px;line-height:1.5}
+  button{background:#f0b90b;color:#111;border:0;border-radius:10px;padding:12px 16px;font-size:15px;font-weight:600;cursor:pointer;width:100%}
+  button:disabled{opacity:.45;cursor:default}
+  button.sec{background:#2a2f3a;color:#e8eaed}
+  .card{background:#1a1e27;border:1px solid #2a2f3a;border-radius:14px;padding:14px;margin:12px 0}
+  .name{font-size:17px;font-weight:700}
+  .meta{color:#9aa0a6;font-size:12px;word-break:break-all;margin:2px 0 8px}
+  .stat{font-size:14px;margin:3px 0}
+  .stat b{color:#f0b90b}
+  .row{display:flex;gap:8px;margin-top:10px}
+  .row button{flex:1}
+  .step{background:#141820;border:1px solid #2a2f3a;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.6;margin:12px 0}
+  #log{font-size:12px;color:#9aa0a6;white-space:pre-wrap;margin-top:12px}
+  a{color:#8ab4f8}
+</style>
+</head>
+<body>
+<h1>Bucket Shop — Sweep SWIM</h1>
+<div class="sub">Canary modal receh: <b>1)</b> buy 28.400 SWIM di launch.bucketmarkets.com (cap 0,15 USDG), <b>2)</b> balik ke sini pencet <b>Sweep Fees</b>, <b>3)</b> tunggu payday 15–30 menit (SPCX masuk wallet), <b>4)</b> jual balik. Jangan sweep sebelum buy.</div>
+<button id="connect">Connect Wallet (Robinhood Chain)</button>
+<div class="card">
+  <div class="name">SWIM</div>
+  <div class="meta">Token 0x6b8622a68243d560115f5ddfe10fee3c0b6fac68<br>Curve 0xc388231dd79294cb5b31484071236411b58207ed</div>
+  <div class="stat">Fee pot (feeBalance): <b id="fee">…</b></div>
+  <div class="stat">Outside supply: <b id="out">…</b></div>
+  <div class="stat">Saldo SWIM wallet: <b id="bal">connect dulu</b></div>
+  <div class="row"><button class="sec" onclick="window.open('https://launch.bucketmarkets.com/','_blank')">1 · Buy di Bucket</button></div>
+  <div class="row"><button id="sweep" onclick="sendSweep()">2 · Sweep Fees</button></div>
+</div>
+<div class="step">Jar estimasi ±$2,29 dalam SPCX (di atas floor cair $2). Keeper cycle 15 menit, kasih toleransi 1–2 jam. Kalau jar masuk: keeper terbukti proses sweep fase-climbing → play MOP ($97 pot) terbuka begitu modal ada. Kalau nggak masuk: max loss ±$0,03 (roundtrip + gas), jual balik SWIM-nya.</div>
+<div id="log"></div>
+<script>
+const RPC="https://rpc.mainnet.chain.robinhood.com";
+const CURVE="0xc388231dd79294cb5b31484071236411b58207ed";
+const TOK="0x6b8622a68243d560115f5ddfe10fee3c0b6fac68";
+const SEL_FEE="0x60b71d4e", SEL_BAL="0x70a08231", SEL_SUP="0x18160ddd", SEL_SWEEP="0xd113b95c";
+let account=null;
+const logEl=document.getElementById("log");
+function log(m){logEl.textContent+=m+"\n";}
+async function rpcCall(to,data){
+  const r=await fetch(RPC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_call",params:[{to,data},"latest"]})});
+  const j=await r.json(); return j.result||"0x0";
+}
+async function refresh(){
+  try{
+    const fee=await rpcCall(CURVE,SEL_FEE);
+    document.getElementById("fee").textContent=(Number(BigInt(fee))/1e6).toFixed(4)+" USDG";
+    const cb=await rpcCall(TOK,SEL_BAL+"0".repeat(24)+CURVE.slice(2));
+    const sup=await rpcCall(TOK,SEL_SUP);
+    const out=(Number(BigInt(sup))-Number(BigInt(cb)))/1e18;
+    document.getElementById("out").textContent=Math.round(out).toLocaleString("id-ID")+" token";
+    if(account){
+      const b=await rpcCall(TOK,SEL_BAL+"0".repeat(24)+account.slice(2));
+      document.getElementById("bal").textContent=(Number(BigInt(b))/1e18).toLocaleString("id-ID")+" SWIM";
+    }
+  }catch(e){log("RPC error: "+e.message);}
+}
+async function sendSweep(){
+  if(!account){alert("Connect wallet dulu");return;}
+  try{
+    log("Sweep Fees …");
+    const tx=await window.ethereum.request({method:"eth_sendTransaction",params:[{from:account,to:CURVE,data:SEL_SWEEP}]});
+    log("Sweep terkirim: "+tx);
+    setTimeout(refresh,5000);
+  }catch(e){log("Sweep gagal: "+(e.message||e));}
+}
+document.getElementById("connect").onclick=async()=>{
+  if(!window.ethereum){alert("Wallet tidak terdeteksi. Buka di browser wallet (MetaMask) dengan jaringan Robinhood Chain.");return;}
+  try{ await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x1237"}]}); }catch(e){}
+  const accs=await window.ethereum.request({method:"eth_requestAccounts"});
+  account=accs[0];
+  document.getElementById("connect").textContent="Terhubung: "+account.slice(0,6)+"…"+account.slice(-4);
+  log("Wallet terhubung.");
+  refresh();
+};
+refresh(); setInterval(refresh,20000);
+</script>
+</body>
+</html>
