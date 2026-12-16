@@ -1,0 +1,198 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CALYPSO — Stockereum Pot Capture (Ethereum)</title>
+<style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px;padding-bottom:40px}h1{font-size:20px}.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:12px;margin:10px 0}button{background:#f0b90b;color:#111;border:0;border-radius:10px;padding:16px 20px;font-weight:700;font-size:16px;margin:6px 6px 6px 0;cursor:pointer;min-height:56px;touch-action:manipulation}button.sec{background:#2a2f3d;color:#e8eaf0}button:disabled{opacity:.4}.small{font-size:12px;color:#9aa3b2;word-break:break-all}.ready{color:#3ddc84}.wait{color:#f0b90b}.bad{color:#ff5c5c}.done{color:#3ddc84}#log{white-space:pre-wrap;font-size:12px;background:#14171f;padding:10px;border-radius:8px;max-height:300px;overflow:auto}.step{border-left:4px solid #2a2f3d}.step.act{border-left-color:#f0b90b}.step.ok{border-left-color:#3ddc84}table{width:100%;font-size:14px}td{padding:2px 0}</style></head>
+<body><h1>CALYPSO — Tangkap Pot Stockereum (Ethereum)</h1>
+<p>10 tx berurutan dari wallet <b>659a</b>. Tiap langkah: <b>Simulasi</b> dulu, baru tombol Kirim kebuka. Jangan loncat urutan. Buy 1 (langkah 4) <b>memarkir</b> fee-nya; trigger buy (5) yang memagnifikasi pot ke lu; claim (6) sesudahnya.</p>
+<button id="connect">Connect Wallet (Ethereum)</button> <span id="acct" class="small"></span>
+<div class="card"><b>Pre-flight (live)</b> <button class="sec" id="refresh" style="min-height:40px;padding:8px 14px">Refresh</button>
+<table>
+<tr><td>Pot undistributed</td><td id="pf-pot">…</td></tr>
+<tr><td>circulating / holderCount (harus 0 / 0)</td><td id="pf-circ">…</td></tr>
+<tr><td>Pending 659a (ANTon)</td><td id="pf-pend">…</td></tr>
+<tr><td>Harga ANTon / ETH</td><td id="pf-price">…</td></tr>
+<tr><td>Gas (gwei) · ETH dibutuhkan</td><td id="pf-gas">…</td></tr>
+<tr><td>Saldo 659a: ETH / ANTon / CALYPSO</td><td id="pf-bal">…</td></tr>
+<tr><td>Blok sekarang</td><td id="pf-block">…</td></tr>
+</table>
+<div id="pf-verdict"></div>
+<p class="small">Step 0 (manual): kirim <b>0.005 ETH (Ethereum mainnet)</b> ke 659a 0x659a2192F2DB507C5dEd4a859566699b64846E62 (buy 0.0009 ETH + gas ±1,75M; cukup sampai ±0,6 gwei dengan buffer). BUY DIBLOKIR kalau gas &gt; 0,6 gwei, pot &lt; $1,20, circulating &gt; 0 (rival masuk), atau ETH kurang. Breakeven gas ±0,77 gwei — di atas itu play ini rugi.</p></div>
+<div id="steps"></div>
+<div id="log"></div>
+<script>
+const W659A="0x659a2192f2db507c5ded4a859566699b64846e62";
+const ANT="0x43a0943893474f246aa58e9921d975ad60adee59";
+const TOKEN="0x2d2065f8d15b6b48e9f9cb8301e47298aced8539";
+const HOOK="0x322dcec4958c14e021a9f1cd49df11b9457968cc";
+const DIST="0xbd4cfbddaefed503d3cff8595a49dd51ae790a2d";
+const LROUTER="0xcdf832d2c11da16055bb6c6145cf38edd7233767";
+const UR="0x66a9893cc07d91d95644aedd05d03f95e1dba8af";
+const PERMIT2="0x000000000022d473030f116ddeE9f6b43ac78ba3".toLowerCase();
+const PM="0x000000000004444c5dc75cb358380d2e3de08a90";
+const MC="0xca11bde05977b3631167028862be2a173976ca11";
+const FEED="0x5f4ec3df9cbd43714fe2740f5e3616155c5b8419";
+const SLOT0_SLOT="a9866663c44675b3f10d1cd33040dde3869ecd8d4b69e55ffc3d5e467b3a9d88";
+const ZERO="0x0000000000000000000000000000000000000000";
+const RPCS=["https://ethereum-rpc.publicnode.com","https://eth.drpc.org"];
+const MAXU=(1n<<256n)-1n, P2EXP=(1n<<48n)-1n;
+const ETH_IN=900000000000000n, BUY1=8000000000000000n, BUY2=200000000000000n;
+const FLOOR={urBuy:8500000000000000n, buy1:220000000000000000000000n, buy2:5500000000000000000000n, sellCal:7600000000000000n, urSell:2000000000000000n};
+const GAS_EST=1900000n;
+let acct=null, busy=false;
+let S={pot:0n,circ:0n,holders:0n,pending:0n,gasGwei:0,ethUsd:0,antUsd:0,potUsd:0,antPerEth:0,bals:{},tokBal:0n,antBal:0n,claimDelta:0n,ethStart:0n};
+const done=new Set();
+const logEl=document.getElementById('log');
+function log(m){logEl.textContent+=m+"\n";logEl.scrollTop=logEl.scrollHeight;}
+async function rpc(method,params){
+  let err;
+  for(const u of RPCS){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});const j=await r.json();if(j.error)throw new Error(j.error.message||JSON.stringify(j.error));return j.result;}catch(e){err=e;}}
+  throw err;
+}
+async function call(to,data,from){const p={to,data};if(from)p.from=from;return rpc('eth_call',[p,'latest']);}
+function wAddr(a){return a.slice(2).toLowerCase().padStart(64,'0');}
+function wUint(n){return BigInt(n).toString(16).padStart(64,'0');}
+function wInt(n){let v=BigInt(n);if(v<0n)v+=(1n<<256n);return v.toString(16).padStart(64,'0');}
+function word(h,i){return BigInt('0x'+h.slice(2+i*64,2+(i+1)*64));}
+function fmtUsd(x){return '$'+x.toFixed(3);}
+function fmtTok(raw,dec){const v=Number(raw)/10**dec;if(v>0&&v<0.01)return v.toFixed(8).replace(/0+$/,'').replace(/\.$/,'');return v>=1000?v.toLocaleString('en-US',{maximumFractionDigits:2}):v.toFixed(dec===6?4:dec===8?6:4);}
+async function bal(tok,who){return BigInt(await call(tok,'0x70a08231'+wAddr(who||W659A)));}
+function encBytes(hex){const len=hex.length/2;const pad=(32-len%32)%32;return wUint(len)+hex+'00'.repeat(pad);}
+function encBytesArray(items){let heads='',tails='',off=32*items.length;for(const it of items){heads+=wUint(off);const t=encBytes(it);tails+=t;off+=t.length/2;}return wUint(items.length)+heads+tails;}
+function poolKeyAnt(){return wAddr(ZERO)+wAddr(ANT)+wUint(3000)+wInt(30)+wAddr(ZERO);}
+function poolKeyCal(){return wAddr(TOKEN)+wAddr(ANT)+wUint(0)+wInt(200)+wAddr(HOOK);}
+function urV4(zeroForOne,amtIn,minOut,curIn,curOut,deadline){
+  const pk=poolKeyAnt();
+  const p0=wUint(32)+pk+wUint(zeroForOne?1:0)+wUint(amtIn)+wUint(minOut)+wUint(288)+wUint(0);
+  const p1=wAddr(curIn)+wUint(amtIn);
+  const p2=wAddr(curOut)+wUint(minOut);
+  const actions='060c0f';
+  const inp=wUint(64)+wUint(64+encBytes(actions).length/2)+encBytes(actions)+encBytesArray([p0,p1,p2]);
+  const cmds='10';
+  return '0x3593564c'+wUint(96)+wUint(96+encBytes(cmds).length/2)+wUint(deadline)+encBytes(cmds)+encBytesArray([inp]);
+}
+function lrBuy(amt,minOut){return '0x7cad9ca1'+poolKeyCal()+wAddr(ANT)+wUint(amt)+wUint(minOut)+wUint(288)+wUint(0);}
+function lrSell(amt,minOut){return '0xf311c8ca'+poolKeyCal()+wAddr(TOKEN)+wAddr(ANT)+wUint(amt)+wUint(minOut)+wUint(320)+wUint(0);}
+function approveData(spender,amt){return '0x095ea7b3'+wAddr(spender)+wUint(amt);}
+function p2ApproveData(tok,spender,amt){return '0x87517c45'+wAddr(tok)+wAddr(spender)+wUint(amt)+wUint(P2EXP);}
+function deadline(){return Math.floor(Date.now()/1000)+3600;}
+function pct95(x){return x*95n/100n;}
+function maxBig(a,b){return a>b?a:b;}
+async function simCalls(calls){
+  const r=await rpc('eth_simulateV1',[{blockStateCalls:[{calls,stateOverrides:{[W659A]:{balance:'0x02386f26fc10000'}}}],traceTransfers:false,validation:false},'latest']);
+  return r[0].calls;
+}
+async function simDelta(tx,readCall){
+  const c=await simCalls([tx,readCall]);
+  if(c[0].status!=='0x1')return null;
+  return BigInt(c[1].returnData);
+}
+async function refresh(){
+  try{
+    S.pot=BigInt(await call(DIST,'0xeb72c8d8'));
+    S.circ=BigInt(await call(DIST,'0xf8718858'));
+    S.holders=BigInt(await call(DIST,'0x1aab9a9f'));
+    S.pending=BigInt(await call(DIST,'0x5eebea20'+wAddr(W659A)));
+    const s0=await call(PM,'0x1e2eaeaf'+SLOT0_SLOT);
+    const sqrt=Number(BigInt(s0)&((1n<<160n)-1n))/2**96;
+    S.antPerEth=sqrt*sqrt;
+    const fr=await call(FEED,'0xfeaf968c');
+    S.ethUsd=Number(word(fr,1))/1e8;
+    S.antUsd=S.antPerEth>0?S.ethUsd/S.antPerEth:0;
+    S.potUsd=Number(S.pot)/1e18*S.antUsd;
+    const gp=BigInt(await rpc('eth_gasPrice',[]));
+    S.gasGwei=Number(gp)/1e9;
+    S.bals={eth:BigInt(await rpc('eth_getBalance',[W659A,'latest'])),ant:await bal(ANT),tok:await bal(TOKEN)};
+    S.antBal=S.bals.ant; S.tokBal=S.bals.tok;
+    const blk=parseInt(await rpc('eth_blockNumber',[]),16);
+    const need=ETH_IN+gp*GAS_EST*13n/10n;
+    document.getElementById('pf-pot').innerHTML='<b>'+fmtTok(S.pot,18)+' ANTon ('+fmtUsd(S.potUsd)+')</b>';
+    document.getElementById('pf-circ').textContent=S.circ.toString()+' / '+S.holders.toString();
+    document.getElementById('pf-pend').textContent=fmtTok(S.pending,18)+' ANTon';
+    document.getElementById('pf-price').textContent='$'+S.antUsd.toFixed(2)+' / $'+S.ethUsd.toFixed(2);
+    document.getElementById('pf-gas').textContent=S.gasGwei.toFixed(3)+' gwei · butuh '+fmtTok(need,18)+' ETH (rekomendasi 0.005)';
+    document.getElementById('pf-bal').textContent=fmtTok(S.bals.eth,18)+' / '+fmtTok(S.bals.ant,18)+' / '+fmtTok(S.bals.tok,18);
+    document.getElementById('pf-block').textContent=blk;
+    const v=document.getElementById('pf-verdict');
+    const blocks=[];
+    if(S.circ>0n&&!done.has(4))blocks.push('circulating > 0 — rival sudah masuk, pot bukan milik sole holder lagi');
+    if(S.potUsd<1.20&&!done.has(4))blocks.push('pot < $1.20');
+    if(S.gasGwei>0.6)blocks.push('gas > 0,6 gwei (breakeven ±0,77)');
+    if(S.bals.eth<need&&!done.has(1))blocks.push('ETH 659a kurang — Step 0: kirim 0.005 ETH mainnet ke 659a');
+    if(blocks.length){v.innerHTML='<span class="bad"><b>BUY DIBLOKIR:</b> '+blocks.join('; ')+'</span>';}
+    else{v.innerHTML='<span class="ready"><b>GO</b> — pot '+fmtUsd(S.potUsd)+', circ 0, gas '+S.gasGwei.toFixed(3)+' gwei. Net estimasi ±+$1,1–1,2.</span>';}
+    S.blocked=blocks.length>0;
+    renderSteps();
+  }catch(e){log('Refresh gagal: '+e.message);}
+}
+const STEPS=[
+ {n:1,t:'Beli ANTon 0.0009 ETH (Uniswap v4)',build:async()=>{const probe=await simDelta({from:W659A,to:UR,data:urV4(true,ETH_IN,0n,ZERO,ANT,deadline()),value:'0x'+ETH_IN.toString(16)},{from:W659A,to:ANT,data:'0x70a08231'+wAddr(W659A)});if(probe===null)return null;const out=probe-S.antBal;const minOut=maxBig(FLOOR.urBuy,pct95(out));log('Sim buy ANTon: keluar '+fmtTok(out,18)+' ANTon, minOut '+fmtTok(minOut,18));return{to:UR,data:urV4(true,ETH_IN,minOut,ZERO,ANT,deadline()),value:ETH_IN,expect:out};},after:async()=>{S.antBal=await bal(ANT);log('Saldo ANTon: '+fmtTok(S.antBal,18));if(S.antBal<BUY1+BUY2)log('PERINGATAN: ANTon < 0.0082 — buy berikutnya akan gagal; ulangi langkah 1 dengan ETH tambahan.');}},
+ {n:2,t:'Approve ANTon → Stockereum Router',build:async()=>({to:ANT,data:approveData(LROUTER,MAXU)})},
+ {n:3,t:'Approve CALYPSO → Stockereum Router',build:async()=>({to:TOKEN,data:approveData(LROUTER,MAXU)})},
+ {n:4,t:'Buy CALYPSO 0.008 ANTon (fee terparkir)',build:async()=>{const probe=await simDelta({from:W659A,to:LROUTER,data:lrBuy(BUY1,0n)},{from:W659A,to:TOKEN,data:'0x70a08231'+wAddr(W659A)});if(probe===null)return null;const out=probe-S.tokBal;const minOut=maxBig(FLOOR.buy1,pct95(out));log('Sim buy1: keluar '+fmtTok(out,18)+' CALYPSO, minOut '+fmtTok(minOut,18));return{to:LROUTER,data:lrBuy(BUY1,minOut),expect:out};},after:async()=>{S.tokBal=await bal(TOKEN);S.antBal=await bal(ANT);const u=BigInt(await call(DIST,'0xeb72c8d8'));log('CALYPSO: '+fmtTok(S.tokBal,18)+' · undistributed sekarang '+fmtTok(u,18)+' ANTon (fee buy1 ikut terparkir)');}},
+ {n:5,t:'Trigger buy 0.0002 ANTon (pot termagnifikasi ke lu)',build:async()=>{const probe=await simDelta({from:W659A,to:LROUTER,data:lrBuy(BUY2,0n)},{from:W659A,to:TOKEN,data:'0x70a08231'+wAddr(W659A)});if(probe===null)return null;const out=probe-S.tokBal;const minOut=maxBig(FLOOR.buy2,pct95(out));log('Sim trigger: keluar '+fmtTok(out,18)+' CALYPSO, minOut '+fmtTok(minOut,18));return{to:LROUTER,data:lrBuy(BUY2,minOut),expect:out};},after:async()=>{S.tokBal=await bal(TOKEN);S.pending=BigInt(await call(DIST,'0x5eebea20'+wAddr(W659A)));log('Pending 659a: '+fmtTok(S.pending,18)+' ANTon ('+fmtUsd(Number(S.pending)/1e18*S.antUsd)+')');if(S.pending<12000000000000000n)log('PERINGATAN: pending < 0.012 ANTon — pot mungkin disikat rival; claim tetap jalan, lalu jual balik semua.');}},
+ {n:6,t:'Claim ANTon dari distributor',build:async()=>{const p=BigInt(await call(DIST,'0x5eebea20'+wAddr(W659A)));if(p===0n){log('Pending 0 — claim akan revert; cek langkah 5.');return null;}log('Pending siap claim: '+fmtTok(p,18)+' ANTon');return{to:DIST,data:'0x4e71d92d',expect:p};},after:async()=>{const nb=await bal(ANT);S.claimDelta=nb-S.antBal;S.antBal=nb;log('Claim mendarat: +'+fmtTok(S.claimDelta,18)+' ANTon · saldo ANTon '+fmtTok(nb,18));}},
+ {n:7,t:'Jual balik semua CALYPSO → ANTon',build:async()=>{S.tokBal=await bal(TOKEN);if(S.tokBal===0n)return null;const probe=await simDelta({from:W659A,to:LROUTER,data:lrSell(S.tokBal,0n)},{from:W659A,to:ANT,data:'0x70a08231'+wAddr(W659A)});if(probe===null)return null;const out=probe-S.antBal;const minOut=maxBig(FLOOR.sellCal,pct95(out));log('Sim sell CALYPSO: keluar '+fmtTok(out,18)+' ANTon, minOut '+fmtTok(minOut,18));return{to:LROUTER,data:lrSell(S.tokBal,minOut),expect:out};},after:async()=>{S.antBal=await bal(ANT);S.tokBal=await bal(TOKEN);log('ANTon total: '+fmtTok(S.antBal,18)+' · CALYPSO sisa '+fmtTok(S.tokBal,18));}},
+ {n:8,t:'Approve ANTon → Permit2',build:async()=>({to:ANT,data:approveData(PERMIT2,MAXU)})},
+ {n:9,t:'Permit2 approve ANTon → Universal Router',build:async()=>{S.antBal=await bal(ANT);log('Permit2 approve sebesar saldo ANTon: '+fmtTok(S.antBal,18));return{to:PERMIT2,data:p2ApproveData(ANT,UR,S.antBal)};}},
+ {n:10,t:'Jual semua ANTon → ETH (Uniswap v4)',build:async()=>{S.antBal=await bal(ANT);if(S.antBal===0n)return null;const probe=await simDelta({from:W659A,to:UR,data:urV4(false,S.antBal,0n,ANT,ZERO,deadline())},{from:W659A,to:MC,data:'0x4d2301cc'+wAddr(W659A)});if(probe===null)return null;const out=probe-S.bals.eth;const minOut=maxBig(FLOOR.urSell,pct95(out));log('Sim sell ANTon: keluar '+fmtTok(out,18)+' ETH, minOut '+fmtTok(minOut,18));return{to:UR,data:urV4(false,S.antBal,minOut,ANT,ZERO,deadline()),expect:out};},after:async()=>{const e=BigInt(await rpc('eth_getBalance',[W659A,'latest']));log('Selesai. ETH 659a sekarang '+fmtTok(e,18)+' (awal sesi '+fmtTok(S.ethStart,18)+'). Net sesi = selisih dikurangi gas yang sudah terbayar di tiap tx.');}},
+];
+function stepState(n){
+  if(done.has(n))return 'ok';
+  const prevOk=STEPS.filter(s=>s.n<n).every(s=>done.has(s.n));
+  return prevOk?'act':'';
+}
+function renderSteps(){
+  const el=document.getElementById('steps');el.innerHTML='';
+  for(const s of STEPS){
+    const st=stepState(s.n);
+    const d=document.createElement('div');d.className='card step '+st;
+    const blockedBuy=S.blocked&&s.n<=5&&!done.has(s.n);
+    d.innerHTML='<b>Langkah '+s.n+': '+s.t+'</b>'+(done.has(s.n)?' <span class="done">✓ selesai</span>':'')+(blockedBuy?' <span class="bad">DIBLOKIR pre-flight</span>':'')+'<br><button class="sec" id="sim'+s.n+'">Simulasi</button><button id="send'+s.n+'" disabled>Kirim</button><div class="small" id="st'+s.n+'"></div>';
+    el.appendChild(d);
+    const simBtn=d.querySelector('#sim'+s.n),sendBtn=d.querySelector('#send'+s.n),stEl=d.querySelector('#st'+s.n);
+    if(st!=='act'){simBtn.disabled=true;}
+    simBtn.onclick=async()=>{
+      if(busy)return;busy=true;simBtn.disabled=true;
+      try{
+        const built=await s.build();
+        if(!built){stEl.innerHTML='<span class="bad">Simulasi gagal / kondisi tidak terpenuhi — lihat log.</span>';}
+        else{
+          const tx={from:W659A,to:built.to,data:built.data};if(built.value)tx.value='0x'+built.value.toString(16);
+          const c=await simCalls([tx]);
+          if(c[0].status==='0x1'){s._tx=built;stEl.innerHTML='<span class="ready">Simulasi OK (gas ±'+parseInt(c[0].gasUsed,16)+'). Kirim aktif.</span>';sendBtn.disabled=false;}
+          else{stEl.innerHTML='<span class="bad">Simulasi revert: '+JSON.stringify(c[0].error||'')+'</span>';}
+        }
+      }catch(e){stEl.innerHTML='<span class="bad">Error: '+e.message+'</span>';}
+      busy=false;simBtn.disabled=done.has(s.n);
+    };
+    sendBtn.onclick=async()=>{
+      if(busy||!s._tx)return;
+      if(!acct||acct.toLowerCase()!==W659A){alert('Connect wallet 659a dulu.');return;}
+      busy=true;sendBtn.disabled=true;
+      try{
+        const txp={from:W659A,to:s._tx.to,data:s._tx.data};if(s._tx.value)txp.value='0x'+s._tx.value.toString(16);
+        const hash=await window.ethereum.request({method:'eth_sendTransaction',params:[txp]});
+        stEl.innerHTML='<span class="wait">Tx terkirim: '+hash+' — menunggu receipt…</span>';
+        let rc=null;
+        for(let i=0;i<60;i++){await new Promise(r=>setTimeout(r,3000));rc=await rpc('eth_getTransactionReceipt',[hash]);if(rc)break;}
+        if(!rc){stEl.innerHTML='<span class="bad">Receipt belum muncul — cek explorer, jangan kirim ulang membabi buta.</span>';}
+        else if(rc.status==='0x1'){done.add(s.n);stEl.innerHTML='<span class="done">✓ Mendarat di blok '+parseInt(rc.blockNumber,16)+' (gas '+parseInt(rc.gasUsed,16)+')</span>';log('Langkah '+s.n+' OK: '+hash);if(s.after)await s.after();await refresh();}
+        else{stEl.innerHTML='<span class="bad">Tx revert on-chain: '+hash+'</span>';}
+      }catch(e){stEl.innerHTML='<span class="bad">Gagal kirim: '+e.message+'</span>';}
+      busy=false;renderSteps();
+    };
+  }
+}
+document.getElementById('connect').onclick=async()=>{
+  if(!window.ethereum){alert('Wallet tidak terdeteksi.');return;}
+  try{
+    await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x1'}]});
+    const accs=await window.ethereum.request({method:'eth_requestAccounts'});
+    acct=accs[0];
+    document.getElementById('acct').textContent='Connected: '+acct+(acct.toLowerCase()===W659A?' ✓ 659a':' — BUKAN 659a! Kirim ditolak.');
+    S.ethStart=BigInt(await rpc('eth_getBalance',[W659A,'latest']));
+    await refresh();
+  }catch(e){alert('Connect gagal: '+e.message);}
+};
+document.getElementById('refresh').onclick=refresh;
+renderSteps();refresh();
+</script></body></html>
