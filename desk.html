@@ -41,17 +41,21 @@ async function refresh(){
     const u=num(await call(t.vault,'0x75d5363d'));
     const wd=num(await call(t.div,'0xdb90127e'+'0'.repeat(24)+W7672.slice(2).toLowerCase()));
     const ls=parseInt(await call(t.vault,'0x06f8d633'),16)||0;
+    const lk=parseInt(await call(t.vault,'0x3f365537'),16)||0;
+    const ws=parseInt(await call(t.vault,'0x70f4fcca'),16)||0;
     const drip=parseInt(await call(t.vault,'0x513204d7'),16)||3600;
     const step=Math.max(drip,3600)/8;
-    const readyAt=ls+step;
-    status[t.n]={u,wd,readyAt,ready:u>0.01&&now>=readyAt};
+    const stepAt=ls+step;
+    const fbAt=Math.max(lk,ws)+86400;
+    const readyAt=Math.max(stepAt,fbAt);
+    status[t.n]={u,wd,readyAt,fbAt,ready:u>0.01&&now>=readyAt};
   }
   render();
 }
 function render(){
   const now=Math.floor(Date.now()/1000);
   document.getElementById('cards').innerHTML=TOKENS.map(t=>{const s=status[t.n]||{u:0,wd:0,readyAt:0};
-    const st=s.u<=0.01?'<span class="ready">KOSONG</span>':(now>=s.readyAt?'<span class="ready">SIAP DISTRIBUTE</span>':`<span class="wait">tunggu ${Math.max(0,s.readyAt-now)} dtk</span>`);
+    const st=s.u<=0.01?'<span class="ready">KOSONG</span>':(now<s.fbAt?`<span class="wait">fallback buka ${new Date(s.fbAt*1000).toLocaleString('id-ID')}</span>`:(now>=s.readyAt?'<span class="ready">SIAP DISTRIBUTE</span>':`<span class="wait">tunggu ${Math.max(0,s.readyAt-now)} dtk</span>`));
     return `<div class="card"><b>${t.n}</b> — waiting ${s.u.toFixed(4)} · claimable ${s.wd.toFixed(4)} · ${st}<br><span class="small">Vault ${t.vault}</span></div>`;}).join('');
 }
 async function send(to,data,label){
@@ -66,7 +70,7 @@ document.getElementById('refresh').onclick=refresh;
 document.getElementById('next').onclick=async()=>{
   await refresh();
   const now=Math.floor(Date.now()/1000);
-  const cand=TOKENS.filter(t=>status[t.n].u>0.01).sort((a,b)=>status[a.n].readyAt-status[b.n].readyAt);
+  const cand=TOKENS.filter(t=>status[t.n].u>0.01&&now>=status[t.n].fbAt).sort((a,b)=>status[a.n].readyAt-status[b.n].readyAt);
   if(!cand.length){log('Semua pot kosong 🎉');return;}
   const t=cand[0];
   if(now<status[t.n].readyAt){log(t.n+' belum siap, tunggu '+(status[t.n].readyAt-now)+' dtk');return;}
