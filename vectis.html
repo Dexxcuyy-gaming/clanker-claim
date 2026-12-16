@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vectis — Tangkap Pot DICKBUTT + TRIP (Robinhood)</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:0;padding:16px;max-width:760px;margin:auto}
+h1{font-size:20px} h2{font-size:17px;margin:18px 0 8px} .card{background:#1d1d1d;border:1px solid #333;border-radius:12px;padding:14px;margin:10px 0}
+button{background:#2e7d32;color:#fff;border:0;border-radius:10px;padding:14px 18px;font-size:16px;margin:6px 6px 6px 0;cursor:pointer}
+button:disabled{background:#444;cursor:not-allowed} button.sim{background:#1565c0}
+table{width:100%;border-collapse:collapse;font-size:14px} td{padding:4px 2px;border-bottom:1px solid #2a2a2a}
+.ok{color:#7ee787}.bad{color:#ff7b72}.warn{color:#f0c674}.small{font-size:13px;color:#aaa}
+.step{border:1px solid #333;border-radius:10px;padding:10px;margin:8px 0}.step.active{border-color:#2e7d32}.step.done{opacity:.55}
+pre{white-space:pre-wrap;font-size:12px;background:#000;padding:8px;border-radius:8px;max-height:160px;overflow:auto}
+</style></head><body>
+<h1>Vectis — Tangkap Pot DICKBUTT + TRIP (Robinhood)</h1>
+<p class="small">Play mikro sim-proven: buy → distribute (permissionless) → claim → jual balik. DICKBUTT net estimasi +$0,275; TRIP +$0,028 (opsional, satu sesi). Max loss ±$0,17 kalau pot disikat rival duluan. Semua langkah: Simulasi dulu, baru Kirim.</p>
+<div class="card">
+<button id="connectBtn">Connect Wallet</button>
+<span id="walletInfo">Belum connect</span>
+<table>
+<tr><td>ETH 7672</td><td id="ethBal">—</td></tr>
+<tr><td>Harga ETH (sim)</td><td id="ethUsd">—</td></tr>
+<tr><td>Blok</td><td id="blk">—</td></tr>
+</table>
+<button class="sim" id="refreshBtn">Refresh Pre-flight</button>
+</div>
+<div id="tokens"></div>
+<pre id="log"></pre>
+<script>
+const RPC="https://rpc.mainnet.chain.robinhood.com";
+const W7672="0x76720cd9fc0a6923236d706de0f0e2700bd50a8e";
+const ROUTER="0xA64F8F8977a6bA5f69f0821B3102890abF6eF22A";
+const HOOK="0xf4312871bB45614926d000d95c82aDFBa07Ae0CC";
+const USDG="0x5fc5360d0400a0fd4f2af552add042d716f1d168";
+const ZERO="0x0000000000000000000000000000000000000000";
+const ARCUS_HOOK="0xf28a89af20fabdb89af9d033bb0a98d17212c880";
+const SEL={swap:"0x09757347",distribute:"0xea40f8fe",claim:"0x4e71d92d",earned:"0x008cc262",accrued:"0xf92f23a7",incSupply:"0x518fe600",pending:"0x137ee36e",bal:"0x70a08231",approve:"0x095ea7b3",allowance:"0xdd62ed3e",decimals:"0x313ce567"};
+const MAXU=(1n<<256n)-1n;
+const TOKENS=[
+ {sym:"DICKBUTT",token:"0x86A838e3e82Fd2F871B0DCf015f4Fbf684C899B2",dist:"0xe3dC4a2A68722fCfEeaDEf490D53B7362008754E",pool:"0x00c359e8450f60b20bb890d7a1c108375ee5e18eca1679d8ea5d7dd3f894cc7b",quote:"0x8b9d2eb675e33e541cb7de25a55724d2e70e8dab",qsym:"pSPCX3x",buyEth:1300000000000000n,minOutBuy:1244714000000000000000000n,minOutSell:1146000000000000n,potFloor:0.35,incAbort:600000,primary:true},
+ {sym:"TRIP",token:"0xC9eAd1aF430C531CF287e1672A3BBaced7102CEe",dist:"0xd383BD3eE93114Ae3512b2ab63c1547f29cDC9B2",pool:"0xf34b76c1a76af692e2e049e6376e76d317b162fbde448304e19e69710ff9955c",quote:"0xe24CABDf76DD1c2576049167eB1755C84b985C36",qsym:"pHOOD3x",buyEth:120000000000000n,minOutBuy:0n,minOutSell:0n,potFloor:0.05,incAbort:1000000,primary:false}
+];
+let account=null,busy=false,ethUsdPrice=0,usdgDec=6;
+const $=id=>document.getElementById(id);
+function log(m){$("log").textContent+=m+"\n";$("log").scrollTop=1e9}
+function wAddr(a){return a.slice(2).toLowerCase().padStart(64,"0")}
+function wUint(n){return n.toString(16).padStart(64,"0")}
+function wInt(n){return (BigInt(n)%(1n<<256n)).toString(16).padStart(64,"0")}
+async function rpc(method,params){const r=await fetch(RPC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});const j=await r.json();if(j.error)throw new Error(j.error.message||JSON.stringify(j.error));return j.result}
+async function call(to,data,from){return rpc("eth_call",[{to,data,from:from||W7672},"latest"])}
+function toBig(hex){return BigInt(hex||"0x0")}
+async function simulate(calls){const sim={blockStateCalls:[{calls}],traceTransfers:true,validation:false};const r=await rpc("eth_simulateV1",[sim,"latest"]);return r[0].calls}
+function hop(c0,c1,fee,ts,hooks,zfo){return wAddr(c0)+wAddr(c1)+wUint(BigInt(fee))+wInt(ts)+wAddr(hooks)+wUint(zfo?1n:0n)}
+function swapData(hops,amtIn,minOut,recipient,feeFinal){const arr=wUint(BigInt(hops.length))+hops.join("");const body=wUint(192n)+wUint(amtIn)+wUint(minOut)+wAddr(recipient)+wUint(9999999999n)+wUint(feeFinal?1n:0n)+arr;return SEL.swap+body}
+function paths(t){
+ const tokenIs0=t.token.toLowerCase()<t.quote.toLowerCase();
+ const c0=tokenIs0?t.token:t.quote, c1=tokenIs0?t.quote:t.token;
+ const H1=hop(ZERO,USDG,100,1,ZERO,true);
+ const H2=hop(USDG,t.quote,4250,10,ARCUS_HOOK,true);
+ const H3=hop(c0,c1,0,60,HOOK,!tokenIs0);
+ const S1=hop(c0,c1,0,60,HOOK,tokenIs0);
+ const S2=hop(USDG,t.quote,4250,10,ARCUS_HOOK,false);
+ const S3=hop(ZERO,USDG,100,1,ZERO,false);
+ return {buy:[H1,H2,H3],sell:[S1,S2,S3],exit:[S2,S3],quote:[H1,H2]};
+}
+const state={};
+function fmt(n,d){return Number(n).toLocaleString("id-ID",{maximumFractionDigits:d==null?4:d})}
+async function readPreflight(t){
+ const p=paths(t);
+ const [accHex,pendHex,incHex,ethHex,blkHex]=await Promise.all([
+  call(HOOK,SEL.accrued+t.pool.slice(2)),call(t.dist,SEL.pending),call(t.dist,SEL.incSupply),
+  rpc("eth_getBalance",[W7672,"latest"]),rpc("eth_blockNumber",[])]);
+ const accrued=toBig(accHex),pending=toBig(pendHex),inc=toBig(incHex),ethBal=toBig(ethHex);
+ // harga quote via sim 0.001 ETH -> quote; harga ETH via sim 0.001 ETH -> USDG
+ const simQ=await simulate([{to:ROUTER,data:swapData(p.quote,1000000000000000n,0n,W7672,true),from:W7672,value:"0x"+(1000000000000000n).toString(16)},{to:t.quote,data:SEL.bal+wAddr(W7672),from:W7672}]);
+ const qOut=toBig(simQ[1].returnData);
+ const simE=await simulate([{to:ROUTER,data:swapData([hop(ZERO,USDG,100,1,ZERO,true)],1000000000000000n,0n,W7672,true),from:W7672,value:"0x"+(1000000000000000n).toString(16)},{to:USDG,data:SEL.bal+wAddr(W7672),from:W7672}]);
+ const usdgOut=Number(toBig(simE[1].returnData))/10**usdgDec;
+ ethUsdPrice=usdgOut*1000;
+ const quoteUsd=qOut>0n?(0.001*ethUsdPrice)/(Number(qOut)/1e18):0;
+ const potRaw=accrued*2n/3n+pending;
+ const potUsd=Number(potRaw)/1e18*quoteUsd;
+ // sim buy terencana
+ const simB=await simulate([{to:ROUTER,data:swapData(p.buy,t.buyEth,0n,W7672,true),from:W7672,value:"0x"+t.buyEth.toString(16)},{to:t.token,data:SEL.bal+wAddr(W7672),from:W7672}]);
+ const buyOk=simB[0].status==="0x1"; const tokOut=buyOk?toBig(simB[1].returnData):0n;
+ const share=inc+tokOut>0n?Number(tokOut)/Number(inc+tokOut):0;
+ const estClaimUsd=potUsd*share+Number(t.buyEth)/1e18*ethUsdPrice*0.02*share;
+ const tokPriceUsd=tokOut>0n?(Number(t.buyEth)/1e18*ethUsdPrice)/(Number(tokOut)/1e18):0;
+ const incValUsd=Number(inc)/1e18*tokPriceUsd;
+ const st={accrued,pending,inc,ethBal,potUsd,quoteUsd,tokOut,share,estClaimUsd,incValUsd,buyOk,blk:parseInt(blkHex,16)};
+ state[t.sym]=st;
+ const needEth=t.buyEth+200000000000000n;
+ let verdict="",blocked=false;
+ if(!buyOk){verdict="Sim buy gagal — jangan lanjut.";blocked=true}
+ else if(potUsd<t.potFloor){verdict=`Pot $${fmt(potUsd,3)} di bawah floor $${t.potFloor} — BUY DIBLOKIR.`;blocked=true}
+ else if(Number(inc)/1e18>t.incAbort){verdict=`includedSupply ${fmt(Number(inc)/1e18,0)} > abort ${fmt(t.incAbort,0)} (rival masuk) — BUY DIBLOKIR.`;blocked=true}
+ else if(ethBal<needEth){verdict="ETH 7672 tidak cukup untuk buy + gas — BUY DIBLOKIR.";blocked=true}
+ else verdict=`Pot OK. Estimasi claim $${fmt(estClaimUsd,3)} pada share ${fmt(share*100,1)}%.`;
+ st.blocked=blocked; st.verdict=verdict;
+ return st;
+}
+function renderToken(t){
+ const st=state[t.sym];
+ const el=$("pf-"+t.sym);
+ if(!st){el.innerHTML="Memuat…";return}
+ el.innerHTML=`<table>
+ <tr><td>Pot holder (accrued×2/3 + pending)</td><td>$${fmt(st.potUsd,3)}</td></tr>
+ <tr><td>includedSupply</td><td>${fmt(Number(st.inc)/1e18,0)} token (±$${fmt(st.incValUsd,3)})</td></tr>
+ <tr><td>Buy terencana</td><td>${Number(t.buyEth)/1e18} ETH → ±${fmt(Number(st.tokOut)/1e18,0)} ${t.sym}</td></tr>
+ <tr><td>Share estimasi</td><td>${fmt(st.share*100,1)}%</td></tr>
+ <tr><td>Claim estimasi</td><td>$${fmt(st.estClaimUsd,3)}</td></tr>
+ <tr><td>Putusan</td><td class="${st.blocked?"bad":"ok"}">${st.verdict}</td></tr></table>`;
+}
+function buildSteps(t){
+ const wrap=$("steps-"+t.sym); wrap.innerHTML="";
+ const defs=[
+  {id:"buy",label:`1. Buy ${t.sym} (${Number(t.buyEth)/1e18} ETH via VectisRouter)`},
+  {id:"distribute",label:"2. Distribute (permissionless)"},
+  {id:"claim",label:`3. Claim ${t.qsym}`},
+  {id:"approve",label:`4. Approve ${t.sym} → Router`},
+  {id:"sell",label:`5. Jual balik ${t.sym} → ETH`},
+  {id:"approveQ",label:`6. Approve ${t.qsym} → Router (opsional)`},
+  {id:"exitQ",label:`7. Exit ${t.qsym} → ETH (opsional)`}
+ ];
+ defs.forEach((d,i)=>{
+  const div=document.createElement("div");div.className="step"+(i===0?" active":"");div.id=`step-${t.sym}-${d.id}`;
+  div.innerHTML=`<div>${d.label}</div><button class="sim" id="sim-${t.sym}-${d.id}">Simulasi</button><button id="send-${t.sym}-${d.id}" disabled>Kirim</button><div class="small" id="out-${t.sym}-${d.id}"></div>`;
+  wrap.appendChild(div);
+  $(`sim-${t.sym}-${d.id}`).onclick=()=>simStep(t,d.id);
+  $(`send-${t.sym}-${d.id}`).onclick=()=>sendStep(t,d.id);
+ });
+}
+async function stepTx(t,id){
+ const p=paths(t); const st=state[t.sym];
+ if(id==="buy"){
+   const minOut=t.minOutBuy>st.tokOut*95n/100n?t.minOutBuy:st.tokOut*95n/100n;
+   return {to:ROUTER,data:swapData(p.buy,t.buyEth,minOut,W7672,true),value:t.buyEth};
+ }
+ if(id==="distribute")return {to:HOOK,data:SEL.distribute+t.pool.slice(2),value:0n};
+ if(id==="claim")return {to:t.dist,data:SEL.claim,value:0n};
+ if(id==="approve")return {to:t.token,data:SEL.approve+wAddr(ROUTER)+wUint(MAXU),value:0n};
+ if(id==="sell"){
+   const bal=toBig(await call(t.token,SEL.bal+wAddr(W7672)));
+   const amtIn=bal*995n/1000n;
+   const sim=await simulate([{to:t.token,data:SEL.approve+wAddr(ROUTER)+wUint(MAXU),from:W7672},{to:ROUTER,data:swapData(p.sell,amtIn,0n,W7672,false),from:W7672}]);
+   const out=sim[1].status==="0x1"?BigInt(sim[1].returnData||"0x0"):0n;
+   const minOut=t.minOutSell>out*95n/100n?t.minOutSell:out*95n/100n;
+   return {to:ROUTER,data:swapData(p.sell,amtIn,minOut,W7672,false),value:0n,note:`amountIn ${fmt(Number(amtIn)/1e18,0)} ${t.sym}, sim out ${fmt(Number(out)/1e18,6)} ETH, minOut ${fmt(Number(minOut)/1e18,6)} ETH`};
+ }
+ if(id==="approveQ")return {to:t.quote,data:SEL.approve+wAddr(ROUTER)+wUint(MAXU),value:0n};
+ if(id==="exitQ"){
+   const bal=toBig(await call(t.quote,SEL.bal+wAddr(W7672)));
+   const sim=await simulate([{to:t.quote,data:SEL.approve+wAddr(ROUTER)+wUint(MAXU),from:W7672},{to:ROUTER,data:swapData(p.exit,bal,0n,W7672,false),from:W7672}]);
+   const out=sim[1].status==="0x1"?BigInt(sim[1].returnData||"0x0"):0n;
+   return {to:ROUTER,data:swapData(p.exit,bal,out*95n/100n,W7672,false),value:0n,note:`amountIn ${fmt(Number(bal)/1e18,6)} ${t.qsym}, sim out ${fmt(Number(out)/1e18,6)} ETH`};
+ }
+}
+async function simStep(t,id){
+ if(busy)return; busy=true;
+ const out=$(`out-${t.sym}-${id}`);
+ try{
+  if(id==="buy"&&state[t.sym].blocked){out.innerHTML=`<span class="bad">BUY DIBLOKIR: ${state[t.sym].verdict}</span>`;return}
+  const tx=await stepTx(t,id);
+  const sim=await simulate([{to:tx.to,data:tx.data,from:W7672,value:"0x"+tx.value.toString(16)}]);
+  const ok=sim[0].status==="0x1";
+  out.innerHTML=ok?`<span class="ok">Simulasi OK</span> gas ${parseInt(sim[0].gasUsed,16)} ${tx.note||""}`:`<span class="bad">Simulasi REVERT — jangan kirim.</span>`;
+  $(`send-${t.sym}-${id}`).disabled=!ok;
+  log(`${t.sym} ${id} sim: ${ok?"OK":"REVERT"}`);
+ }catch(e){out.innerHTML=`<span class="bad">Error: ${e.message}</span>`}
+ finally{busy=false}
+}
+async function sendStep(t,id){
+ if(busy)return;
+ if(!account){alert("Connect wallet dulu");return}
+ if(account.toLowerCase()!==W7672.toLowerCase()){alert("Wallet harus 7672");return}
+ busy=true; $(`send-${t.sym}-${id}`).disabled=true;
+ const out=$(`out-${t.sym}-${id}`);
+ try{
+  const tx=await stepTx(t,id);
+  const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[{from:account,to:tx.to,data:tx.data,value:"0x"+tx.value.toString(16)}]});
+  out.innerHTML=`Tx terkirim: ${hash} — menunggu receipt…`;
+  let rc=null;
+  for(let i=0;i<60&&!rc;i++){await new Promise(r=>setTimeout(r,3000));rc=await rpc("eth_getTransactionReceipt",[hash])}
+  if(!rc)throw new Error("Receipt belum muncul setelah 3 menit — cek explorer.");
+  if(rc.status!=="0x1")throw new Error("Tx REVERT di chain.");
+  const [tb,qb,eb,er]=await Promise.all([call(t.token,SEL.bal+wAddr(W7672)),call(t.quote,SEL.bal+wAddr(W7672)),rpc("eth_getBalance",[W7672,"latest"]),call(t.dist,SEL.earned+wAddr(W7672))]);
+  out.innerHTML=`<span class="ok">Sukses.</span> ${t.sym} ${fmt(Number(toBig(tb))/1e18,0)} · ${t.qsym} ${fmt(Number(toBig(qb))/1e18,6)} · ETH ${fmt(Number(toBig(eb))/1e18,6)} · earned ${fmt(Number(toBig(er))/1e18,6)}`;
+  log(`${t.sym} ${id} sukses ${hash}`);
+  $(`step-${t.sym}-${id}`).classList.add("done");
+  await refresh();
+ }catch(e){out.innerHTML=`<span class="bad">${e.message}</span>`;$(`send-${t.sym}-${id}`).disabled=false}
+ finally{busy=false}
+}
+async function refresh(){
+ try{
+  usdgDec=Number(toBig(await call(USDG,SEL.decimals)));
+  for(const t of TOKENS){await readPreflight(t);renderToken(t)}
+  const eb=toBig(await rpc("eth_getBalance",[W7672,"latest"]));
+  $("ethBal").textContent=fmt(Number(eb)/1e18,6)+" ETH";
+  $("ethUsd").textContent="$"+fmt(ethUsdPrice,2);
+  $("blk").textContent=state.DICKBUTT?state.DICKBUTT.blk:"—";
+  log("Pre-flight diperbarui.");
+ }catch(e){log("Refresh error: "+e.message)}
+}
+$("connectBtn").onclick=async()=>{
+ if(!window.ethereum){alert("Wallet tidak ditemukan");return}
+ const accs=await window.ethereum.request({method:"eth_requestAccounts"});
+ account=accs[0];
+ try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x1237"}]})}catch(e){log("Switch chain gagal: "+e.message)}
+ $("walletInfo").innerHTML=account.toLowerCase()===W7672.toLowerCase()?`<span class="ok">${account} (7672 ✓)</span>`:`<span class="bad">${account} — BUKAN 7672, Kirim diblokir</span>`;
+};
+$("refreshBtn").onclick=refresh;
+const wrap=$("tokens");
+for(const t of TOKENS){
+ const d=document.createElement("div");d.className="card";
+ d.innerHTML=`<h2>${t.sym} ${t.primary?"(utama)":"(opsional — dust +$0,028)"}</h2><div id="pf-${t.sym}">Memuat…</div><div id="steps-${t.sym}"></div>`;
+ wrap.appendChild(d); buildSteps(t);
+}
+refresh();
+</script></body></html>
