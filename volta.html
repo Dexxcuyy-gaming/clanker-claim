@@ -5,6 +5,18 @@
 <p>Canary play dari wallet <b>7672</b>. Buy 0,10 HYPE EINU → jadi satu-satunya holder eligible (≥1M token) → operator Volta menjalankan round dan membayar pot ±0,261 HYPE langsung ke 7672 (push, tanpa claim). Tiap langkah: <b>Simulasi</b> dulu, baru Kirim kebuka. <b>Jangan jual sebelum round membayar</b> — jual duluan = share hangus. Kalau 48 jam nggak ada round: jual balik (rugi ±$0,25–0,30).</p>
 <button id="connect">Connect Wallet (Elysium)</button> <span id="acct" class="small"></span>
 <div id="conn-status" class="small"></div>
+<div id="manual-add" class="card" style="display:none;border-color:#f0b90b">
+<b>Tambah network Elysium manual (Bitget)</b>
+<p class="small">Switch otomatis gagal. Tambah manual: buka Bitget → ikon network (kiri atas) → <b>Add custom network / Tambah jaringan</b> → isi persis:</p>
+<table>
+<tr><td>Network name</td><td>Elysium</td></tr>
+<tr><td>Chain ID</td><td>99901</td></tr>
+<tr><td>RPC URL</td><td>https://rpc.elysium.kinetiq.xyz</td></tr>
+<tr><td>Currency symbol</td><td>HYPE</td></tr>
+<tr><td>Decimals</td><td>18</td></tr>
+</table>
+<p class="small">Simpan, ganti network aktif ke <b>Elysium</b>, lalu klik <b>Connect Wallet</b> lagi di halaman ini.</p>
+</div>
 <div class="card"><b>Pre-flight (live)</b> <button class="sec" id="refresh" style="min-height:40px;padding:8px 14px">Refresh</button>
 <table>
 <tr><td>Pot EINU (bucket 1)</td><td id="pf-pot">…</td></tr>
@@ -50,7 +62,7 @@ const MAXU=(1n<<256n)-1n, P2AMT=(1n<<160n)-1n, P2EXP=(1n<<48n)-1n;
 const T_ROUNDOPEN="0x895f274156d4583c25850ff7ec106c165c3558834d4146d86dddf276498889d8";
 const T_DISTRIB="0x106a02cfe9907245909e5427719c72ac223fc20eca92a0d94b71331b21bdce7b";
 const T_TRANSFER="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
-let acct=null, busy=false, chainId=null;
+let acct=null, busy=false, chainId=null, provider=null, attached=false;
 let S={pot:0n, quote:0n, rival:false, hype:0n, einu:0n, block:0, buyBlock:0, buyTs:0, baseHype:null, paid:false};
 try{const sv=JSON.parse(localStorage.getItem("volta-einu")||"null"); if(sv){S.buyBlock=sv.buyBlock||0;S.buyTs=sv.buyTs||0;S.baseHype=sv.baseHype?BigInt(sv.baseHype):null;S.paid=!!sv.paid;}}catch(e){}
 function save(){try{localStorage.setItem("volta-einu",JSON.stringify({buyBlock:S.buyBlock,buyTs:S.buyTs,baseHype:S.baseHype?S.baseHype.toString():null,paid:S.paid}));}catch(e){}}
@@ -58,7 +70,25 @@ const logEl=document.getElementById('log');
 function log(m){logEl.textContent+=m+"\n";logEl.scrollTop=logEl.scrollHeight;}
 function setStatus(html){document.getElementById('conn-status').innerHTML=html;}
 function acctOk(){return acct&&acct.toLowerCase()===W7672.toLowerCase();}
-function chainOk(){return chainId===CHAIN;}
+function normChain(c){ if(c===null||c===undefined) return null; if(typeof c==="number") return "0x"+c.toString(16); return String(c).toLowerCase(); }
+function chainOk(){return normChain(chainId)===CHAIN;}
+function errText(e){ if(!e) return "error tidak dikenal"; const code=(e.code!==undefined?e.code:(e.data&&e.data.code!==undefined?e.data.code:"?")); return "code "+code+" — "+(e.message||String(e)); }
+function showManual(show){ const el=document.getElementById('manual-add'); if(el) el.style.display=show?"block":"none"; }
+function getProvider(){
+  const cands=[];
+  if(window.ethereum){ if(Array.isArray(window.ethereum.providers)&&window.ethereum.providers.length) cands.push(...window.ethereum.providers); else cands.push(window.ethereum); }
+  if(window.bitkeep&&window.bitkeep.ethereum) cands.push(window.bitkeep.ethereum);
+  if(window.bitget&&window.bitget.ethereum) cands.push(window.bitget.ethereum);
+  const ok=cands.filter(p=>p&&typeof p.request==="function");
+  if(!ok.length) return null;
+  return ok.find(p=>p.isBitKeep||p.isBitget)||ok[0];
+}
+function attachProvider(p){
+  if(!p||attached||!p.on) return; attached=true;
+  p.on("accountsChanged",a=>{acct=(a&&a[0])||null;renderAcct();});
+  p.on("chainChanged",c=>{chainId=normChain(c);renderAcct(); if(chainOk()) showManual(false);});
+}
+async function readChain(p){ const c=await p.request({method:"eth_chainId"}); chainId=normChain(c); return chainId; }
 function renderAcct(){
   const el=document.getElementById('acct');
   if(!acct){el.textContent='';setStatus('<span class="wait">Belum connect — pakai wallet 7672.</span>');return;}
@@ -67,13 +97,27 @@ function renderAcct(){
   else if(!chainOk())setStatus('<span class="wait">7672 terhubung, tapi chain bukan Elysium ('+(chainId||'?')+') — klik Connect lagi buat switch.</span>');
   else setStatus('<span class="ready">7672 di Elysium ✅ — siap.</span>');
 }
-async function ensureChain(){
-  try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN}]});}
-  catch(e){
-    if(e&&e.code===4902){
-      await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:CHAIN,chainName:"Elysium",rpcUrls:[RPC],nativeCurrency:{name:"HYPE",symbol:"HYPE",decimals:18},blockExplorerUrls:["https://elysium.kinetiq.xyz"]}]});
-    } else throw e;
+async function ensureChain(p){
+  await readChain(p);
+  if(chainOk()) return {ok:true};
+  setStatus('<span class="wait">Switch ke Elysium…</span>');
+  let switchErr=null;
+  try{ await p.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN}]}); }
+  catch(e){ switchErr=e; }
+  if(!switchErr){
+    await readChain(p);
+    if(chainOk()) return {ok:true};
+    switchErr={code:"?",message:"switch selesai tapi chainId masih "+chainId};
   }
+  if(switchErr.code===4001) return {ok:false,error:switchErr,stage:"switch"};
+  setStatus('<span class="wait">Chain belum dikenal wallet — menambahkan Elysium…</span>');
+  try{
+    await p.request({method:"wallet_addEthereumChain",params:[{chainId:CHAIN,chainName:"Elysium",nativeCurrency:{name:"HYPE",symbol:"HYPE",decimals:18},rpcUrls:[RPC]}]});
+  }catch(e){ return {ok:false,error:e,stage:"add",switchError:switchErr}; }
+  try{ await p.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN}]}); }catch(e){ /* sebagian wallet auto-switch setelah add; verifikasi di bawah */ }
+  await readChain(p);
+  if(chainOk()) return {ok:true};
+  return {ok:false,error:{code:"?",message:"setelah add, chainId masih "+chainId},stage:"verify",switchError:switchErr};
 }
 async function rpc(method,params){
   for(let a=0;a<4;a++){
@@ -218,12 +262,17 @@ async function simStep(id){
 }
 async function sendStep(id){
   if(busy) return;
-  if(!acctOk()||!chainOk()){alert("Connect 7672 di Elysium dulu.");return;}
+  if(!acctOk()||!chainOk()){
+    const p=provider||getProvider();
+    if(p){ provider=p; attachProvider(p); const r=await ensureChain(p); renderAcct();
+      if(!r.ok){ showManual(true); setStatus('<span class="bad"><b>Switch ke Elysium gagal</b> ['+r.stage+']: '+errText(r.error)+'.</span>'); return; } }
+    if(!acctOk()||!chainOk()){alert("Connect 7672 di Elysium dulu.");return;}
+  }
   const s=STEPS.find(x=>x.id===id); if(s.blocked&&s.blocked()){alert("Langkah ini diblokir gate.");return;}
   busy=true;
   try{
     const tx=s.build();
-    const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[{from:W7672,to:tx.to,value:"0x"+tx.value.toString(16),data:tx.data}]});
+    const hash=await provider.request({method:"eth_sendTransaction",params:[{from:W7672,to:tx.to,value:"0x"+tx.value.toString(16),data:tx.data}]});
     log(s.title+": tx "+hash+" — menunggu receipt…");
     let rcpt=null;
     for(let i=0;i<60;i++){const r=await rpc("eth_getTransactionReceipt",[hash]); if(r.ok){rcpt=r.ok;break;} await new Promise(x=>setTimeout(x,3000));}
@@ -258,21 +307,45 @@ async function pollStatus(){
   renderStatus(); renderSteps();
 }
 document.getElementById('connect').onclick=async()=>{
-  if(!window.ethereum){alert("Wallet tidak terdeteksi — buka halaman ini di browser wallet (Rabby/Bitget).");return;}
+  provider=getProvider();
+  if(!provider){
+    setStatus('<span class="bad"><b>Wallet tidak terdeteksi.</b> Buka halaman ini di browser dalam aplikasi Bitget/Rabby.</span>');
+    showManual(true);
+    log("Connect gagal: provider tidak terdeteksi (window.ethereum / bitkeep / bitget kosong)");
+    return;
+  }
+  attachProvider(provider);
   try{
-    const accs=await window.ethereum.request({method:"eth_requestAccounts"});
-    acct=accs[0];
-    await ensureChain();
-    chainId=await window.ethereum.request({method:"eth_chainId"});
-    renderAcct(); log("Connect: "+acct+" chain "+chainId);
-    await preflight();
-  }catch(e){log("Connect gagal: "+(e&&e.message?e.message:e));}
+    setStatus('<span class="wait">Meminta izin wallet…</span>');
+    const accs=await provider.request({method:"eth_requestAccounts"});
+    acct=(accs&&accs[0])||null;
+    if(!acct){ setStatus('<span class="bad">Wallet tidak mengembalikan akun.</span>'); return; }
+    const r=await ensureChain(provider);
+    renderAcct();
+    if(r.ok){
+      showManual(false);
+      log("Connect: "+acct+" chain "+chainId);
+      await preflight();
+    }else{
+      showManual(true);
+      const msg=errText(r.error)+(r.switchError&&r.stage!=="switch"?(" (switch awal: "+errText(r.switchError)+")"):"");
+      setStatus('<span class="bad"><b>Switch ke Elysium gagal</b> ['+r.stage+']: '+msg+'.<br>Tambah network manual pakai kotak di bawah, ganti network ke Elysium, lalu klik Connect lagi.'+(acctOk()?"":"<br>Wallet aktif juga bukan 7672 — ganti ke 7672.")+'</span>');
+      log("Connect gagal ["+r.stage+"]: "+msg);
+    }
+  }catch(e){
+    showManual(true);
+    setStatus('<span class="bad"><b>Connect gagal:</b> '+errText(e)+'</span>');
+    log("Connect gagal: "+errText(e));
+  }
 };
 document.getElementById('refresh').onclick=preflight;
 document.getElementById('poll').onclick=pollStatus;
-if(window.ethereum){
-  window.ethereum.on&&window.ethereum.on("accountsChanged",a=>{acct=a[0]||null;renderAcct();});
-  window.ethereum.on&&window.ethereum.on("chainChanged",c=>{chainId=c;renderAcct();});
+provider=getProvider();
+if(provider){
+  attachProvider(provider);
+  provider.request({method:"eth_accounts"}).then(async a=>{
+    if(a&&a[0]){ acct=a[0]; await readChain(provider); renderAcct(); log("Sesi wallet terdeteksi: "+acct+" chain "+chainId); }
+  }).catch(()=>{});
 }
 renderAcct(); preflight();
 setInterval(()=>{if(S.buyBlock&&!S.paid) pollStatus();},60000);
