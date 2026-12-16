@@ -1,0 +1,232 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIFROG — Regents Pot Capture (Base)</title>
+<style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px;padding-bottom:40px}h1{font-size:20px}.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:12px;margin:10px 0}button{background:#f0b90b;color:#111;border:0;border-radius:10px;padding:16px 20px;font-weight:700;font-size:16px;margin:6px 6px 6px 0;cursor:pointer;min-height:56px;touch-action:manipulation}button.sec{background:#2a2f3d;color:#e8eaf0}button:disabled{opacity:.4}.small{font-size:12px;color:#9aa3b2;word-break:break-all}.ready{color:#3ddc84}.wait{color:#f0b90b}.bad{color:#ff5c5c}.done{color:#3ddc84}#log{white-space:pre-wrap;font-size:12px;background:#14171f;padding:10px;border-radius:8px;max-height:300px;overflow:auto}.step{border-left:4px solid #2a2f3d}.step.act{border-left-color:#f0b90b}.step.ok{border-left-color:#3ddc84}table{width:100%;font-size:14px}td{padding:2px 0}</style></head>
+<body><h1>AIFROG — Tangkap Pot Regents (Base)</h1>
+<p>17 tx berurutan dari wallet <b>7672</b>. Tiap langkah: <b>Simulasi</b> dulu (eth_call), baru tombol Kirim kebuka. Jangan loncat urutan. Collect/settle (langkah 8–10) <b>dilarang</b> sebelum stake (7) mendarat. Claim (11) harus di blok setelah stake.</p>
+<button id="connect">Connect Wallet (Base)</button> <span id="acct" class="small"></span>
+<div class="card"><b>Pre-flight (live)</b> <button class="sec" id="refresh" style="min-height:40px;padding:8px 14px">Refresh</button>
+<table>
+<tr><td>Pot total</td><td id="pf-pot">…</td></tr>
+<tr><td>— Hook staker lane</td><td id="pf-lane">…</td></tr>
+<tr><td>— LP collect 3136517</td><td id="pf-c1">…</td></tr>
+<tr><td>— LP collect 3136518</td><td id="pf-c2">…</td></tr>
+<tr><td>totalStaked</td><td id="pf-ts">…</td></tr>
+<tr><td>Harga NVDAc / AIFROG</td><td id="pf-price">…</td></tr>
+<tr><td>Saldo 7672: ETH / USDC / NVDAc / AIFROG</td><td id="pf-bal">…</td></tr>
+<tr><td>Staked 7672 · Claimable NVDAc / AIFROG</td><td id="pf-stake">…</td></tr>
+<tr><td>Blok sekarang · blok stake</td><td id="pf-block">…</td></tr>
+</table>
+<div id="pf-verdict"></div>
+<p class="small">Step 0 (manual): kirim <b>1.05 USDC (Base)</b> ke 7672 0x76720cd9fc0a6923236d706de0f0e2700bd50a8e. Gas ETH sudah cukup (±0.00008). BUY DIBLOKIR kalau pot &lt; $0.55 atau totalStaked &gt; 10M.</p></div>
+<div id="steps"></div>
+<div id="log"></div>
+<script>
+const W7672="0x76720cd9fc0a6923236d706de0f0e2700bd50a8e";
+const USDC="0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+const NVDAC="0xb20000000000000000000078ee7ce2fe4908108c";
+const AIFROG="0x345fc59ac4fd786c3c2f49e7778e1f14e2e335cf";
+const SPLIT="0x36e0666e15f9790d604fd661c627f6d8baf023ce";
+const LOCKER="0x6bcf22BF056dc84542b2cB37C64Bd5a91cc38323";
+const HOOK="0x385E40e1c07c215Ad1a7f5D8c2B878507dc520cc";
+const POOLID="80350611dffa3066fdeb132a43fb8423e25dec8f3ceee41d82306dd3080b260d";
+const SLIP_ROUTER="0x698Cb2b6dd822994581fEa6eA4Fc755d1363A92F";
+const SLIP_POOL="0x853f5f1b92b16714fe6cda67caad0856b83c7ab9";
+const UR="0x6ff5693b99212da76ad316178a184ab56d299b43";
+const PERMIT2="0x000000000022D473030F116dDEE9F6B43aC78BA3";
+const PM="0x498581fF718922c3f8e6A244956aF099B2652b2b";
+const SLOT0_SLOT="4483d42f936548fadc41a8bab7b3a220db0fe44ebda7757f66757cde3e798a02";
+const RPCS=["https://base-rpc.publicnode.com","https://mainnet.base.org"];
+const MAXU=(1n<<256n)-1n, P2EXP=(1n<<48n)-1n;
+const FLOOR={slipBuy:790000n, urBuy:6075000n*(10n**18n), urSell:938000n, slipSell:1745000n};
+let acct=null, busy=false;
+let S={N:0n,X:0n,stakeBlock:0,curBlock:0,potUsd:0,totalStaked:0n,claimNvda:0n,claimAifrog:0n,bals:{}};
+const done=new Set();
+const logEl=document.getElementById('log');
+function log(m){logEl.textContent+=m+"\n";logEl.scrollTop=logEl.scrollHeight;}
+async function rpc(method,params){
+  let err;
+  for(const u of RPCS){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});const j=await r.json();if(j.error)throw new Error(j.error.message||JSON.stringify(j.error));return j.result;}catch(e){err=e;}}
+  throw err;
+}
+async function call(to,data,from){const p={to,data};if(from)p.from=from;return rpc('eth_call',[p,'latest']);}
+function wAddr(a){return a.slice(2).toLowerCase().padStart(64,'0');}
+function wUint(n){return BigInt(n).toString(16).padStart(64,'0');}
+function wInt(n){let v=BigInt(n);if(v<0n)v+=(1n<<256n);return v.toString(16).padStart(64,'0');}
+function word(h,i){return BigInt('0x'+h.slice(2+i*64,2+(i+1)*64));}
+function fmtUsd(x){return '$'+x.toFixed(3);}
+function fmtTok(raw,dec){const v=Number(raw)/10**dec;if(v>0&&v<0.01)return v.toFixed(8).replace(/0+$/,'').replace(/\.$/,'');return v>=1000?v.toLocaleString('en-US',{maximumFractionDigits:2}):v.toFixed(dec===6?4:dec===8?6:2);}
+async function bal(tok,who){return BigInt(await call(tok,'0x70a08231'+wAddr(who||W7672)));}
+function encBytes(hex){const len=hex.length/2;const pad=(32-len%32)%32;return wUint(len)+hex+'00'.repeat(pad);}
+function encBytesArray(items){let heads='',tails='',off=32*items.length;for(const it of items){heads+=wUint(off);const t=encBytes(it);tails+=t;off+=t.length/2;}return wUint(items.length)+heads+tails;}
+function poolKey(){return wAddr(AIFROG)+wAddr(NVDAC)+wUint(3000)+wInt(60)+wAddr(HOOK);}
+function urV4(zeroForOne,amtIn,minOut,curIn,curOut,deadline){
+  const pk=poolKey();
+  const p0=wUint(32)+pk+wUint(zeroForOne?1:0)+wUint(amtIn)+wUint(minOut)+wUint(288)+wUint(0);
+  const p1=wAddr(curIn)+wUint(amtIn);
+  const p2=wAddr(curOut)+wUint(minOut);
+  const actions='060c0f';
+  const inp=wUint(64)+wUint(64+encBytes(actions).length/2)+encBytes(actions)+encBytesArray([p0,p1,p2]);
+  const cmds='10';
+  return '0x3593564c'+wUint(96)+wUint(96+encBytes(cmds).length/2)+wUint(deadline)+encBytes(cmds)+encBytesArray([inp]);
+}
+function slipSwap(tin,tout,amt,minOut,deadline){return '0xa026383e'+wAddr(tin)+wAddr(tout)+wInt(10)+wAddr(W7672)+wUint(deadline)+wUint(amt)+wUint(minOut)+wUint(0);}
+function approveData(spender,amt){return '0x095ea7b3'+wAddr(spender)+wUint(amt);}
+function p2ApproveData(tok,spender,amt){return '0x87517c45'+wAddr(tok)+wAddr(spender)+wUint(amt)+wUint(P2EXP);}
+function deadline(){return Math.floor(Date.now()/1000)+3600;}
+async function simulateUR(zeroForOne,amtIn,curIn,curOut,outTok){
+  // eth_simulateV1: swap with minOut 0, then balanceOf(outTok) -> expected out = delta
+  const before=await bal(outTok);
+  const data=urV4(zeroForOne,amtIn,0n,curIn,curOut,deadline());
+  try{
+    const r=await rpc('eth_simulateV1',[{blockStateCalls:[{calls:[{from:W7672,to:UR,data},{from:W7672,to:outTok,data:'0x70a08231'+wAddr(W7672)}]}],traceTransfers:false,validation:false},'latest']);
+    const c=r[0].calls;
+    if(c[0].status!=='0x1')return null;
+    const after=BigInt(c[1].returnData);
+    return after-before;
+  }catch(e){return null;}
+}
+async function refresh(){
+  try{
+    const acc=await call(HOOK,'0xf92f23a7'+POOLID);
+    const lane=word(acc,2);
+    const c1=await call(LOCKER,'0xce3f865f'+wUint(3136517));
+    const c2=await call(LOCKER,'0xce3f865f'+wUint(3136518));
+    const c1a=word(c1,0),c1n=word(c1,1),c2a=word(c2,0),c2n=word(c2,1);
+    S.totalStaked=BigInt(await call(SPLIT,'0x817b1cd2'));
+    const s0=await call(SLIP_POOL,'0x3850c7bd');
+    const slipSqrt=Number(word(s0,0))/2**96;
+    const nvdaUsd=1/((slipSqrt*slipSqrt)*1e-2); // token0 USDC(6), token1 NVDAc(8): NVDAc per USDC = p*10^-2
+    const pmw=await call(PM,'0x1e2eaeaf'+SLOT0_SLOT);
+    const v4sqrt=Number(BigInt(pmw)&((1n<<160n)-1n))/2**96;
+    const aifrogUsd=(v4sqrt*v4sqrt)*1e10*nvdaUsd; // NVDAc per AIFROG = p*10^(18-8)
+    const potNvda=lane+c1n+c2n, potAifrog=c1a+c2a;
+    S.potUsd=Number(potNvda)/1e8*nvdaUsd+Number(potAifrog)/1e18*aifrogUsd;
+    document.getElementById('pf-pot').innerHTML='<b>'+fmtUsd(S.potUsd)+'</b>';
+    document.getElementById('pf-lane').textContent=fmtTok(lane,8)+' NVDAc ('+fmtUsd(Number(lane)/1e8*nvdaUsd)+')';
+    document.getElementById('pf-c1').textContent=fmtTok(c1a,18)+' AIFROG + '+fmtTok(c1n,8)+' NVDAc';
+    document.getElementById('pf-c2').textContent=fmtTok(c2a,18)+' AIFROG + '+fmtTok(c2n,8)+' NVDAc';
+    document.getElementById('pf-ts').textContent=fmtTok(S.totalStaked,18)+' AIFROG';
+    document.getElementById('pf-price').textContent='$'+nvdaUsd.toFixed(2)+' / $'+aifrogUsd.toFixed(9);
+    S.bals={eth:BigInt(await rpc('eth_getBalance',[W7672,'latest'])),usdc:await bal(USDC),nvda:await bal(NVDAC),aifrog:await bal(AIFROG)};
+    let staked=0n;
+    try{staked=BigInt(await call(SPLIT,'0xaf500ba3'+wAddr(W7672)));
+    S.claimNvda=BigInt(await call(SPLIT,'0xd4570c1c'+wAddr(NVDAC)+wAddr(W7672)));
+    S.claimAifrog=BigInt(await call(SPLIT,'0xd4570c1c'+wAddr(AIFROG)+wAddr(W7672)));}catch(e){log('Baca stake/claimable gagal: '+e.message);}
+    S.curBlock=parseInt(await rpc('eth_blockNumber',[]),16);
+    document.getElementById('pf-pot').innerHTML='<b>'+fmtUsd(S.potUsd)+'</b>';
+    document.getElementById('pf-lane').textContent=fmtTok(lane,8)+' NVDAc ('+fmtUsd(Number(lane)/1e8*nvdaUsd)+')';
+    document.getElementById('pf-c1').textContent=fmtTok(c1a,18)+' AIFROG + '+fmtTok(c1n,8)+' NVDAc';
+    document.getElementById('pf-c2').textContent=fmtTok(c2a,18)+' AIFROG + '+fmtTok(c2n,8)+' NVDAc';
+    document.getElementById('pf-ts').textContent=fmtTok(S.totalStaked,18)+' AIFROG';
+    document.getElementById('pf-price').textContent='$'+nvdaUsd.toFixed(2)+' / $'+aifrogUsd.toFixed(9);
+    document.getElementById('pf-bal').textContent=fmtTok(S.bals.eth,18)+' / '+fmtTok(S.bals.usdc,6)+' / '+fmtTok(S.bals.nvda,8)+' / '+fmtTok(S.bals.aifrog,18);
+    document.getElementById('pf-stake').textContent=fmtTok(staked,18)+' · '+fmtTok(S.claimNvda,8)+' / '+fmtTok(S.claimAifrog,18);
+    document.getElementById('pf-block').textContent=S.curBlock+' · '+(S.stakeBlock||'—');
+    const v=document.getElementById('pf-verdict');
+    if(S.potUsd<0.55)v.innerHTML='<span class="bad"><b>ABORT: pot &lt; $0.55 — kemungkinan sudah di-collect orang. BUY DIBLOKIR.</b></span>';
+    else if(S.totalStaked>10000000n*(10n**18n))v.innerHTML='<span class="bad"><b>ABORT/RESIZE: totalStaked &gt; 10M. BUY DIBLOKIR.</b></span>';
+    else if(S.bals.usdc<1000000n)v.innerHTML='<span class="wait"><b>Pot OK, tapi USDC belum cukup — selesaikan Step 0 (kirim 1.05 USDC ke 7672).</b></span>';
+    else v.innerHTML='<span class="ready"><b>GO — pot '+fmtUsd(S.potUsd)+', totalStaked kecil, USDC siap.</b></span>';
+    renderSteps();
+  }catch(e){log('Refresh gagal: '+e.message);}
+}
+const STEPS=[
+ {id:1,t:'Approve USDC → Slipstream Router',build:async()=>({to:USDC,data:approveData(SLIP_ROUTER,MAXU),exp:'approve MAX'})},
+ {id:2,t:'Beli NVDAc (1 USDC → NVDAc)',buy:true,build:async()=>{
+   const sim=await call(SLIP_ROUTER,slipSwap(USDC,NVDAC,1000000n,0n,deadline()),W7672);
+   const out=BigInt(sim);const minOut=out*95n/100n>FLOOR.slipBuy?out*95n/100n:FLOOR.slipBuy;
+   return {to:SLIP_ROUTER,data:slipSwap(USDC,NVDAC,1000000n,minOut,deadline()),exp:'≈'+fmtTok(out,8)+' NVDAc, minOut '+fmtTok(minOut,8)};},
+  after:async()=>{S.N=await bal(NVDAC);log('N (NVDAc) = '+fmtTok(S.N,8));}},
+ {id:3,t:'Approve NVDAc → Permit2',build:async()=>({to:NVDAC,data:approveData(PERMIT2,MAXU),exp:'approve MAX'})},
+ {id:4,t:'Permit2 approve NVDAc → Universal Router (N)',build:async()=>{if(!S.N)S.N=await bal(NVDAC);return {to:PERMIT2,data:p2ApproveData(NVDAC,UR,S.N),exp:'izin '+fmtTok(S.N,8)+' NVDAc'};}},
+ {id:5,t:'Beli AIFROG via UR v4 (N NVDAc → AIFROG)',buy:true,build:async()=>{
+   if(!S.N)S.N=await bal(NVDAC);
+   const exp=await simulateUR(false,S.N,NVDAC,AIFROG,AIFROG);
+   let minOut=FLOOR.urBuy;if(exp!==null&&exp*95n/100n>minOut)minOut=exp*95n/100n;
+   return {to:UR,data:urV4(false,S.N,minOut,NVDAC,AIFROG,deadline()),exp:(exp!==null?'≈'+fmtTok(exp,18)+' AIFROG, ':'')+'minOut '+fmtTok(minOut,18)};},
+  after:async()=>{S.X=await bal(AIFROG);log('X (AIFROG) = '+fmtTok(S.X,18));if(S.X<5500000n*(10n**18n))log('⚠ X < 5.5M — pertimbangkan abort: jual NVDAc balik (langkah 16–17 saja).');}},
+ {id:6,t:'Approve AIFROG → Splitter (X)',build:async()=>{if(!S.X)S.X=await bal(AIFROG);return {to:AIFROG,data:approveData(SPLIT,S.X),exp:'approve '+fmtTok(S.X,18)};}},
+ {id:7,t:'Stake X AIFROG',build:async()=>{if(!S.X)S.X=await bal(AIFROG);return {to:SPLIT,data:'0xa694fc3a'+wUint(S.X),exp:'stake '+fmtTok(S.X,18)};},
+  after:async(rc)=>{S.stakeBlock=parseInt(rc.blockNumber,16);log('Stake di blok '+S.stakeBlock+'. Langkah 8–10 langsung jalan; claim nunggu blok berikutnya.');}},
+ {id:8,t:'Collect LP 3136517',build:async()=>({to:LOCKER,data:'0xce3f865f'+wUint(3136517),exp:'deposit fee LP ke splitter'})},
+ {id:9,t:'Collect LP 3136518',build:async()=>({to:LOCKER,data:'0xce3f865f'+wUint(3136518),exp:'deposit fee LP ke splitter'})},
+ {id:10,t:'Settle staker lane (hook)',build:async()=>({to:HOOK,data:'0x8bf170c1'+POOLID,exp:'deposit lane NVDAc ke splitter'}),
+  after:async()=>{await refresh();log('Claimable: '+fmtTok(S.claimNvda,8)+' NVDAc + '+fmtTok(S.claimAifrog,18)+' AIFROG');if(S.claimNvda===0n&&S.claimAifrog===0n)log('⚠ Claimable 0 — pot kemungkinan diambil rival. ClaimAll (11) akan no-op; lanjut unstake (12) di blok berikutnya lalu jual balik (13–17).');}},
+ {id:11,t:'ClaimAll (blok setelah stake)',gate:()=>S.stakeBlock>0&&S.curBlock>S.stakeBlock,gateMsg:()=>'nuggu blok berikutnya (stake di '+S.stakeBlock+', sekarang '+S.curBlock+')',build:async()=>({to:SPLIT,data:'0xd1058e59',exp:'klaim NVDAc + AIFROG'})},
+ {id:12,t:'Unstake X',gate:()=>S.stakeBlock>0&&S.curBlock>S.stakeBlock,gateMsg:()=>'nuggu blok berikutnya',build:async()=>{if(!S.X)S.X=BigInt(await call(SPLIT,'0xaf500ba3'+wAddr(W7672)));return {to:SPLIT,data:'0x2e17de78'+wUint(S.X),exp:'unstake '+fmtTok(S.X,18)};}},
+ {id:13,t:'Approve AIFROG → Permit2',build:async()=>({to:AIFROG,data:approveData(PERMIT2,MAXU),exp:'approve MAX'})},
+ {id:14,t:'Permit2 approve AIFROG → UR (S = saldo penuh)',build:async()=>{const s=await bal(AIFROG);return {to:PERMIT2,data:p2ApproveData(AIFROG,UR,s),exp:'izin '+fmtTok(s,18)+' AIFROG'};}},
+ {id:15,t:'Jual AIFROG via UR v4 (S → NVDAc)',build:async()=>{
+   const s=await bal(AIFROG);
+   const exp=await simulateUR(true,s,AIFROG,NVDAC,NVDAC);
+   let minOut=FLOOR.urSell;if(exp!==null&&exp*95n/100n>minOut)minOut=exp*95n/100n;
+   return {to:UR,data:urV4(true,s,minOut,AIFROG,NVDAC,deadline()),exp:'jual '+fmtTok(s,18)+' AIFROG'+(exp!==null?' ≈'+fmtTok(exp,8)+' NVDAc':'')+', minOut '+fmtTok(minOut,8)};}},
+ {id:16,t:'Approve NVDAc → Slipstream Router',build:async()=>({to:NVDAC,data:approveData(SLIP_ROUTER,MAXU),exp:'approve MAX'})},
+ {id:17,t:'Jual NVDAc → USDC (T = saldo penuh)',build:async()=>{
+   const t=await bal(NVDAC);
+   const sim=await call(SLIP_ROUTER,slipSwap(NVDAC,USDC,t,0n,deadline()),W7672);
+   const out=BigInt(sim);const minOut=out*95n/100n>FLOOR.slipSell?out*95n/100n:FLOOR.slipSell;
+   return {to:SLIP_ROUTER,data:slipSwap(NVDAC,USDC,t,minOut,deadline()),exp:'jual '+fmtTok(t,8)+' NVDAc ≈'+fmtTok(out,6)+' USDC, minOut '+fmtTok(minOut,6)};},
+  after:async()=>{await refresh();log('SELESAI. Saldo USDC akhir: '+fmtTok(S.bals.usdc,6)+' (target ≈1.837, net ≈+$0.82).');}}
+];
+const simOk={};
+function stepEnabled(st){
+  if(done.has(st.id))return false;
+  if(st.id>1&&!done.has(st.id-1))return false;
+  if(st.buy&&(S.potUsd<0.55||S.totalStaked>10000000n*(10n**18n)))return false;
+  if(st.gate&&!st.gate())return false;
+  return true;
+}
+function renderSteps(){
+  document.getElementById('steps').innerHTML=STEPS.map(st=>{
+    const isDone=done.has(st.id), en=stepEnabled(st);
+    let note='';
+    if(st.buy&&(S.potUsd<0.55||S.totalStaked>10000000n*(10n**18n)))note='<div class="bad small">DIBLOKIR pre-flight (pot/totalStaked)</div>';
+    else if(st.gate&&done.has(st.id-1)&&!st.gate())note='<div class="wait small">⏳ '+st.gateMsg()+'</div>';
+    return '<div class="card step '+(isDone?'ok':(en?'act':''))+'"><b>Langkah '+st.id+': '+st.t+'</b> '+(isDone?'<span class="done">✅</span>':'')+
+    '<div class="small" id="exp-'+st.id+'">'+(simOk[st.id]?('Simulasi OK — '+simOk[st.id].exp):'')+'</div>'+note+
+    '<button class="sec" data-sim="'+st.id+'" '+(!en||busy?'disabled':'')+'>Simulasi</button>'+
+    '<button data-send="'+st.id+'" '+(!en||busy||!simOk[st.id]?'disabled':'')+'>Kirim</button></div>';
+  }).join('');
+  document.querySelectorAll('[data-sim]').forEach(b=>b.onclick=()=>doSim(+b.dataset.sim));
+  document.querySelectorAll('[data-send]').forEach(b=>b.onclick=()=>doSend(+b.dataset.send));
+}
+async function doSim(id){
+  const st=STEPS.find(s=>s.id===id);
+  if(busy)return; busy=true; renderSteps();
+  try{
+    const tx=await st.build();
+    await call(tx.to,tx.data,W7672);
+    simOk[id]={tx,exp:tx.exp};
+    log('Langkah '+id+' simulasi OK — '+tx.exp);
+  }catch(e){delete simOk[id];log('Langkah '+id+' simulasi GAGAL: '+e.message+' — jangan kirim. Refresh pre-flight lalu coba lagi.');}
+  busy=false; renderSteps();
+}
+async function doSend(id){
+  const st=STEPS.find(s=>s.id===id);
+  if(busy||!simOk[id])return;
+  if(!acct){alert('Connect dulu');return;}
+  if(acct.toLowerCase()!==W7672){alert('Wallet salah — harus 7672 ('+W7672+')');return;}
+  busy=true; renderSteps();
+  try{
+    const tx=simOk[id].tx;
+    const hash=await window.ethereum.request({method:'eth_sendTransaction',params:[{from:acct,to:tx.to,data:tx.data}]});
+    log('Langkah '+id+' tx: '+hash);
+    let rc=null;
+    for(let i=0;i<60;i++){await new Promise(r=>setTimeout(r,2000));rc=await rpc('eth_getTransactionReceipt',[hash]);if(rc)break;}
+    if(!rc){log('Langkah '+id+': receipt belum muncul — cek manual sebelum lanjut.');}
+    else if(rc.status==='0x1'){log('Langkah '+id+' ✅ sukses (blok '+parseInt(rc.blockNumber,16)+')');done.add(id);delete simOk[id];if(st.after)await st.after(rc);}
+    else{log('Langkah '+id+' ❌ revert — berhenti, cek pre-flight.');delete simOk[id];}
+  }catch(e){log('Langkah '+id+' batal/gagal: '+e.message);}
+  busy=false; await refresh();
+}
+document.getElementById('connect').onclick=async()=>{
+  const a=await window.ethereum.request({method:'eth_requestAccounts'});acct=a[0];
+  document.getElementById('acct').textContent=acct+(acct.toLowerCase()===W7672?' ✅ 7672':' ⚠ BUKAN 7672');
+  await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x2105'}]}).catch(()=>{});
+  refresh();
+};
+document.getElementById('refresh').onclick=refresh;
+refresh();
+setInterval(async()=>{try{S.curBlock=parseInt(await rpc('eth_blockNumber',[]),16);document.getElementById('pf-block').textContent=S.curBlock+' · '+(S.stakeBlock||'—');renderSteps();}catch(e){}},4000);
+</script></body></html>
