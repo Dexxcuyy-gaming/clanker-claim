@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Desk — Jual Basket + Jual Balik Token</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px 12px 120px}
+h1{font-size:19px;margin:4px 0 8px}h2{font-size:16px;margin:22px 0 8px}
+.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:12px;margin:10px 0}
+.big{font-size:17px;font-weight:700}.muted{color:#9aa3b2;font-size:13px}
+button{background:#2f6fed;color:#fff;border:0;border-radius:10px;padding:12px 16px;font-size:15px;font-weight:600;min-height:48px;margin:6px 6px 0 0}
+button:disabled{background:#3a4152;color:#8b93a5}
+button.sell{background:#1d9e6c}button.warn{background:#8a5a12}
+.ready{color:#37d67a;font-weight:700}.wait{color:#f5b84c;font-weight:700}.bad{color:#f26d6d;font-weight:700}
+#bar{position:fixed;left:0;right:0;bottom:0;background:#141821;border-top:1px solid #2a2f3d;padding:10px 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#log{white-space:pre-wrap;font-size:12px;color:#9aa3b2;margin-top:14px}
+a{color:#6ea8fe}
+</style></head><body>
+<h1>Desk — Jual Aset Basket + Jual Balik Token</h1>
+<div class="muted">Wallet penjual: <b>7672</b> (0x7672…50a8e) · BSC · Semua angka dibaca live dari chain. Swap pakai minOut 95% dari quote saat tombol ditekan — harga gerak jelek = tx gagal sendiri, bukan jual murah.</div>
+<div id="acct" class="muted" style="margin-top:6px">Belum connect.</div>
+<div id="summary" class="card">Memuat…</div>
+
+<h2>1) Jual aset basket → BNB (PancakeSwap)</h2>
+<div class="muted">Approve dulu (jumlah persis), lalu Sell. Aset bernilai &lt;$0,05 dilewati otomatis (gas nggak nutup). WBNB di-unwrap jadi BNB. Aset yang pool PancakeSwap-nya nggak ada ditandai buat jual manual.</div>
+<div id="basket"></div>
+
+<h2>2) Jual balik token Desk (lewat Flap)</h2>
+<div class="muted"><b>Hanya token bertanda BOLEH JUAL</b> (pot kosong + claimable 0). Token yang potnya masih ada: jual sekarang = pot sisanya jadi milik pembeli berikutnya. Flap butuh permit dari UI-nya, jadi jualnya di halaman Flap per token — cek BNB yang diterima sebelum sign.</div>
+<div id="tokens"></div>
+
+<h2>3) SWIM (Robinhood) — jual balik</h2>
+<div class="card">Cek dulu saldo <b>SPCX</b> di 7672: kalau &gt;0, jar Bucket landing telat — <b>jangan jual, kabari Muse dulu</b> (play MOP kebuka lagi). Kalau SPCX 0: buka <a href="https://launch.bucketmarkets.com/" target="_blank">launch.bucketmarkets.com</a> → token SWIM → connect 7672 (Robinhood) → sell 100% (244.939,85 SWIM) → sign. Estimasi balik ≈ modal, max loss ±$0,03.</div>
+
+<div id="log"></div>
+<div id="bar">
+<button id="connect">Connect Wallet</button>
+<button id="refresh">Refresh</button>
+<span id="busy" class="wait"></span>
+</div>
+
+<script>
+const W7672="0x76720cd9fc0a6923236d706de0f0e2700bd50a8e";
+const ROUTER="0x10ED43C718714eb63d5aA57B78B54704E256024E";
+const WBNB="0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c";
+const USDT="0x55d398326f99059fF775485246999027B3197955";
+const BTCB="0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c";
+const RPC="https://bsc-dataseed.binance.org";
+const ASSETS=[
+ {sym:"FMUSK",a:"0xFE1049935C793a8ba171EA5f2E2c5562Bed07777",dex:"pancakeswap"},
+ {sym:"TSLAB",a:"0x5b1910eAaD6450E50f816082Aa078C41F10C292f",dex:"pancakeswap"},
+ {sym:"SPYB",a:"0x7138b48df7D98D7e3cc221BfE7192D0a178182D8",dex:"pancakeswap"},
+ {sym:"QQQB",a:"0x205812CdBed920aFf76C6580abD681a46D11efc7",dex:"pancakeswap"},
+ {sym:"NVDAB",a:"0x02Fca66C1D1aFB4E2A7884261eB00F63598a7436",dex:"pancakeswap"},
+ {sym:"AAPLB",a:"0x431a3BEE82E2ca41e49895CbECE5bB0F76A89b7A",dex:"pancakeswap"},
+ {sym:"XAUt",a:"0x21cAef8A43163Eea865baeE23b9C2E327696A3bf",dex:"pancakeswap"},
+ {sym:"FQI",a:"0xf9973eb58045DA17066Bc8fC4807602852547777",dex:"pancakeswap"},
+ {sym:"DOGE(BSC)",a:"0xbA2aE424d960c26247Dd6c32edC70B295c744C43",dex:"pancakeswap via BTCB"},
+ {sym:"BTCB",a:"0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c",dex:"pancakeswap"},
+ {sym:"ETH(BSC)",a:"0x2170Ed0880ac9A755fd29B2688956BD959F933F8",dex:"pancakeswap"},
+ {sym:"SOL(BSC)",a:"0x570A5D26f7765Ecb712C0924E4De545B89fD43dF",dex:"pancakeswap"},
+ {sym:"MSFTB",a:"0x80106cb3EAD06659A5ad19DF39D9b4733863B9b0",dex:"uniswap"},
+ {sym:"METAB",a:"0x7425889FE94F9d693E8daefE88BCCed6AcFEf4c0",dex:"metric"},
+ {sym:"GOOGLB",a:"0x3F53De71c126BdaBAe20f9cD64848d317f6C3238",dex:"metric"},
+ {sym:"WBNB",a:"0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",dex:"unwrap"},
+ {sym:"USDT",a:"0x55d398326f99059fF775485246999027B3197955",dex:"pancakeswap"},
+ {sym:"USDC",a:"0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d",dex:"pancakeswap"},
+];
+const TOKENS=[
+ {n:"SI",tok:"0xDf97AE876053A0a1463bAA6AD942749204f67777",vault:"0x2AA7A34763598667d3efE94A0A8bFbE30b32192c",div:"0x248d7Cb24E7CfdB0860955D7faBD8ED677DA6B0d"},
+ {n:"DOGEFATHER",tok:"0xc724f1F89CBE805c5a019e252cd9c0484c747777",vault:"0xd1603722091ee974b10C4de9674A07cb9D0b2F7f",div:"0x91632613d1268D03DA50815E9F002E2c6FA491C9"},
+ {n:"ELONCOIN",tok:"0x84F6dc392150e5fB94A87C256304bc4aCC1d7777",vault:"0xDd4Fe239681cDC569D93C3ef66963Bdc2d54642C",div:"0x2C77edBb5a6e3c4c4Edc1c5e5f556dFAB28F017D"},
+ {n:"MUSKVERSE",tok:"0xC82061a1D9Ed8943201F731A1DEaA26601387777",vault:"0x29E3031bcA9C35DF909A2B569227d2a78b7a157F",div:"0x333245992A9D005107f2EE992E95dF23E2Fc2045"},
+ {n:"ONECOIN",tok:"0x988493090bEE7E55137Afc092242b805a1157777",vault:"0xaFa81FcDd31E0ee43f7EaC3bd4285dF661668eC6",div:"0x9f28a39e1FD9f2b24526885b12c8a4b4cd9D745d"},
+ {n:"TEST",tok:"0x549102A6c775422cc750d7E143ffdfbEbeE27777",vault:"0xf257C5b4a4008097B0Dc37Bdd000F9ab9a0dC2B7",div:"0x046eEb0522b52fed2a9D7056b403BC2153f501a1"},
+ {n:"BIBI",tok:"0x94Cf074d29bB59cdA3856ba3d03E530E01CB7777",vault:"0xC7290c0483AeF283062728C15bAd068416bF6A84",div:"0x2d961801EE9e3CdFcf3a6Eb983B9FF176d5Fab22"},
+ {n:"FI",tok:"0x9b47314b80862C2b49701bcc1e5391DEF8377777",vault:"0x86c72eE1ab3658a07c0dDdB115ce42b0D1cc80Ef",div:"0x0793dBf531Ac90DFB01152c6A0B1bB092472D614"},
+ {n:"ONECOIN-klon",tok:"0x9B2d6624b4499220Cf2B5171A891378db82b7777",vault:"0x530e9653fA5B9B32b01407eC3baB9C316e00e0e3",div:"0x3c2a92C81343Ef814994902Eb8BFD9187120F072"},
+ {n:"401K",tok:"0x813A07982AA45293fFB66e34b0583B77277e7777",vault:"0x05ca861597B2b97aC6Ca43516329BDDdA0E1d9F4",div:"0xb7297a8809E9232d3b2EB26428faB8c667c590B8"},
+ {n:"SBALL",tok:"0x9a5FC1709fceC9DB504C106FE2bB4CF473dF7777",vault:"0xa074741996e1D6D559b5c7c49699A7bf8587a31d",div:"0x2DB98853306A188FCf300828098ce9846b26Fb61"},
+ {n:"DOGE",tok:"0x4ABEf33760c398B4175ec9c88c04eb2cD2367777",vault:"0x8Ea0722a7ff0cd02eF2eB1Ecd6e7361177531382",div:"0x3a87456fb940AAC66fe3811B644142dc43797aFc"},
+ {n:"HODL",tok:"0x077814f624376399c6D0b30a508A84fD29de7777",vault:"0x44aF20B84bB5741C28e9404238d8238B68667Ccf",div:"0xa6884e1dd228F8eb2c3cda345d655A2701Ee66F6"},
+ {n:"FATCOIN",tok:"0x42AE991aB4B0f968680190be4F587dA412567777",vault:"0x5306709f6f5cb2fC1eE13b0ac08b7D26A7837997",div:"0x923D3951c93C696310deeb2C0De45915f23DE561"},
+ {n:"CLOWNFLARE",tok:"0x036E4507F926F07CA176193AD8A14Dd4A4247777",vault:"0x97A2cD11bAfc455743e59B4504BDe57D725D794F",div:"0xF0002fe68800eC22c9478b9433D8c1bB0B5B21Fb"},
+ {n:"STOCKCOIN",tok:"0x8bBb110fF2b3807448BF402F0135bEa65c467777",vault:"0xE3E889f8C89aDb46Ee66b21089be9e5102D98153",div:"0x023367eE5Fc64b76465D080E98F40D7CE83B5E8d"},
+ {n:"DESKSPLIT",tok:"0xdc7CF1038504C7C47B5e6a4876422B5400C17777",vault:"0xe6fB02B770D5fe905cCCDa2de9731F262CEE7A9E",div:"0xEBa51900F3c468F377813Ba0a4A9E2a1168b6f48"},
+];
+let acct=null,busy=false,bnbUsd=0;
+const logEl=document.getElementById('log');
+function log(m){logEl.textContent+=m+"\n";}
+async function rpc(method,params){const r=await fetch(RPC,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});const j=await r.json();if(j.error)throw new Error(j.error.message||'rpc error');return j.result;}
+async function call(to,data){return rpc('eth_call',[{to,data},'latest']);}
+const w=x=>x.replace('0x','').padStart(64,'0');
+const bi=h=>h&&h.length>2?BigInt(h):0n;
+const fmt=(v,dec)=>{const n=Number(v)/10**dec;return n>=1000?n.toLocaleString('en-US',{maximumFractionDigits:2}):n.toPrecision(4);};
+function encPath(path){let s=w('40')+w(path.length.toString(16));for(const p of path)s+=w(p);return s;}
+async function quote(amountIn,path){
+  const data='0xd06ca61f'+w(amountIn.toString(16))+encPath(path);
+  const r=await call(ROUTER,data);
+  const words=[];for(let i=2;i<r.length;i+=64)words.push(BigInt('0x'+r.slice(i,i+64)));
+  return words[words.length-1];
+}
+async function bestQuote(amountIn,asset){
+  const paths=[[asset,WBNB],[asset,USDT,WBNB]];
+  if(asset.toLowerCase()==="0xbA2aE424d960c26247Dd6c32edC70B295c744C43".toLowerCase())paths.push([asset,BTCB,WBNB]);
+  let best=null;
+  for(const p of paths){try{const q=await quote(amountIn,p);if(q>0n&&(!best||q>best.q))best={q,path:p};}catch(e){}}
+  return best;
+}
+async function refresh(){
+  try{const q=await quote(10n**18n,[WBNB,USDT]);bnbUsd=Number(q)/1e18;}catch(e){bnbUsd=0;}
+  const bnbBal=bi(await rpc('eth_getBalance',[W7672,'latest']));
+  let totalUsd=0,rows='';
+  for(const a of ASSETS){
+    const dec=Number(bi(await call(a.a,'0x313ce567')))||18;
+    const bal=bi(await call(a.a,'0x70a08231'+w(W7672)));
+    if(bal===0n){rows+=`<div class="card"><span class="big">${a.sym}</span> <span class="muted">saldo 0</span></div>`;continue;}
+    let estBnb=null,path=null,note='';
+    if(a.sym==="WBNB"){estBnb=bal;note='unwrap langsung';}
+    else{const b=await bestQuote(bal,a.a);if(b){estBnb=b.q;path=b.path;}else note=`pool PancakeSwap nggak ketemu — jual manual di ${a.dex}`;}
+    const usd=estBnb&&bnbUsd?Number(estBnb)/1e18*bnbUsd:0;
+    if(estBnb)totalUsd+=usd;
+    const dust=estBnb&&usd<0.05;
+    const allow=bi(await call(a.a,'0xdd62ed3e'+w(W7672)+w(ROUTER)));
+    let btns='';
+    if(estBnb&&!dust){
+      if(a.sym==="WBNB")btns=`<button class="sell" onclick="unwrap('${a.a}')">Unwrap → BNB</button>`;
+      else{
+        if(allow<bal)btns+=`<button onclick="approve('${a.a}','${bal}')">Approve</button>`;
+        btns+=`<button class="sell" ${allow<bal?'disabled':''} onclick="sell('${a.a}')">Sell → BNB</button>`;
+      }
+    }
+    rows+=`<div class="card"><span class="big">${a.sym}</span> — saldo ${fmt(bal,dec)}${estBnb?` · est <b>${(Number(estBnb)/1e18).toFixed(6)} BNB</b> (±$${usd.toFixed(2)})`:''}${dust?' <span class="wait">dust, lewati</span>':''}${note?` <span class="muted">${note}</span>`:''}<br>${btns}</div>`;
+  }
+  document.getElementById('basket').innerHTML=rows;
+  let trows='',emptied=0,waitingToday=0;
+  for(const t of TOKENS){
+    const u=Number(bi(await call(t.vault,'0x75d5363d')))/1e18;
+    const wd=Number(bi(await call(t.div,'0xdb90127e'+w(W7672))))/1e18;
+    const bal=Number(bi(await call(t.tok,'0x70a08231'+w(W7672))))/1e18;
+    const ok=u<=0.0001&&wd<=0.0001&&bal>0;
+    if(ok)emptied++;else waitingToday+=u;
+    trows+=`<div class="card"><span class="big">${t.n}</span> — saldo ${bal.toLocaleString('en-US',{maximumFractionDigits:0})} token · pot sisa ${u.toFixed(4)} units · claimable ${wd.toFixed(4)}<br>${ok?`<span class="ready">BOLEH JUAL</span> — <a href="https://flap.sh/bnb/${t.tok}" target="_blank">buka di Flap, sell 100%</a>`:`<span class="bad">JANGAN JUAL</span> <span class="muted">pot masih ±$${u.toFixed(2)} — lanjutkan Distribute + Claim di desk.html dulu</span>`}</div>`;
+  }
+  document.getElementById('tokens').innerHTML=trows;
+  document.getElementById('summary').innerHTML=`BNB di 7672: <b>${(Number(bnbBal)/1e18).toFixed(5)}</b> · Harga BNB ±$${bnbUsd.toFixed(0)} · Estimasi jual basket: <b>±$${totalUsd.toFixed(2)}</b> · Token Desk kosong siap jual: <b>${emptied}/17</b> · Pot tersisa total: <b>${waitingToday.toFixed(2)} units</b>`;
+}
+function setBusy(b,msg){busy=b;document.querySelectorAll('button').forEach(x=>x.disabled=b);document.getElementById('busy').textContent=b?(msg||'Menunggu konfirmasi wallet… jangan pencet lagi'):'';if(!b)refresh().catch(e=>log('refresh gagal: '+e.message));}
+async function send(to,data,label){
+  if(busy)return false;
+  if(!acct){alert('Connect wallet dulu');return false;}
+  if(acct.toLowerCase()!==W7672.toLowerCase()){alert('Wallet aktif bukan 7672 — ganti ke 7672 dulu');return false;}
+  setBusy(true);
+  try{
+    const tx=await window.ethereum.request({method:'eth_sendTransaction',params:[{from:acct,to,data}]});
+    log(label+' tx: '+tx);
+    for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,2000));const rc=await rpc('eth_getTransactionReceipt',[tx]);if(rc){log(label+(rc.status==='0x1'?' ✅ sukses':' ❌ revert'));setBusy(false);return rc.status==='0x1';}}
+    log(label+' belum ada receipt — cek manual di BscScan');setBusy(false);return false;
+  }catch(e){log(label+' batal/gagal: '+(e.message||e));setBusy(false);return false;}
+}
+async function approve(asset,amount){await send(asset,'0x095ea7b3'+w(ROUTER)+w(BigInt(amount).toString(16)),'Approve '+asset.slice(0,8));}
+async function unwrap(asset){
+  const bal=bi(await call(asset,'0x70a08231'+w(W7672)));
+  await send(asset,'0x2e1a7d4d'+w(bal.toString(16)),'Unwrap WBNB');
+}
+async function sell(asset){
+  const bal=bi(await call(asset,'0x70a08231'+w(W7672)));
+  if(bal===0n){log('saldo 0');return;}
+  const b=await bestQuote(bal,asset);
+  if(!b){alert('Quote PancakeSwap nggak ketemu — jual manual');return;}
+  const minOut=b.q*95n/100n;
+  const deadline=Math.floor(Date.now()/1000)+1200;
+  let data='0x791ac947'+w(bal.toString(16))+w(minOut.toString(16))+w('a0')+w(W7672)+w(deadline.toString(16));
+  data+=w(b.path.length.toString(16));for(const p of b.path)data+=w(p);
+  log('Sell quote '+(Number(b.q)/1e18).toFixed(6)+' BNB, minOut 95%');
+  await send(ROUTER,data,'Sell '+asset.slice(0,8));
+}
+document.getElementById('connect').onclick=async()=>{const a=await window.ethereum.request({method:'eth_requestAccounts'});acct=a[0];document.getElementById('acct').textContent='Connect: '+acct+(acct.toLowerCase()===W7672.toLowerCase()?' ✅ 7672':' ⚠️ bukan 7672');await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x38'}]}).catch(()=>{});refresh();};
+document.getElementById('refresh').onclick=()=>refresh().catch(e=>log('refresh gagal: '+e.message));
+refresh().catch(e=>{document.getElementById('summary').textContent='Gagal baca chain: '+e.message+' — pencet Refresh.';});
+</script></body></html>
