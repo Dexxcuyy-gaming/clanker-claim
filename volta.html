@@ -1,8 +1,11 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>EINU — Volta Pot Capture (Elysium)</title>
-<style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px;padding-bottom:40px}h1{font-size:20px}.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:12px;margin:10px 0}button{background:#f0b90b;color:#111;border:0;border-radius:10px;padding:16px 20px;font-weight:700;font-size:16px;margin:6px 6px 6px 0;cursor:pointer;min-height:56px;touch-action:manipulation}button.sec{background:#2a2f3d;color:#e8eaf0}button:disabled{opacity:.4}.small{font-size:12px;color:#9aa3b2;word-break:break-all}.ready{color:#3ddc84}.wait{color:#f0b90b}.bad{color:#ff5c5c}.done{color:#3ddc84}#log{white-space:pre-wrap;font-size:12px;background:#14171f;padding:10px;border-radius:8px;max-height:300px;overflow:auto}.step{border-left:4px solid #2a2f3d}.step.act{border-left-color:#f0b90b}.step.ok{border-left-color:#3ddc84}table{width:100%;font-size:14px}td{padding:2px 0}</style></head>
-<body><h1>EINU — Tangkap Pot Volta (Elysium)</h1>
-<p>Canary play dari wallet <b>7672</b>. Buy 0,10 HYPE EINU → jadi satu-satunya holder eligible (≥1M token) → operator Volta menjalankan round dan membayar pot ±0,261 HYPE langsung ke 7672 (push, tanpa claim). Tiap langkah: <b>Simulasi</b> dulu, baru Kirim kebuka. <b>Jangan jual sebelum round membayar</b> — jual duluan = share hangus. Kalau 48 jam nggak ada round: jual balik (rugi ±$0,25–0,30).</p>
+<title>Volta Rollout — Tangkap Pot 16 Coin (Elysium)</title>
+<style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px;padding-bottom:40px}h1{font-size:20px}h2{font-size:16px;margin:4px 0}.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:12px;margin:10px 0}button{background:#f0b90b;color:#111;border:0;border-radius:10px;padding:16px 20px;font-weight:700;font-size:16px;margin:6px 6px 6px 0;cursor:pointer;min-height:56px;touch-action:manipulation}button.sec{background:#2a2f3d;color:#e8eaf0}button:disabled{opacity:.4}.small{font-size:12px;color:#9aa3b2;word-break:break-all}.ready{color:#3ddc84}.wait{color:#f0b90b}.bad{color:#ff5c5c}.done{color:#3ddc84}#log{white-space:pre-wrap;font-size:12px;background:#14171f;padding:10px;border-radius:8px;max-height:300px;overflow:auto}.step{border-left:4px solid #2a2f3d;padding-left:8px;margin:8px 0}.step.act{border-left-color:#f0b90b}.step.ok{border-left-color:#3ddc84}table{width:100%;font-size:14px}td{padding:2px 0}</style></head>
+<body><h1>Volta Rollout — Tangkap Pot 16 Coin (Elysium)</h1>
+<p>Canary EINU <b>sudah dibayar operator + sudah jual balik</b> (saldo 7672 sekarang ±0,369 HYPE). Halaman ini buat 16 coin berikutnya dari wallet <b>7672</b>: beli ≥1M token → jadi holder eligible dominan → operator Volta menjalankan round dan membayar pot langsung ke 7672 (push, tanpa claim) → jual balik. Tiap langkah: <b>Simulasi</b> dulu, baru Kirim kebuka. <b>Jangan jual coin sebelum round-nya membayar</b> — jual duluan = share hangus. Kalau 48 jam nggak ada round: jual balik (rugi kecil per coin, lihat kartu).</p>
+<div class="card"><b>Urutan & modal</b>
+<p class="small">Urutan: MEMES → VINU → ELY → NECTAR-1bad → RIN → NECTAR-2d03 → TRAVOLTA → BTRFLY → NODEV → TRUMP → ACC → KPURR → ELX → AGENTK → CLU → ESS. Modal 0,369 HYPE: maksimal <b>3 buy HYPE jalan bareng</b> (0,10 HYPE per coin) atau campur KNTQ (0,055 HYPE, ELX 0,065). Boleh pegang beberapa coin sekaligus. <b>Jual balik coin N hanya setelah event Distributed coin itu</b> (panel status per kartu), lalu modalnya putar ke coin berikutnya. Total estimasi kalau semua round jalan: <b>+$32.22</b>; kalau nggak ada yang jalan: <b>−$4.4</b> (simulasi on-chain per coin, 17 Des 2026).</p>
+<p class="small">BUY DIBLOKIR per coin kalau: pot turun &gt;20% dari scan, rival belum dicek / share kita &lt;80%, quote &lt;1,1M token, atau HYPE kurang. Selalu klik <b>Cek rival</b> sebelum buy.</p></div>
 <button id="connect">Connect Wallet (Elysium)</button> <span id="acct" class="small"></span>
 <div id="conn-status" class="small"></div>
 <div id="manual-add" class="card" style="display:none;border-color:#f0b90b">
@@ -17,55 +20,46 @@
 </table>
 <p class="small">Simpan, ganti network aktif ke <b>Elysium</b>, lalu klik <b>Connect Wallet</b> lagi di halaman ini.</p>
 </div>
-<div class="card"><b>Pre-flight (live)</b> <button class="sec" id="refresh" style="min-height:40px;padding:8px 14px">Refresh</button>
+<div class="card"><b>Global (live)</b> <button class="sec" id="refresh-all" style="min-height:40px;padding:8px 14px">Refresh semua</button>
 <table>
-<tr><td>Pot EINU (bucket 1)</td><td id="pf-pot">…</td></tr>
-<tr><td>Round terakhir (budget / paid)</td><td id="pf-round">…</td></tr>
-<tr><td>Quote buy 0,10 HYPE</td><td id="pf-quote">…</td></tr>
-<tr><td>Holder eligible lain (≥1M EINU)</td><td id="pf-rival">…</td></tr>
-<tr><td>Aktivitas operator terakhir</td><td id="pf-op">…</td></tr>
-<tr><td>Saldo 7672: HYPE / EINU</td><td id="pf-bal">…</td></tr>
-<tr><td>Blok sekarang</td><td id="pf-block">…</td></tr>
+<tr><td>Saldo 7672: HYPE / KNTQ</td><td id="g-bal">…</td></tr>
+<tr><td>Aktivitas operator terakhir</td><td id="g-op">…</td></tr>
+<tr><td>Blok sekarang</td><td id="g-block">…</td></tr>
 </table>
-<div id="pf-verdict"></div>
-<p class="small">BUY DIBLOKIR kalau pot &lt; 0,20 HYPE atau ada holder lain ≥1M EINU. 7672 sudah pegang 0,112 HYPE di Elysium — cukup buat canary ini tanpa bridge.</p></div>
-<div id="steps"></div>
-<div class="card step" id="status-card"><b>Status round (pantau setelah buy)</b>
-<table>
-<tr><td>Buy mendarat</td><td id="st-buy">belum</td></tr>
-<tr><td>Saldo HYPE baseline (setelah buy)</td><td id="st-base">—</td></tr>
-<tr><td>Saldo HYPE sekarang</td><td id="st-hype">—</td></tr>
-<tr><td>Event RoundOpened / Distributed (pool EINU)</td><td id="st-ev">—</td></tr>
-<tr><td>Deadline abort (buy + 48 jam)</td><td id="st-abort">—</td></tr>
-</table>
-<button class="sec" id="poll">Cek status sekarang</button> <span class="small">auto-poll tiap 60 detik setelah buy</span>
-<div id="st-verdict"></div></div>
+<div class="small">EINU: ✅ canary dibayar operator (±0,261 HYPE) + jual balik selesai. Rollout lanjut dari MEMES.</div></div>
+<div id="coins"></div>
 <div id="log"></div>
 <script>
 const W7672="0x76720cd9fc0a6923236d706de0f0e2700bd50a8e";
-const EINU="0x33b809ffa2f739219edcdbce4bf6d2e6f2be33c3";
 const HOOK="0x3ab88ddc3cf2a012af88b60828edb4553697e5dc";
 const VAULT="0xB074897161E8b00d97d3F4163f73de12f7B8f4Ba";
 const EXEC="0xD68D650DAFb9BA8517DA430f7f0a94e942E89c41";
 const UR="0xa13f7611115752deb2b13813bdde16a5073e4b45";
 const QUOTER="0x379F556c5a748BD7Cc9baF0F7A344094Ac1814f5";
 const PERMIT2="0x000000000022D473030F116dDEE9F6B43aC78BA3";
-const POOLID="bd9d06fa0e0fc43ac6edb9d50c774697ceab6f557a464108d0e643ac90335509";
 const NATIVE="0x0000000000000000000000000000000000000000";
+const KNTQ="0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0";
+const KNTQ_KEY=[NATIVE,KNTQ,3000,60,NATIVE];
 const RPC="https://rpc.elysium.kinetiq.xyz";
 const CHAIN="0x1863d"; // 99901
-const BUY_IN=100000000000000000n;
 const FLOOR_TOK=1100000n*(10n**18n);
-const SELL_FLOOR=85000000000000000n; // 0.085 HYPE (sim menerima 0.09604)
-const POT_FLOOR=200000000000000000n; // 0.20 HYPE
+const ELIG=10n**24n;
+const GAS_BUFFER=2000000000000000n; // 0.002 HYPE
 const MAXU=(1n<<256n)-1n, P2AMT=(1n<<160n)-1n, P2EXP=(1n<<48n)-1n;
 const T_ROUNDOPEN="0x895f274156d4583c25850ff7ec106c165c3558834d4146d86dddf276498889d8";
 const T_DISTRIB="0x106a02cfe9907245909e5427719c72ac223fc20eca92a0d94b71331b21bdce7b";
 const T_TRANSFER="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+const SEL_QUOTE="aa9d21cb", SEL_APPROVE="095ea7b3", SEL_P2APPROVE="87517c45", SEL_BAL="70a08231";
+const COINS=[{"sym": "MEMES", "token": "0x353247a129d9f771a734032c21569761f7b5a714", "poolId": "259cedb2488d065139b4634db538e4fab4aa5bef84b2499396afd670c01b1fa5", "key": ["0x0000000000000000000000000000000000000000", "0x353247a129d9f771a734032c21569761f7b5a714", 0, 60, "0x3ab88ddc3cf2a012af88b60828edb4553697e5dc"], "kind": "HYPE", "scanPot": "147341667900090727", "buyAmt": "100000000000000000", "quoteOut": "2464564217131743552653517", "simOut": "98012440014450384", "simSellAmt": "2464564217131743552653517", "netUsd": 9.17, "maxLossUsd": 0.15, "potUsd": 9.31, "feeBps": 100, "topNoninfra": ["0xb24f2369bfd81ee830ccfe8c384b81fb8626a20e", "0x6761a8cd4f51721c7e183b11a1a0b8829fab94e9", "0x39fdb8e2a6239dc2626650dc8768c1ac9bea4bf9"]}, {"sym": "VINU", "token": "0x75051abe17298c17d36387d755fad487eb5764e7", "poolId": "b82997e98beb1e8f1654b16791ac5b2854ec70761001db432a7427a5959b5055", "key": ["0x0000000000000000000000000000000000000000", "0x75051abe17298c17d36387d755fad487eb5764e7", 0, 60, "0x3ab88ddc3cf2a012af88b60828edb4553697e5dc"], "kind": "HYPE", "scanPot": "66801734716620384", "buyAmt": "100000000000000000", "quoteOut": "2465612218575077809648003", "simOut": "98012440672891520", "simSellAmt": "2465612218575077809648003", "netUsd": 4.08, "maxLossUsd": 0.15, "potUsd": 4.22, "feeBps": 100, "topNoninfra": ["0x50c0f1a0e10fa39d50fc0b5c70eb3a99f7acd277", "0x6761a8cd4f51721c7e183b11a1a0b8829fab94e9"]}, {"sym": "ELY", "token": "0x8777711442acb0d650d992bcf45e16e44454e86d", "poolId": "6841e799c6ef472110dd67731bd441e33fc79bd1e06f799ff6753b53ee01a4e9", "key": ["0x0000000000000000000000000000000000000000", "0x8777711442acb0d650d992bcf45e16e44454e86d", 0, 60, "0x3ab88ddc3cf2a012af88b60828edb4553697e5dc"], "kind": "HYPE", "scanPot": "40623819821904576", "buyAmt": "100000000000000000", "quoteOut": "2440504770853468029252236", "simOut": "96030215668887536", "simSellAmt": "2440504770853468029252236", "netUsd": 2.29, "maxLossUsd": 0.27, "potUsd": 2.57, "feeBps": 200, "topNoninfra": []}, {"sym": "NECTAR-1bad", "token": "0x1bad5731aef9575864185c9dd2fe66e9eb8fdd9d", "poolId": "82f59f7fbc67d22c61233b44a6d0be28f322794cde2b323538961a04b2dfcff0", "key": ["0x0000000000000000000000000000000000000000", "0x1bad5731aef9575864185c9dd2fe66e9eb8fdd9d", 0, 60, "0x3ab88ddc3cf2a012af88b60828edb4553697e5dc"], "kind": "HYPE", "scanPot": "40398129446515328", "buyAmt": "100000000000000000", "quoteOut": "2421017080213987028044462", "simOut": "94581952404926736", "simSellAmt": "2421017080213987028044462", "netUsd": 2.19, "maxLossUsd": 0.36, "potUsd": 2.55, "feeBps": 275, "topNoninfra": ["0xb24f2369bfd81ee830ccfe8c384b81fb8626a20e"]}, {"sym": "RIN", "token": "0x96a0826874584e6cd75180b05517d01561fd1d54", "poolId": "12ccbe25464faf7a8549c5b411c090e33b305b80861678ea3f5ddf6998562218", "key": ["0x0000000000000000000000000000000000000000", "0x96a0826874584e6cd75180b05517d01561fd1d54", 0, 60, "0x3ab88ddc3cf2a012af88b60828edb4553697e5dc"], "kind": "HYPE", "scanPot": "35937734102496453", "buyAmt": "100000000000000000", "quoteOut": "2351578596365794742308897", "simOut": "98012326277983936", "simSellAmt": "2351578596365794742308897", "netUsd": 2.13, "maxLossUsd": 0.15, "potUsd": 2.27, "feeBps": 100, "topNoninfra": []}, {"sym": "NECTAR-2d03", "token": "0x2d03d6b4ae4634f3e1a5fa28117871c40ad870ed", "poolId": "96d73b5cef8f4a188b0c03b4357898f1bfb5bbb459d1c679748dc823797b700b", "key": ["0x0000000000000000000000000000000000000000", "0x2d03d6b4ae4634f3e1a5fa28117871c40ad870ed", 0, 60, "0x3ab88ddc3cf2a012af88b60828edb4553697e5dc"], "kind": "HYPE", "scanPot": "34148284187108197", "buyAmt": "100000000000000000", "quoteOut": "2396583083999944361036521", "simOut": "94581651310726576", "simSellAmt": "2396583083999944361036521", "netUsd": 1.79, "maxLossUsd": 0.37, "potUsd": 2.16, "feeBps": 275, "topNoninfra": []}, {"sym": "TRAVOLTA", "token": "0x614a26c6107ee36a0bfa12c9872d831d87344cd8", "poolId": "169f2a31535e759b5c30e95d5095b29b171d3203ebc9d094cc80f02055b5616b", "key": ["0x0000000000000000000000000000000000000000", "0x614a26c6107ee36a0bfa12c9872d831d87344cd8", 0, 60, "0x3ab88ddc3cf2a012af88b60828edb4553697e5dc"], "kind": "HYPE", "scanPot": "31125227165718656", "buyAmt": "100000000000000000", "quoteOut": "2440555120467020263109020", "simOut": "96036904397998848", "simSellAmt": "2440555120467020263109020", "netUsd": 1.69, "maxLossUsd": 0.27, "potUsd": 1.97, "feeBps": 200, "topNoninfra": ["0xb24f2369bfd81ee830ccfe8c384b81fb8626a20e"]}, {"sym": "BTRFLY", "token": "0x978d54e83315734fab7c600525bccd5d2d4fbe0c", "poolId": "0757a493209ec1ae596a5714103bc2ad51a26e0806a29eab9258613677ff9ed4", "key": ["0x0000000000000000000000000000000000000000", "0x978d54e83315734fab7c600525bccd5d2d4fbe0c", 0, 60, "0x3ab88ddc3cf2a012af88b60828edb4553697e5dc"], "kind": "HYPE", "scanPot": "28356470667607989", "buyAmt": "100000000000000000", "quoteOut": "2465675682523202986966601", "simOut": "98008246107771552", "simSellAmt": "2465675682523202986966601", "netUsd": 1.65, "maxLossUsd": 0.15, "potUsd": 1.79, "feeBps": 100, "topNoninfra": []}, {"sym": "NODEV", "token": "0xffa1c4ec07117dcced6d8f941c42cf3274440a31", "poolId": "7fcdf97758f3037995c7ffb3426c4918edf0e3ec1b6f279d29dfd4bc5f83331c", "key": ["0x0000000000000000000000000000000000000000", "0xffa1c4ec07117dcced6d8f941c42cf3274440a31", 0, 60, "0x3ab88ddc3cf2a012af88b60828edb4553697e5dc"], "kind": "HYPE", "scanPot": "29510369229617733", "buyAmt": "100000000000000000", "quoteOut": "2440873590908732351403333", "simOut": "96044765146259008", "simSellAmt": "2440873590908732351403333", "netUsd": 1.59, "maxLossUsd": 0.27, "potUsd": 1.87, "feeBps": 200, "topNoninfra": ["0xd2e6f83cd0802972008fbad5457cfededdf95a3b"]}, {"sym": "TRUMP", "token": "0x786bbee6a6aa1561704d1b06c924b95c23491bc6", "poolId": "e547660886af515e188959ab51901b210fc77c9ddf4af23125abbffd5f723b58", "key": ["0x0000000000000000000000000000000000000000", "0x786bbee6a6aa1561704d1b06c924b95c23491bc6", 0, 60, "0x3ab88ddc3cf2a012af88b60828edb4553697e5dc"], "kind": "HYPE", "scanPot": "26448144125506039", "buyAmt": "100000000000000000", "quoteOut": "2440752785455519282181749", "simOut": "96044735574487824", "simSellAmt": "2440752785455519282181749", "netUsd": 1.4, "maxLossUsd": 0.27, "potUsd": 1.67, "feeBps": 200, "topNoninfra": ["0x4a45add4344adb9fad3d9f8e3c9b68144e835cbd"]}, {"sym": "ACC", "token": "0x5cb8956fa4b09f5dcff05bf119cf434b420e0a29", "poolId": "995d7d78eb466c9b9f54dd426339e43bf333936da6753a2189fd80650602c074", "key": ["0x0000000000000000000000000000000000000000", "0x5cb8956fa4b09f5dcff05bf119cf434b420e0a29", 0, 60, "0x3ab88ddc3cf2a012af88b60828edb4553697e5dc"], "kind": "HYPE", "scanPot": "28241934303855185", "buyAmt": "100000000000000000", "quoteOut": "2361947415848724939772367", "simOut": "94096742993615552", "simSellAmt": "2361947415848724939772367", "netUsd": 1.39, "maxLossUsd": 0.39, "potUsd": 1.78, "feeBps": 300, "topNoninfra": ["0xfc02dac53e8d2c3487bd8857700b7e94297d3a1c", "0x51e5582c7018fd0cfac4624f0b6389c85e50cc78", "0x7fc8fd8bb3192e2d62a3d8d97d9a7924d4bae58b"]}, {"sym": "KPURR", "token": "0x8e5579154e9577981248007467eb7dba2953f9ab", "poolId": "10a8468054d39a9e81440697b9ea65099167b4b5fea78092c1756f644ff935d5", "key": ["0x8e5579154e9577981248007467eb7dba2953f9ab", "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0", 0, 60, "0x3ab88ddc3cf2a012af88b60828edb4553697e5dc"], "kind": "KNTQ", "scanPot": "7082554923571249538", "buyAmt": "55000000000000000", "quoteOut": "2819198314986029810508655", "simOut": "19211463314541491640", "simSellAmt": "2819198314986029810508655", "netUsd": 0.88, "maxLossUsd": 0.31, "potUsd": 1.19, "feeBps": 200, "topNoninfra": []}, {"sym": "ELX", "token": "0x800f6b66168ac08e95289852ab5f5cf38d010481", "poolId": "2845e15d2e79807d71f16e932f4385465d6ee6a159834c72fa0faceb837f1d1c", "key": ["0x800f6b66168ac08e95289852ab5f5cf38d010481", "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0", 0, 60, "0x3ab88ddc3cf2a012af88b60828edb4553697e5dc"], "kind": "KNTQ", "scanPot": "6689148512916393630", "buyAmt": "65000000000000000", "quoteOut": "1163785730883620541432517", "simOut": "22585034969374235855", "simSellAmt": "1396542877060344521424896", "netUsd": 0.75, "maxLossUsd": 0.37, "potUsd": 1.12, "feeBps": 300, "topNoninfra": ["0xe0159e5adde16f8b09021c63bbed2f9eced37c30"]}, {"sym": "AGENTK", "token": "0xad85bb1a8d41a4a3096fe5f122a7772863651dc7", "poolId": "6f47a0163dbd119ea2882fc3bc1ec80cfc39ed7a49f133316cc08c1ffb76d145", "key": ["0xad85bb1a8d41a4a3096fe5f122a7772863651dc7", "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0", 0, 60, "0x3ab88ddc3cf2a012af88b60828edb4553697e5dc"], "kind": "KNTQ", "scanPot": "4394720318824323040", "buyAmt": "55000000000000000", "quoteOut": "2819315222473720931796282", "simOut": "19212262325739837614", "simSellAmt": "2819315222473720931796282", "netUsd": 0.43, "maxLossUsd": 0.31, "potUsd": 0.74, "feeBps": 200, "topNoninfra": []}, {"sym": "CLU", "token": "0xbda377d7395fa39476b3d82b54069491c6107b24", "poolId": "e922eeeff026cae121cc8c7b94bda40d01e57a2b4cab3d481599973a969114ac", "key": ["0xbda377d7395fa39476b3d82b54069491c6107b24", "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0", 0, 60, "0x3ab88ddc3cf2a012af88b60828edb4553697e5dc"], "kind": "KNTQ", "scanPot": "4377216194197773185", "buyAmt": "55000000000000000", "quoteOut": "2819263941832032223695247", "simOut": "19211911845111244142", "simSellAmt": "2819263941832032223695247", "netUsd": 0.43, "maxLossUsd": 0.31, "potUsd": 0.73, "feeBps": 200, "topNoninfra": ["0x8f10b468b06c6fd214b65f87778827f7d113f996"]}, {"sym": "ESS", "token": "0x8573ce88385f1479205fa20665367769b9f6f109", "poolId": "36ac09408238ebc14f0117441ab6f3fb6d817ee564aea893d76f0664b0365441", "key": ["0x8573ce88385f1479205fa20665367769b9f6f109", "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0", 0, 60, "0x3ab88ddc3cf2a012af88b60828edb4553697e5dc"], "kind": "KNTQ", "scanPot": "3969828198027922904", "buyAmt": "55000000000000000", "quoteOut": "2817421211319535105138507", "simOut": "19213226751865274507", "simSellAmt": "2817421211319535105138507", "netUsd": 0.36, "maxLossUsd": 0.3, "potUsd": 0.67, "feeBps": 200, "topNoninfra": ["0xfc02dac53e8d2c3487bd8857700b7e94297d3a1c", "0x1958afe682818ca668ce040ce3bc93826b575a3d", "0x8012d8fb05e93ec963c41f26b20816791c2d3ef8"]}];
+for(const c of COINS){c.scanPot=BigInt(c.scanPot);c.buyAmt=BigInt(c.buyAmt);c.quoteOut=BigInt(c.quoteOut);c.simOut=BigInt(c.simOut);c.simSellAmt=BigInt(c.simSellAmt);}
 let acct=null, busy=false, chainId=null, provider=null, attached=false;
-let S={pot:0n, quote:0n, rival:false, hype:0n, einu:0n, block:0, buyBlock:0, buyTs:0, baseHype:null, paid:false};
-try{const sv=JSON.parse(localStorage.getItem("volta-einu")||"null"); if(sv){S.buyBlock=sv.buyBlock||0;S.buyTs=sv.buyTs||0;S.baseHype=sv.baseHype?BigInt(sv.baseHype):null;S.paid=!!sv.paid;}}catch(e){}
-function save(){try{localStorage.setItem("volta-einu",JSON.stringify({buyBlock:S.buyBlock,buyTs:S.buyTs,baseHype:S.baseHype?S.baseHype.toString():null,paid:S.paid}));}catch(e){}}
+const G={hype:0n,kntq:0n,block:0};
+const S={}; // per coin live state
+let P={};   // persisted per coin
+try{P=JSON.parse(localStorage.getItem("volta-rollout-v1")||"{}");}catch(e){P={};}
+function save(){try{localStorage.setItem("volta-rollout-v1",JSON.stringify(P));}catch(e){}}
+function pc(sym){ if(!P[sym]) P[sym]={buyBlock:0,buyTs:0,baseHype:null,paid:false,done:{}}; return P[sym]; }
+for(const c of COINS){ S[c.sym]={pot:null,quote:null,bal:0n,rivalChecked:false,rivalTotal:0n,rivalTxt:"belum dicek",verdict:"",blocked:true,simOk:{}}; pc(c.sym); }
 const logEl=document.getElementById('log');
 function log(m){logEl.textContent+=m+"\n";logEl.scrollTop=logEl.scrollHeight;}
 function setStatus(html){document.getElementById('conn-status').innerHTML=html;}
@@ -134,67 +128,9 @@ function waddr(a){return a.toLowerCase().replace("0x","").padStart(64,"0");}
 function wuint(n){return BigInt(n).toString(16).padStart(64,"0");}
 function words(h){h=h.replace("0x","");const o=[];for(let i=0;i<h.length;i+=64)o.push(h.slice(i,i+64));return o;}
 function fmt(x,dec=18,dp=6){const v=Number(BigInt(x))/10**dec;return v.toLocaleString("en-US",{maximumFractionDigits:dp});}
-async function call(to,data,extra={}){
-  const r=await rpc("eth_call",[{to,data,...extra},"latest"]);
-  return r;
-}
-async function preflight(){
-  document.getElementById('pf-verdict').innerHTML='<span class="wait">Membaca on-chain…</span>';
-  const bn=await rpc("eth_blockNumber",[]); S.block=bn.ok?parseInt(bn.ok,16):0;
-  document.getElementById('pf-block').textContent=S.block||"RPC gagal";
-  const pot=await call(VAULT,"0x"+selBal()+POOLID+wuint(1));
-  S.pot=pot.ok?BigInt(pot.ok):0n;
-  document.getElementById('pf-pot').textContent=pot.ok?fmt(S.pot)+" HYPE":"gagal baca";
-  const rd=await call(EXEC,"0x"+selRounds()+POOLID);
-  if(rd.ok){const w=words(rd.ok);document.getElementById('pf-round').textContent=fmt(BigInt("0x"+w[2]))+" / "+fmt(BigInt("0x"+w[3]))+" HYPE";}
-  const q=await call(QUOTER,quoteData(BUY_IN));
-  S.quote=q.ok?BigInt(words(q.ok)[0]?("0x"+words(q.ok)[0]):"0x0"):0n;
-  document.getElementById('pf-quote').textContent=q.ok?fmt(S.quote)+" EINU":"gagal quote";
-  const hb=await rpc("eth_getBalance",[W7672,"latest"]); S.hype=hb.ok?BigInt(hb.ok):0n;
-  const eb=await call(EINU,"0x70a08231"+waddr(W7672)); S.einu=eb.ok?BigInt(eb.ok):0n;
-  document.getElementById('pf-bal').textContent=fmt(S.hype)+" / "+fmt(S.einu,18,2);
-  // rival: Transfer logs 100k blok terakhir, penerima >=1M -> verifikasi balanceOf
-  S.rival=false; let rivalTxt="tidak ada (100k blok terakhir)";
-  if(S.block){
-    const recips=new Set();
-    for(let lo=S.block-100000; lo<S.block; lo+=25000){
-      const lg=await rpc("eth_getLogs",[{address:EINU,topics:[T_TRANSFER],fromBlock:"0x"+lo.toString(16),toBlock:"0x"+Math.min(lo+24999,S.block).toString(16)}]);
-      if(lg.ok) for(const l of lg.ok){ if(BigInt(l.data)>=10n**24n) recips.add("0x"+l.topics[2].slice(-40)); }
-    }
-    for(const a of recips){
-      if(a.toLowerCase()===W7672.toLowerCase()) continue;
-      const b=await call(EINU,"0x70a08231"+waddr(a));
-      if(b.ok&&BigInt(b.ok)>=10n**24n){S.rival=true;rivalTxt="ADA: "+a+" pegang "+fmt(BigInt(b.ok),18,2)+" EINU";break;}
-    }
-  }
-  document.getElementById('pf-rival').innerHTML=S.rival?('<span class="bad">'+rivalTxt+'</span>'):('<span class="ready">'+rivalTxt+'</span>');
-  // operator: log FeeExecutor terakhir (20k blok)
-  let opTxt="tidak terbaca (RPC)";
-  if(S.block){
-    outer: for(let lo=S.block-20000; lo<S.block; lo+=5000){
-      const lg=await rpc("eth_getLogs",[{address:EXEC,fromBlock:"0x"+lo.toString(16),toBlock:"0x"+Math.min(lo+4999,S.block).toString(16)}]);
-      if(lg.ok&&lg.ok.length){const last=lg.ok[lg.ok.length-1];opTxt="blok "+parseInt(last.blockNumber,16)+" ("+(S.block-parseInt(last.blockNumber,16))+" blok lalu)";break outer;}
-    }
-  }
-  document.getElementById('pf-op').textContent=opTxt;
-  const blocked = S.pot<POT_FLOOR || S.rival || S.quote<FLOOR_TOK || S.hype<BUY_IN;
-  document.getElementById('pf-verdict').innerHTML = blocked
-    ? '<span class="bad"><b>BUY DIBLOKIR</b> — '+(S.pot<POT_FLOOR?"pot < 0,20 HYPE":S.rival?"ada holder eligible lain":S.quote<FLOOR_TOK?"quote < 1,1M EINU":"HYPE 7672 kurang")+'.</span>'
-    : '<span class="ready"><b>GO</b> — pot '+fmt(S.pot)+' HYPE, quote '+fmt(S.quote,18,0)+' EINU, tanpa rival. Net estimasi +$16,3 kalau round jalan; max loss ±$0,30.</span>';
-  renderSteps(); renderStatus();
-}
-// selectors (keccak precomputed)
-function selBal(){return "f9707757";}
-function selRounds(){return "a23ad88d";}
-function quoteData(amt){
-  const key=waddr(NATIVE)+waddr(EINU)+wuint(0)+wuint(60)+waddr(HOOK);
-  const body=key+wuint(1)+wuint(amt)+wuint(256)+wuint(0);
-  return "0x"+SEL_QUOTE+wuint(32)+body;
-}
-const SEL_QUOTE="aa9d21cb";
-// ---- UR encoders (byte-matched to proven python) ----
-function keyWords(){return waddr(NATIVE)+waddr(EINU)+wuint(0)+wuint(60)+waddr(HOOK);}
-function swapParams(zfo,amtIn,minOut){return wuint(32)+keyWords()+wuint(zfo?1:0)+wuint(amtIn)+wuint(minOut)+wuint(0x120)+wuint(0);}
+async function call(to,data,extra={}){ return rpc("eth_call",[{to,data,...extra},"latest"]); }
+// ===ENCODERS START===
+function keyWords(key){return waddr(key[0])+waddr(key[1])+wuint(key[2])+wuint(key[3])+waddr(key[4]);}
 function encBytes(h){const len=h.length/2;const pad=(32-len%32)%32;return wuint(len)+h+"00".repeat(pad);}
 function v4swapInput(actionsHex,params){
   const acts=encBytes(actionsHex);
@@ -211,101 +147,275 @@ function urExecute(inputs){
   const deadline=Math.floor(Date.now()/1000)+3600;
   return "0x3593564c"+wuint(96)+wuint(offInputs)+wuint(deadline)+cmd+arr+offs+tails;
 }
-function buyData(){
-  const minOut=S.quote>0n? (S.quote*95n/100n>FLOOR_TOK?S.quote*95n/100n:FLOOR_TOK) : FLOOR_TOK;
-  const inp=v4swapInput("060c0f",[swapParams(true,BUY_IN,minOut), waddr(NATIVE)+wuint(BUY_IN), waddr(EINU)+wuint(minOut)]);
+function swapParamsStd(key,zfo,amtIn,minOut){return wuint(32)+keyWords(key)+wuint(zfo?1:0)+wuint(amtIn)+wuint(minOut)+wuint(0x120)+wuint(0);}
+function swapParamsX(key,zfo,amtIn,minOut){return wuint(32)+keyWords(key)+wuint(zfo?1:0)+wuint(amtIn)+wuint(minOut)+wuint(0)+wuint(0x140)+wuint(0);}
+function settle(cur,amt){return waddr(cur)+wuint(amt);}
+function take(cur,amt){return waddr(cur)+wuint(amt);}
+function buildBuyHype(coin,amtIn,minOut){
+  const inp=v4swapInput("060c0f",[swapParamsStd(coin.key,true,amtIn,minOut), settle(NATIVE,amtIn), take(coin.token,minOut)]);
   return urExecute([inp]);
 }
-function sellData(amt){
-  const inp=v4swapInput("060c0f",[swapParams(false,amt,SELL_FLOOR), waddr(EINU)+wuint(amt), waddr(NATIVE)+wuint(SELL_FLOOR)]);
+function buildSellHype(coin,amt,minOut){
+  const inp=v4swapInput("060c0f",[swapParamsStd(coin.key,false,amt,minOut), settle(coin.token,amt), take(NATIVE,minOut)]);
   return urExecute([inp]);
 }
-const SEL_APPROVE="095ea7b3", SEL_P2APPROVE="87517c45";
-function approveData(){return "0x"+SEL_APPROVE+waddr(PERMIT2)+wuint(MAXU);}
-function p2ApproveData(){return "0x"+SEL_P2APPROVE+waddr(EINU)+waddr(UR)+wuint(P2AMT)+wuint(P2EXP);}
-// ---- steps ----
-const done=new Set();
-const STEPS=[
- {id:"buy", title:"1. Beli EINU (0,10 HYPE)", desc:"UR V4 swap native → EINU. minOut = max(1,1M, 95% quote live).", build:()=>({to:UR,value:BUY_IN,data:buyData()}),
-  blocked:()=> S.pot<POT_FLOOR||S.rival||S.quote<FLOOR_TOK||S.hype<BUY_IN,
-  after:async(rcpt)=>{S.buyBlock=parseInt(rcpt.blockNumber,16);S.buyTs=Math.floor(Date.now()/1000);
-    const hb=await rpc("eth_getBalance",[W7672,"latest"]); S.baseHype=hb.ok?BigInt(hb.ok):null; save();
-    log("Buy mendarat blok "+S.buyBlock+". Baseline HYPE: "+(S.baseHype?fmt(S.baseHype):"?")+". Pantau round — JANGAN jual sebelum Distributed.");}},
- {id:"approve", title:"2. Approve EINU → Permit2", desc:"Persiapan jual balik. Aman dilakukan sekarang; tidak mengunci apa pun.", build:()=>({to:EINU,value:0n,data:approveData()})},
- {id:"p2approve", title:"3. Permit2 approve EINU → Universal Router", desc:"Persiapan jual balik.", build:()=>({to:PERMIT2,value:0n,data:p2ApproveData()})},
- {id:"sell", title:"4. Jual balik EINU → HYPE", desc:"Hanya setelah round membayar, atau setelah deadline abort 48 jam. minOut 0,085 HYPE (sim menerima ±0,096).", build:()=>({to:UR,value:0n,data:sellData(S.einu)}),
-  blocked:()=>{ if(S.einu<=0n) return true; if(S.paid) return false; if(S.buyTs && Math.floor(Date.now()/1000)>=S.buyTs+48*3600) return false; return !document.getElementById('force-sell')?.checked; },
-  after:async()=>{log("Jual balik mendarat. Cek saldo HYPE final di pre-flight.");}},
-];
-function renderSteps(){
-  const el=document.getElementById('steps'); el.innerHTML="";
-  for(const s of STEPS){
-    const d=document.createElement('div'); d.className="card step"+(done.has(s.id)?" ok":"");
-    const blocked=s.blocked?s.blocked():false;
-    d.innerHTML="<b>"+s.title+"</b>"+(done.has(s.id)?' <span class="done">✅ selesai</span>':"")+"<p class=\"small\">"+s.desc+"</p>"+
-      (s.id==="sell"?'<label class="small"><input type="checkbox" id="force-sell"> paksa jual sekarang (abaikan gate round/abort)</label><br>':"")+
-      '<button class="sec" data-sim="'+s.id+'">Simulasi</button><button data-send="'+s.id+'" disabled>Kirim</button>'+
-      (blocked&&!done.has(s.id)?' <span class="bad small">DIBLOKIR pre-flight/gate</span>':"")+
-      '<div class="small" id="st-'+s.id+'"></div>';
-    el.appendChild(d);
+function pathKey(cur,fee,ts,hook){return waddr(cur)+wuint(fee)+wuint(ts)+waddr(hook)+wuint(0xa0)+wuint(0);}
+function swapExactInParams(curIn,path,amtIn,minOut){
+  let offs="", tails="", cur=32*path.length;
+  for(const pk of path){offs+=wuint(cur);tails+=pk;cur+=pk.length/2;}
+  const pathEnc=wuint(path.length)+offs+tails;
+  return wuint(32)+waddr(curIn)+wuint(0xa0)+wuint(0)+wuint(amtIn)+wuint(minOut)+pathEnc;
+}
+function buildBuyKntq(coin,hypeIn,minOut){
+  const path=[pathKey(KNTQ,3000,60,NATIVE), pathKey(coin.token,coin.key[2],coin.key[3],coin.key[4])];
+  const inp=v4swapInput("070c0f",[swapExactInParams(NATIVE,path,hypeIn,minOut), settle(NATIVE,hypeIn), take(coin.token,minOut)]);
+  return urExecute([inp]);
+}
+function buildSell1Kntq(coin,amt,minOut){
+  const inp=v4swapInput("060c0f",[swapParamsX(coin.key,true,amt,minOut), settle(coin.token,amt), take(KNTQ,minOut)]);
+  return urExecute([inp]);
+}
+function buildSell2Kntq(amt,minOut){
+  const inp=v4swapInput("060c0f",[swapParamsX(KNTQ_KEY,false,amt,minOut), settle(KNTQ,amt), take(NATIVE,minOut)]);
+  return urExecute([inp]);
+}
+function approveData(tok){return "0x"+SEL_APPROVE+waddr(PERMIT2)+wuint(MAXU);}
+function p2ApproveData(tok){return "0x"+SEL_P2APPROVE+waddr(tok)+waddr(UR)+wuint(P2AMT)+wuint(P2EXP);}
+function quoteData(key,zfo,amt){
+  return "0x"+SEL_QUOTE+wuint(32)+keyWords(key)+wuint(zfo?1:0)+wuint(amt)+wuint(256)+wuint(0);
+}
+// ===ENCODERS END===
+async function quoteSingle(key,zfo,amt){
+  const q=await call(QUOTER,quoteData(key,zfo,amt));
+  if(!q.ok) return null;
+  const w=words(q.ok); return w[0]?BigInt("0x"+w[0]):0n;
+}
+async function quoteCoin(coin){
+  if(coin.kind==="HYPE") return quoteSingle(coin.key,true,coin.buyAmt);
+  const k=await quoteSingle(KNTQ_KEY,true,coin.buyAmt);
+  if(k===null) return null;
+  return quoteSingle(coin.key,false,k);
+}
+function coinOf(sym){return COINS.find(c=>c.sym===sym);}
+function potUnit(coin){return coin.kind==="HYPE"?"HYPE":"KNTQ";}
+function verdictOf(coin){
+  const s=S[coin.sym];
+  if(s.pot===null||s.quote===null) return {blocked:true,txt:"data live belum lengkap"};
+  if(s.pot<coin.scanPot*80n/100n) return {blocked:true,txt:"pot turun >20% dari scan ("+fmt(s.pot)+" vs "+fmt(coin.scanPot)+" "+potUnit(coin)+")"};
+  if(s.quote<FLOOR_TOK) return {blocked:true,txt:"quote < 1,1M token"};
+  if(!s.rivalChecked) return {blocked:true,txt:"rival belum dicek — klik Cek rival"};
+  const share=s.quote*100n/(s.quote+s.rivalTotal);
+  if(share<80n) return {blocked:true,txt:"share kita cuma ±"+share+"% (rival "+fmt(s.rivalTotal,18,0)+" token)"};
+  if(G.hype<coin.buyAmt+GAS_BUFFER) return {blocked:true,txt:"HYPE 7672 kurang (butuh "+fmt(coin.buyAmt+GAS_BUFFER)+", punya "+fmt(G.hype)+")"};
+  return {blocked:false,txt:"GO — share ±"+share+"%, pot "+fmt(s.pot)+" "+potUnit(coin)+", net estimasi +$"+coin.netUsd+" kalau round jalan; max loss ±$"+coin.maxLossUsd};
+}
+async function preflightCoin(coin){
+  const s=S[coin.sym];
+  const pot=await call(VAULT,"0xf9707757"+coin.poolId+wuint(1));
+  s.pot=pot.ok?BigInt(pot.ok):null;
+  const q=await quoteCoin(coin); s.quote=q;
+  const b=await call(coin.token,"0x"+SEL_BAL+waddr(W7672)); s.bal=b.ok?BigInt(b.ok):0n;
+  renderCoin(coin);
+}
+async function rivalScan(coin){
+  const s=S[coin.sym];
+  s.rivalTxt="memindai…"; renderCoin(coin);
+  const bn=await rpc("eth_blockNumber",[]); if(bn.ok) G.block=parseInt(bn.ok,16);
+  const cands=new Set(coin.topNoninfra.map(a=>a.toLowerCase()));
+  if(G.block){
+    for(let lo=Math.max(0,G.block-100000); lo<G.block; lo+=10000){
+      const lg=await rpc("eth_getLogs",[{address:coin.token,topics:[T_TRANSFER],fromBlock:"0x"+lo.toString(16),toBlock:"0x"+Math.min(lo+9999,G.block).toString(16)}]);
+      if(lg.ok) for(const l of lg.ok){ if(BigInt(l.data)>=ELIG) cands.add(("0x"+l.topics[2].slice(-40)).toLowerCase()); }
+    }
   }
-  el.querySelectorAll("[data-sim]").forEach(b=>b.onclick=()=>simStep(b.dataset.sim));
-  el.querySelectorAll("[data-send]").forEach(b=>b.onclick=()=>sendStep(b.dataset.send));
-  const fs=document.getElementById('force-sell'); if(fs) fs.onchange=()=>renderSteps();
+  let total=0n; const names=[];
+  for(const a of cands){
+    if(a===W7672.toLowerCase()) continue;
+    const b=await call(coin.token,"0x"+SEL_BAL+waddr(a));
+    if(!b.ok||BigInt(b.ok)<ELIG) continue;
+    const code=await rpc("eth_getCode",[a,"latest"]);
+    if(code.ok&&code.ok!=="0x") continue; // kontrak dikecualikan operator
+    total+=BigInt(b.ok); names.push(a+" ("+fmt(BigInt(b.ok),18,0)+")");
+  }
+  s.rivalTotal=total; s.rivalChecked=true;
+  s.rivalTxt=total>0n?("ADA rival eligible: "+names.join(", ")):"tidak ada (100k blok + holder terbesar scan)";
+  log(coin.sym+": rival scan selesai — "+s.rivalTxt);
+  renderCoin(coin);
 }
-async function simStep(id){
-  const s=STEPS.find(x=>x.id===id); const tx=s.build();
+async function preflightAll(){
+  const bn=await rpc("eth_blockNumber",[]); G.block=bn.ok?parseInt(bn.ok,16):0;
+  document.getElementById('g-block').textContent=G.block||"RPC gagal";
+  const hb=await rpc("eth_getBalance",[W7672,"latest"]); G.hype=hb.ok?BigInt(hb.ok):0n;
+  const kb=await call(KNTQ,"0x"+SEL_BAL+waddr(W7672)); G.kntq=kb.ok?BigInt(kb.ok):0n;
+  document.getElementById('g-bal').textContent=fmt(G.hype)+" / "+fmt(G.kntq);
+  let opTxt="tidak terbaca (RPC)";
+  if(G.block){
+    outer: for(let lo=G.block-20000; lo<G.block; lo+=5000){
+      const lg=await rpc("eth_getLogs",[{address:EXEC,fromBlock:"0x"+lo.toString(16),toBlock:"0x"+Math.min(lo+4999,G.block).toString(16)}]);
+      if(lg.ok&&lg.ok.length){const last=lg.ok[lg.ok.length-1];opTxt="blok "+parseInt(last.blockNumber,16)+" ("+(G.block-parseInt(last.blockNumber,16))+" blok lalu)";break outer;}
+    }
+  }
+  document.getElementById('g-op').textContent=opTxt;
+  for(const c of COINS) await preflightCoin(c);
+}
+function sellGateOpen(coin){
+  const p=pc(coin.sym);
+  if(p.paid) return true;
+  if(p.buyTs&&Math.floor(Date.now()/1000)>=p.buyTs+48*3600) return true;
+  const f=document.getElementById('force-'+coin.sym);
+  return !!(f&&f.checked);
+}
+function buyMinOut(coin){
+  const s=S[coin.sym];
+  if(s.quote&&s.quote>0n){const m=s.quote*95n/100n; return m>FLOOR_TOK?m:FLOOR_TOK;}
+  return FLOOR_TOK;
+}
+function stepsFor(coin){
+  const s=S[coin.sym]; const p=pc(coin.sym);
+  const afterBuy=async(rcpt)=>{p.buyBlock=parseInt(rcpt.blockNumber,16);p.buyTs=Math.floor(Date.now()/1000);
+    const hb=await rpc("eth_getBalance",[W7672,"latest"]); p.baseHype=hb.ok?hb.ok:null; save();
+    log(coin.sym+": buy mendarat blok "+p.buyBlock+". Pantau round — JANGAN jual sebelum Distributed.");};
+  if(coin.kind==="HYPE"){
+    return [
+     {id:"buy",title:"1. Beli "+coin.sym+" ("+fmt(coin.buyAmt)+" HYPE)",desc:"UR V4 swap native → "+coin.sym+". minOut = max(1,1M, 95% quote live).",
+      build:()=>({to:UR,value:coin.buyAmt,data:buildBuyHype(coin,coin.buyAmt,buyMinOut(coin))}),
+      blocked:()=>verdictOf(coin).blocked, after:afterBuy},
+     {id:"approve",title:"2. Approve "+coin.sym+" → Permit2",desc:"Persiapan jual balik. Aman dilakukan sekarang.",build:()=>({to:coin.token,value:0n,data:approveData(coin.token)})},
+     {id:"p2approve",title:"3. Permit2 approve "+coin.sym+" → Universal Router",desc:"Persiapan jual balik.",build:()=>({to:PERMIT2,value:0n,data:p2ApproveData(coin.token)})},
+     {id:"sell",title:"4. Jual balik "+coin.sym+" → HYPE",desc:"Hanya setelah round membayar, atau setelah deadline abort 48 jam. minOut = 90% hasil simulasi (diskalakan ke saldo).",
+      build:()=>{const amt=s.bal;const mo=coin.simSellAmt>0n?(coin.simOut*amt/coin.simSellAmt*90n/100n):0n;return {to:UR,value:0n,data:buildSellHype(coin,amt,mo)};},
+      blocked:()=> s.bal<=0n||!sellGateOpen(coin),
+      after:async()=>{log(coin.sym+": jual balik mendarat. Modal bisa putar ke coin berikutnya.");}},
+    ];
+  }
+  return [
+   {id:"buy",title:"1. Beli "+coin.sym+" ("+fmt(coin.buyAmt)+" HYPE via KNTQ)",desc:"UR V4 path native → KNTQ → "+coin.sym+" (satu tx). minOut = max(1,1M, 95% quote live).",
+    build:()=>({to:UR,value:coin.buyAmt,data:buildBuyKntq(coin,coin.buyAmt,buyMinOut(coin))}),
+    blocked:()=>verdictOf(coin).blocked, after:afterBuy},
+   {id:"approve",title:"2. Approve "+coin.sym+" → Permit2",desc:"Persiapan jual balik.",build:()=>({to:coin.token,value:0n,data:approveData(coin.token)})},
+   {id:"p2approve",title:"3. Permit2 approve "+coin.sym+" → Universal Router",desc:"Persiapan jual balik.",build:()=>({to:PERMIT2,value:0n,data:p2ApproveData(coin.token)})},
+   {id:"sell1",title:"4. Jual "+coin.sym+" → KNTQ",desc:"Hanya setelah round membayar, atau setelah deadline abort 48 jam. minOut = 85% hasil simulasi (diskalakan ke saldo).",
+    build:()=>{const amt=s.bal;const mo=coin.simSellAmt>0n?(coin.simOut*amt/coin.simSellAmt*85n/100n):0n;return {to:UR,value:0n,data:buildSell1Kntq(coin,amt,mo)};},
+    blocked:()=> s.bal<=0n||!sellGateOpen(coin)},
+   {id:"kntqapprove",title:"5. Approve KNTQ → Permit2",desc:"Persiapan jual KNTQ.",build:()=>({to:KNTQ,value:0n,data:approveData(KNTQ)})},
+   {id:"kntqp2",title:"6. Permit2 approve KNTQ → Universal Router",desc:"Persiapan jual KNTQ.",build:()=>({to:PERMIT2,value:0n,data:p2ApproveData(KNTQ)})},
+   {id:"sell2",title:"7. Jual KNTQ → HYPE",desc:"Jual semua KNTQ hasil langkah 4. minOut = 92% quote live (fallback 85% kurs scan).",
+    build:async()=>{const amt=G.kntq;const q=await quoteSingle(KNTQ_KEY,false,amt);const mo=q?(q*92n/100n):(amt*10n/3772n*85n/100n);return {to:UR,value:0n,data:buildSell2Kntq(amt,mo)};},
+    blocked:()=> G.kntq<=0n,
+    after:async()=>{log(coin.sym+": KNTQ terjual ke HYPE. Modal bisa putar ke coin berikutnya.");}},
+  ];
+}
+function renderCoin(coin){
+  const s=S[coin.sym]; const p=pc(coin.sym); const v=verdictOf(coin);
+  const vEl=document.getElementById('verdict-'+coin.sym);
+  if(vEl) vEl.innerHTML=v.blocked?('<span class="bad"><b>DIBLOKIR</b> — '+v.txt+'</span>'):('<span class="ready"><b>'+v.txt+'</b></span>');
+  const pf=document.getElementById('pf-'+coin.sym);
+  if(pf) pf.innerHTML=
+    "Pot: "+(s.pot===null?"gagal baca":fmt(s.pot)+" "+potUnit(coin)+" (scan $"+coin.potUsd+")")+
+    " · Quote buy: "+(s.quote===null?"gagal":fmt(s.quote,18,0)+" token")+
+    " · Rival: "+s.rivalTxt+
+    " · Saldo "+coin.sym+" 7672: "+fmt(s.bal,18,2)+
+    " · Net kalau round jalan ±+$"+coin.netUsd+" · max loss ±$"+coin.maxLossUsd;
+  const st=document.getElementById('status-'+coin.sym);
+  if(st){
+    let txt;
+    if(p.paid) txt='<span class="ready"><b>Payout terdeteksi!</b> Jual balik sekarang.</span>';
+    else if(p.buyTs&&Math.floor(Date.now()/1000)>=p.buyTs+48*3600) txt='<span class="bad"><b>48 jam tanpa round — abort:</b> jual balik (rugi ±$'+coin.maxLossUsd+').</span>';
+    else if(p.buyBlock) txt='<span class="wait">Buy blok '+p.buyBlock+' · menunggu round operator… jangan jual dulu. Deadline abort: '+new Date((p.buyTs+48*3600)*1000).toLocaleString("id-ID")+'</span>';
+    else txt='<span class="small">Belum buy.</span>';
+    if(p.buyBlock&&p.baseHype) txt+='<div class="small">HYPE baseline setelah buy: '+fmt(BigInt(p.baseHype))+' · sekarang '+fmt(G.hype)+' (Δ '+fmt(G.hype-BigInt(p.baseHype))+'; Δ tercampur kalau pegang coin lain — patokan utama event Distributed)</div>';
+    st.innerHTML=txt;
+  }
+  renderSteps(coin);
+}
+function renderSteps(coin){
+  const el=document.getElementById('steps-'+coin.sym); if(!el) return;
+  const p=pc(coin.sym); const s=S[coin.sym];
+  let h="";
+  for(const st of stepsFor(coin)){
+    const done=!!p.done[st.id];
+    const blocked=st.blocked?st.blocked():false;
+    const simOk=!!s.simOk[st.id];
+    h+='<div class="step'+(done?" ok":"")+'"><b>'+st.title+'</b>'+(done?' <span class="done">✅ selesai</span>':"")+
+      '<p class="small">'+st.desc+'</p>'+
+      ((st.id==="sell"||st.id==="sell1")?'<label class="small"><input type="checkbox" id="force-'+coin.sym+'"> paksa jual sekarang (abaikan gate round/abort)</label><br>':"")+
+      '<button class="sec" data-act="sim" data-sym="'+coin.sym+'" data-step="'+st.id+'">Simulasi</button>'+
+      '<button data-act="send" data-sym="'+coin.sym+'" data-step="'+st.id+'"'+(simOk&&!blocked?"":" disabled")+'>Kirim</button>'+
+      (blocked&&!done?' <span class="bad small">DIBLOKIR gate</span>':"")+
+      '<div class="small" id="st-'+coin.sym+'-'+st.id+'">'+(s.simMsg&&s.simMsg[st.id]?s.simMsg[st.id]:"")+'</div></div>';
+  }
+  el.innerHTML=h;
+  const f=document.getElementById('force-'+coin.sym);
+  if(f) f.onchange=()=>renderSteps(coin);
+}
+function renderCoins(){
+  const el=document.getElementById('coins'); let h="";
+  COINS.forEach((c,i)=>{
+    h+='<div class="card" id="card-'+c.sym+'"><h2>#'+(i+1)+' '+c.sym+' <span class="small">'+c.token+'</span></h2>'+
+      '<div id="verdict-'+c.sym+'"></div><div class="small" id="pf-'+c.sym+'">memuat…</div>'+
+      '<button class="sec" data-act="rival" data-sym="'+c.sym+'">Cek rival</button>'+
+      '<button class="sec" data-act="refresh" data-sym="'+c.sym+'">Refresh coin</button>'+
+      '<div id="steps-'+c.sym+'"></div>'+
+      '<div id="status-'+c.sym+'"></div>'+
+      '<button class="sec" data-act="poll" data-sym="'+c.sym+'">Cek status round</button></div>';
+  });
+  el.innerHTML=h;
+}
+async function simStep(sym,id){
+  const coin=coinOf(sym); const s=S[sym];
+  const st=stepsFor(coin).find(x=>x.id===id);
+  const tx=await st.build();
   const r=await rpc("eth_call",[{from:W7672,to:tx.to,value:"0x"+tx.value.toString(16),data:tx.data},"latest"]);
-  const stEl=document.getElementById("st-"+id);
-  if(r.ok!==undefined){stEl.innerHTML='<span class="ready">Simulasi OK — Kirim kebuka.</span>';document.querySelector('[data-send="'+id+'"]').disabled=false;log(s.title+": simulasi OK");}
-  else{stEl.innerHTML='<span class="bad">Simulasi revert: '+JSON.stringify(r.err).slice(0,180)+'</span>';log(s.title+": simulasi REVERT "+JSON.stringify(r.err).slice(0,180));}
+  s.simMsg=s.simMsg||{};
+  if(r.ok!==undefined){s.simOk[id]=true;s.simMsg[id]='<span class="ready">Simulasi OK — Kirim kebuka.</span>';log(sym+" "+st.title+": simulasi OK");}
+  else{s.simOk[id]=false;s.simMsg[id]='<span class="bad">Simulasi revert: '+JSON.stringify(r.err).slice(0,180)+'</span>';log(sym+" "+st.title+": simulasi REVERT "+JSON.stringify(r.err).slice(0,180));}
+  renderSteps(coin);
 }
-async function sendStep(id){
+async function sendStep(sym,id){
   if(busy) return;
+  const coin=coinOf(sym); const p=pc(sym);
   if(!acctOk()||!chainOk()){
-    const p=provider||getProvider();
-    if(p){ provider=p; attachProvider(p); const r=await ensureChain(p); renderAcct();
+    const pr=provider||getProvider();
+    if(pr){ provider=pr; attachProvider(pr); const r=await ensureChain(pr); renderAcct();
       if(!r.ok){ showManual(true); setStatus('<span class="bad"><b>Switch ke Elysium gagal</b> ['+r.stage+']: '+errText(r.error)+'.</span>'); return; } }
     if(!acctOk()||!chainOk()){alert("Connect 7672 di Elysium dulu.");return;}
   }
-  const s=STEPS.find(x=>x.id===id); if(s.blocked&&s.blocked()){alert("Langkah ini diblokir gate.");return;}
+  const st=stepsFor(coin).find(x=>x.id===id);
+  if(st.blocked&&st.blocked()){alert("Langkah ini diblokir gate.");return;}
   busy=true;
   try{
-    const tx=s.build();
+    const tx=await st.build();
     const hash=await provider.request({method:"eth_sendTransaction",params:[{from:W7672,to:tx.to,value:"0x"+tx.value.toString(16),data:tx.data}]});
-    log(s.title+": tx "+hash+" — menunggu receipt…");
+    log(sym+" "+st.title+": tx "+hash+" — menunggu receipt…");
     let rcpt=null;
     for(let i=0;i<60;i++){const r=await rpc("eth_getTransactionReceipt",[hash]); if(r.ok){rcpt=r.ok;break;} await new Promise(x=>setTimeout(x,3000));}
     if(!rcpt){log("Receipt belum muncul — cek explorer manual: "+hash);busy=false;return;}
-    if(rcpt.status==="0x1"){done.add(id);log(s.title+": ✅ mendarat blok "+parseInt(rcpt.blockNumber,16)); if(s.after) await s.after(rcpt);}
-    else log(s.title+": ❌ REVERT on-chain (tx "+hash+")");
-  }catch(e){log(s.title+": gagal kirim — "+(e&&e.message?e.message:e));}
-  busy=false; await preflight();
+    if(rcpt.status==="0x1"){p.done[id]=true;save();log(sym+" "+st.title+": ✅ mendarat blok "+parseInt(rcpt.blockNumber,16)); if(st.after) await st.after(rcpt);}
+    else log(sym+" "+st.title+": ❌ REVERT on-chain (tx "+hash+")");
+  }catch(e){log(sym+" "+st.title+": gagal kirim — "+(e&&e.message?e.message:e));}
+  busy=false; await preflightAll();
 }
-function renderStatus(){
-  document.getElementById('st-buy').textContent=S.buyBlock?("blok "+S.buyBlock+" · "+new Date(S.buyTs*1000).toLocaleString("id-ID")):"belum";
-  document.getElementById('st-base').textContent=S.baseHype!==null?fmt(S.baseHype)+" HYPE":"—";
-  document.getElementById('st-hype').textContent=fmt(S.hype)+" HYPE"+(S.baseHype!==null?(" (Δ "+fmt(S.hype-S.baseHype)+" HYPE)"):"");
-  document.getElementById('st-abort').textContent=S.buyTs?new Date((S.buyTs+48*3600)*1000).toLocaleString("id-ID"):"—";
-  if(S.paid) document.getElementById('st-verdict').innerHTML='<span class="ready"><b>Payout terdeteksi!</b> Jual balik EINU sekarang (langkah 4).</span>';
-  else if(S.buyTs&&Math.floor(Date.now()/1000)>=S.buyTs+48*3600) document.getElementById('st-verdict').innerHTML='<span class="bad"><b>48 jam tanpa round — abort:</b> jual balik EINU (langkah 4), rugi ±$0,25–0,30.</span>';
-  else if(S.buyBlock) document.getElementById('st-verdict').innerHTML='<span class="wait">Menunggu round operator… jangan jual dulu.</span>';
-}
-async function pollStatus(){
-  const bn=await rpc("eth_blockNumber",[]); if(bn.ok) S.block=parseInt(bn.ok,16);
-  const hb=await rpc("eth_getBalance",[W7672,"latest"]); if(hb.ok) S.hype=BigInt(hb.ok);
-  const eb=await call(EINU,"0x70a08231"+waddr(W7672)); if(eb.ok) S.einu=BigInt(eb.ok);
-  if(S.buyBlock&&S.block){
-    let evTxt="belum ada event";
+async function pollCoin(coin){
+  const p=pc(coin.sym);
+  const bn=await rpc("eth_blockNumber",[]); if(bn.ok) G.block=parseInt(bn.ok,16);
+  const hb=await rpc("eth_getBalance",[W7672,"latest"]); if(hb.ok) G.hype=BigInt(hb.ok);
+  if(p.buyBlock&&G.block){
     for(const [t,name] of [[T_ROUNDOPEN,"RoundOpened"],[T_DISTRIB,"Distributed"]]){
-      const lg=await rpc("eth_getLogs",[{address:EXEC,topics:[t,"0x"+POOLID],fromBlock:"0x"+S.buyBlock.toString(16),toBlock:"latest"}]);
-      if(lg.ok&&lg.ok.length){const last=lg.ok[lg.ok.length-1];evTxt=name+" di blok "+parseInt(last.blockNumber,16); if(name==="Distributed"){S.paid=true;save();}}
+      const lg=await rpc("eth_getLogs",[{address:EXEC,topics:[t,"0x"+coin.poolId],fromBlock:"0x"+p.buyBlock.toString(16),toBlock:"latest"}]);
+      if(lg.ok&&lg.ok.length){const last=lg.ok[lg.ok.length-1];log(coin.sym+": "+name+" di blok "+parseInt(last.blockNumber,16)); if(name==="Distributed"){p.paid=true;save();}}
     }
-    document.getElementById('st-ev').textContent=evTxt;
-    if(S.baseHype!==null&&S.hype-S.baseHype>=50000000000000000n){S.paid=true;save();}
   }
-  renderStatus(); renderSteps();
+  await preflightCoin(coin);
 }
+document.getElementById('coins').addEventListener('click',async(ev)=>{
+  const b=ev.target; if(!b||!b.dataset||!b.dataset.act) return;
+  const coin=coinOf(b.dataset.sym); if(!coin) return;
+  if(b.dataset.act==="rival") await rivalScan(coin);
+  else if(b.dataset.act==="refresh") await preflightCoin(coin);
+  else if(b.dataset.act==="poll") await pollCoin(coin);
+  else if(b.dataset.act==="sim") await simStep(b.dataset.sym,b.dataset.step);
+  else if(b.dataset.act==="send") await sendStep(b.dataset.sym,b.dataset.step);
+});
 document.getElementById('connect').onclick=async()=>{
   provider=getProvider();
   if(!provider){
@@ -325,7 +435,7 @@ document.getElementById('connect').onclick=async()=>{
     if(r.ok){
       showManual(false);
       log("Connect: "+acct+" chain "+chainId);
-      await preflight();
+      await preflightAll();
     }else{
       showManual(true);
       const msg=errText(r.error)+(r.switchError&&r.stage!=="switch"?(" (switch awal: "+errText(r.switchError)+")"):"");
@@ -338,8 +448,7 @@ document.getElementById('connect').onclick=async()=>{
     log("Connect gagal: "+errText(e));
   }
 };
-document.getElementById('refresh').onclick=preflight;
-document.getElementById('poll').onclick=pollStatus;
+document.getElementById('refresh-all').onclick=preflightAll;
 provider=getProvider();
 if(provider){
   attachProvider(provider);
@@ -347,6 +456,6 @@ if(provider){
     if(a&&a[0]){ acct=a[0]; await readChain(provider); renderAcct(); log("Sesi wallet terdeteksi: "+acct+" chain "+chainId); }
   }).catch(()=>{});
 }
-renderAcct(); preflight();
-setInterval(()=>{if(S.buyBlock&&!S.paid) pollStatus();},60000);
+renderAcct(); renderCoins(); preflightAll();
+setInterval(()=>{for(const c of COINS){const p=pc(c.sym); if(p.buyBlock&&!p.paid) pollCoin(c);}},60000);
 </script></body></html>
