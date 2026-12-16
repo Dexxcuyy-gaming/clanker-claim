@@ -1,10 +1,10 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Desk Farm — Antrian Distribute + Claim Semua</title>
-<style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px}h1{font-size:20px}.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:12px;margin:10px 0}button{background:#f0b90b;color:#111;border:0;border-radius:8px;padding:10px 14px;font-weight:600;margin:4px 4px 4px 0;cursor:pointer}button.sec{background:#2a2f3d;color:#e8eaf0}button:disabled{opacity:.4}.small{font-size:12px;color:#9aa3b2;word-break:break-all}.ready{color:#3ddc84}.wait{color:#f0b90b}#log{white-space:pre-wrap;font-size:12px;background:#14171f;padding:10px;border-radius:8px}</style></head>
+<style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px}h1{font-size:20px}.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:12px;margin:10px 0}button{background:#f0b90b;color:#111;border:0;border-radius:10px;padding:16px 20px;font-weight:700;font-size:16px;margin:6px 6px 6px 0;cursor:pointer;min-height:56px;touch-action:manipulation}button.sec{background:#2a2f3d;color:#e8eaf0}button:disabled{opacity:.4}.small{font-size:12px;color:#9aa3b2;word-break:break-all}.ready{color:#3ddc84}.wait{color:#f0b90b}#log{white-space:pre-wrap;font-size:12px;background:#14171f;padding:10px;border-radius:8px}</style></head>
 <body><h1>Desk Farm — Antrian Distribute + Claim Semua</h1>
 <p>Distribute harus dari wallet EOA bersih (659a). Claim Semua bisa dari wallet mana pun, hasil masuk ke 7672. Tombol <b>Distribute Berikutnya</b> otomatis milih vault yang step-nya sudah kebuka; sign, tunggu, pencet lagi.</p>
 <button id="connect">Connect Wallet (BSC)</button> <span id="acct" class="small"></span>
-<div><button id="next">▶ Distribute Berikutnya</button><button id="claimall">💰 Claim Semua (1 tx)</button><button class="sec" id="refresh">Refresh Status</button></div>
+<div style="position:sticky;bottom:0;background:#0f1115;padding:10px 0;z-index:10;display:flex;gap:8px;flex-wrap:wrap"><button id="next" style="flex:1">▶ Distribute Berikutnya</button><button id="claimall" style="flex:1">💰 Claim Semua (1 tx)</button><button class="sec" id="refresh">Refresh</button></div><div id="busy" class="small"></div>
 <div id="cards"></div><div id="log"></div>
 <script>
 const TOKENS=[
@@ -58,11 +58,17 @@ function render(){
     const st=s.u<=0.01?'<span class="ready">KOSONG</span>':(now<s.fbAt?`<span class="wait">fallback buka ${new Date(s.fbAt*1000).toLocaleString('id-ID')}</span>`:(now>=s.readyAt?'<span class="ready">SIAP DISTRIBUTE</span>':`<span class="wait">tunggu ${Math.max(0,s.readyAt-now)} dtk</span>`));
     return `<div class="card"><b>${t.n}</b> — waiting ${s.u.toFixed(4)} · claimable ${s.wd.toFixed(4)} · ${st}<br><span class="small">Vault ${t.vault}</span></div>`;}).join('');
 }
+let busy=false;
+function setBusy(b,msg){busy=b;['next','claimall','refresh','connect'].forEach(id=>document.getElementById(id).disabled=b);document.getElementById('busy').textContent=b?(msg||'Menunggu konfirmasi wallet… jangan pencet lagi'):'';
+}
 async function send(to,data,label){
+  if(busy){log('Masih proses, tunggu dulu');return false;}
   if(!acct){alert('Connect dulu');return false;}
+  setBusy(true);
   try{const tx=await window.ethereum.request({method:'eth_sendTransaction',params:[{from:acct,to,data}]});log(label+' tx: '+tx);
-    for(let i=0;i<30;i++){await new Promise(r=>setTimeout(r,2000));const rc=await rpc('eth_getTransactionReceipt',[tx]);if(rc){log(label+(rc.status==='0x1'?' ✅ sukses':' ❌ revert'));return rc.status==='0x1';}}
+    for(let i=0;i<30;i++){await new Promise(r=>setTimeout(r,2000));const rc=await rpc('eth_getTransactionReceipt',[tx]);if(rc){log(label+(rc.status==='0x1'?' ✅ sukses':' ❌ revert'));setBusy(false);return rc.status==='0x1';}}
   }catch(e){log(label+' batal/gagal: '+e.message);}
+  setBusy(false);
   return false;
 }
 document.getElementById('connect').onclick=async()=>{const a=await window.ethereum.request({method:'eth_requestAccounts'});acct=a[0];document.getElementById('acct').textContent=acct;await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x38'}]}).catch(()=>{});refresh();};
