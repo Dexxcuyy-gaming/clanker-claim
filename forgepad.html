@@ -1,0 +1,346 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FORGEPAD — Tangkap Pot Rewards (Robinhood + Base)</title>
+<style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px;padding-bottom:40px}h1{font-size:20px}h2{font-size:17px;margin-top:26px}.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:12px;margin:10px 0}button{background:#f0b90b;color:#111;border:0;border-radius:10px;padding:16px 20px;font-weight:700;font-size:16px;margin:6px 6px 6px 0;cursor:pointer;min-height:56px;touch-action:manipulation}button.sec{background:#2a2f3d;color:#e8eaf0}button:disabled{opacity:.4}.small{font-size:12px;color:#9aa3b2;word-break:break-all}.ready{color:#3ddc84}.wait{color:#f0b90b}.bad{color:#ff5c5c}.done{color:#3ddc84}#log{white-space:pre-wrap;font-size:12px;background:#14171f;padding:10px;border-radius:8px;max-height:300px;overflow:auto}.step{border-left:4px solid #2a2f3d}.step.act{border-left-color:#f0b90b}.step.ok{border-left-color:#3ddc84}table{width:100%;font-size:14px}td{padding:2px 0}</style></head>
+<body><h1>FORGEPAD — Tangkap Pot Rewards</h1>
+<p>6 play sim-proven (5 aktif + BASELUNCH c34a pot-nya sudah ke-posting, kartunya otomatis keblokir sampai pot refill). Urutan per token: <b>beli quote (Robinhood) → beli token → TUNGGU boundary epoch → finalizeEpoch → claim → jual balik → exit quote ke ETH</b>. Eligibility = saldo saat boundary (snapshot), bukan TWAB. Buy harus <b>mendarat sebelum boundary</b> — kalau countdown &lt; 90 detik, tunggu boundary berikutnya. Tiap langkah: <b>Simulasi</b> dulu, baru Kirim kebuka.</p>
+<button id="connect">Connect Wallet</button> <span id="acct" class="small"></span>
+<div class="card"><b>Step 0 — funding (manual)</b>
+<p class="small">Robinhood: 7672 ETH ≥ 0.001 (buat beli quote + gas), 659a ETH ≥ 0.00005 (gas finalize; 7672 juga bisa finalize).<br>
+Base: kirim USDC ke 7672 sampai total <b>1.10 USDC</b> (1.05 AIFROG + 0.05 PRINTRR; saldo sekarang ±0.0144). ETH Base 7672 ≥ 0.0002 buat PRINTRR+a857; BASELUNCH c34a butuh ≥ 0.0012 ETH (top-up ±0.0008) — c34a lagi keblokir, boleh skip top-up-nya.</p>
+<div id="funding" class="small">…</div></div>
+<h2>Robinhood Chain (4663)</h2>
+<div id="cards-robinhood"></div>
+<h2>Base (8453)</h2>
+<div id="cards-base"></div>
+<div id="log"></div>
+<script>
+const W7672="0x76720cd9fc0a6923236d706de0f0e2700bd50a8e";
+const W659A="0x659a2192F2DB507C5dEd4a859566699b64846E62";
+const PERMIT2="0x000000000022D473030F116dDEE9F6B43aC78BA3";
+const ZERO="0x0000000000000000000000000000000000000000";
+const WETH_RH="0x0bd7d308f8e1639fab988df18a8011f41eacad73";
+const USDG_RH="0x5fc5360d0400a0fd4f2af552add042d716f1d168";
+const SENT="0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
+const RIALTO="0xc94135b63772b91d79d0a2daab2a8801f32359bd";
+const MAXU=(1n<<256n)-1n, P2EXP=(1n<<48n)-1n;
+const ETH_USD=1307.78;
+const CHAINS={
+ robinhood:{id:4663,hex:'0x1237',rpcs:["https://rpc.mainnet.chain.robinhood.com"],ur:"0x8876789976dEcBfCbBbe364623C63652db8C0904",minhop:true,pm:"0x8366a39cc670b4001a1121b8f6a443a643e40951"},
+ base:{id:8453,hex:'0x2105',rpcs:["https://base-rpc.publicnode.com","https://mainnet.base.org"],ur:"0x6ff5693b99212da76ad316178a184ab56d299b43",minhop:false,pm:"0x498581fF718922c3f8e6A244956aF099B2652b2b"}
+};
+const TOKENS=[
+ {id:'GOOGLPRINT',chain:'robinhood',tok:'0xd2831a11bb0377af41332db3209b2e38118edc90',dist:'0x7beed1f2673cda1a96b4ca5bd8439ffa175f0f7e',poolId:'af1004bcb32b6df05dbc36def34c1229d30ed684bf83fc9b8b54252430d605ac',hook:'0x842fe3a7d852a901c6ed27a69e3a734949c52aec',quote:'0x2e0847e8910a9732eb3fb1bb4b70a580adad4fe3',qsym:'GOOGL',qdec:18,qprice:265.71,cadence:900,buy:550000000000000n,buyFloorOut:100431478917717696631381n,sellFloor:478268875206680n,floor:4000000000000000n,feesBps:800,expClaim:5310746557319624n,acq:{kind:'googl2hop',ethIn:200000000000000n,usdgFloor:250000n,quoteFloor:550000000000000n}},
+ {id:'CEO',chain:'robinhood',tok:'0x5e5257c6d59c2ddb9ad77fe651e1f925603b26a9',dist:'0xddaa7dd6893614fb4f4e3ccd55d8f648e7fd7743',poolId:'7a4896a4ddb158ea67e919254ca09214bd7ac5c3a3a1147263a0d940cde64f72',hook:'0x842fe3a7d852a901c6ed27a69e3a734949c52aec',quote:'0xaf3d76f1834a1d425780943c99ea8a608f8a93f9',qsym:'AAPL',qdec:18,qprice:327.42,cadence:900,buy:300000000000000n,buyFloorOut:27315427615701070814753n,sellFloor:262338034999995n,floor:2000000000000000n,feesBps:800,expClaim:2691306000000000n,acq:{kind:'rialto',ethIn:150000000000000n,pool:'0x8bb3514e2204E1cDF3Ac149EFEe7Ff04D91B719f',fee:500,quoteFloor:450000000000000n}},
+ {id:'DJT',chain:'robinhood',tok:'0x9f662ca3866b7957053bf828b66705badeae69c4',dist:'0x2b41a40e517f0960e5afb1c1a075716c55d0592b',poolId:'b11d9ec187b287491a65c1837c0f287a40e256e0a25248d0c52e3d66bab93628',hook:'0x842fe3a7d852a901c6ed27a69e3a734949c52aec',quote:'0x1d11f0496982706c5e14a514d4e79f2e6bde4516',qsym:'DJTstock',qdec:18,qprice:2.89,cadence:900,buy:50000000000000000n,buyFloorOut:304064592529499004909320n,sellFloor:43493248718562667n,floor:60000000000000000n,feesBps:800,expClaim:81101357085674693n,acq:{kind:'rialto',ethIn:200000000000000n,pool:'0x81b4Caac5d313ea0c831C4D16f8c23937602dCF1',fee:3000,quoteFloor:75000000000000000n}},
+ {id:'PRINTRR',chain:'base',tok:'0x1a16bcbd9412817d3a94faeb96d5b9e016bc0055',dist:'0x290e61b1ba57cc64935b56fdeac9413a76114a2b',poolId:'060a958691edea932c67632911e2aad94cb49b5d761170e90f53df200f4d6322',hook:'0xcc5098ddb36f30402d8f284d111cd549b5312aec',quote:'0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',qsym:'USDC',qdec:6,qprice:1,cadence:900,buy:50000n,buyFloorOut:13005245639080824414880n,sellFloor:43489n,floor:1200000n,feesBps:800,expClaim:1516538n,acq:null},
+ {id:'BASELUNCH-c34a',chain:'base',tok:'0xc34a339ea754f17583ed507e369dc6e219154d71',dist:'0x96c393449f919a02f36a8c3aa34698ee825447d8',poolId:'287f421e3ade24ad1b2d3a8cdbc9f1e227d4f797514daf429ee9b1fba394aee6',hook:'0xa74562863529b72b04368ca5efafd96c4741aaec',quote:ZERO,qsym:'ETH',qdec:18,qprice:ETH_USD,cadence:1800,buy:1000000000000000n,buyFloorOut:612131815371232801110117n,sellFloor:400000000000000n,floor:400000000000000n,feesBps:600,expClaim:0n,acq:null},
+ {id:'BASELUNCH-a857',chain:'base',tok:'0xa857c1a0bb4d426e2710aa8276dfa47533a16b27',dist:'0xea98c445cec1d679c5715fff0cc2d3be87a65f32',poolId:'3fdb4818ce5023bb496e7d205e5e11cac19297955947b0524649084bc9d01a64',hook:'0xa74562863529b72b04368ca5efafd96c4741aaec',quote:ZERO,qsym:'ETH',qdec:18,qprice:ETH_USD,cadence:900,buy:50000000000000n,buyFloorOut:30629288522481853155474n,sellFloor:40000000000000n,floor:150000000000000n,feesBps:600,expClaim:197282769750000n,acq:null}
+];
+let acct=null, busy=false, curChainId=null;
+const logEl=document.getElementById('log');
+function log(m){logEl.textContent+=m+"\n";logEl.scrollTop=logEl.scrollHeight;}
+async function rpc(chain,method,params){
+  let err;
+  for(const u of CHAINS[chain].rpcs){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});const j=await r.json();if(j.error)throw new Error(j.error.message||JSON.stringify(j.error));return j.result;}catch(e){err=e;}}
+  throw err;
+}
+async function call(chain,to,data,from){const p={to,data};if(from)p.from=from;return rpc(chain,'eth_call',[p,'latest']);}
+function wAddr(a){return a.slice(2).toLowerCase().padStart(64,'0');}
+function wUint(n){return BigInt(n).toString(16).padStart(64,'0');}
+function wInt(n){let v=BigInt(n);if(v<0n)v+=(1n<<256n);return v.toString(16).padStart(64,'0');}
+function fmtUsd(x){return '$'+x.toFixed(3);}
+function fmtTok(raw,dec){const v=Number(raw)/10**dec;if(v>0&&v<0.01)return v.toFixed(8).replace(/0+$/,'').replace(/\.$/,'');return v>=1000?v.toLocaleString('en-US',{maximumFractionDigits:2}):v.toFixed(dec===6?4:6);}
+async function bal(chain,tok,who){if(tok===ZERO)return BigInt(await rpc(chain,'eth_getBalance',[who||W7672,'latest']));return BigInt(await call(chain,tok,'0x70a08231'+wAddr(who||W7672)));}
+function encBytes(hex){const len=hex.length/2;const pad=(32-len%32)%32;return wUint(len)+hex+'00'.repeat(pad);}
+function encBytesArray(items){let heads='',tails='',off=32*items.length;for(const it of items){heads+=wUint(off);const t=encBytes(it);tails+=t;off+=t.length/2;}return wUint(items.length)+heads+tails;}
+function poolKey(T){const c0=T.quote.toLowerCase()<T.tok.toLowerCase()?T.quote:T.tok;const c1=c0===T.quote?T.tok:T.quote;return {c0,c1,hex:wAddr(c0)+wAddr(c1)+wUint(0)+wInt(60)+wAddr(T.hook)};}
+function urV4(T,zeroForOne,amtIn,minOut,curIn,curOut,deadline){
+  const pk=poolKey(T).hex;
+  const minhop=CHAINS[T.chain].minhop;
+  const p0=minhop? (wUint(32)+pk+wUint(zeroForOne?1:0)+wUint(amtIn)+wUint(minOut)+wUint(0)+wUint(320)+wUint(0))
+                 : (wUint(32)+pk+wUint(zeroForOne?1:0)+wUint(amtIn)+wUint(minOut)+wUint(288)+wUint(0));
+  const p1=wAddr(curIn)+wUint(amtIn);
+  const p2=wAddr(curOut)+wUint(minOut);
+  const actions='060c0f';
+  const inp=wUint(64)+wUint(64+encBytes(actions).length/2)+encBytes(actions)+encBytesArray([p0,p1,p2]);
+  const cmds='10';
+  return '0x3593564c'+wUint(96)+wUint(96+encBytes(cmds).length/2)+wUint(deadline)+encBytes(cmds)+encBytesArray([inp]);
+}
+function rialto(sellTok,buyTok,sell,pool,fee,tokIn,tokOut,recipient,deadline,minBuy){
+  const params=wUint(fee)+wAddr(tokIn)+wAddr(tokIn)+wAddr(tokOut);
+  const elemHead=wUint(2)+wAddr(pool)+wAddr(tokIn)+wAddr(tokOut)+wUint(sell)+wUint(0)+wUint(1);
+  let elem=elemHead+wUint(0x100)+wUint(params.length/2)+params;
+  const pad=(32-(elem.length/2)%32)%32; elem+='00'.repeat(pad);
+  const actions=wUint(1)+wUint(0x20)+elem;
+  const head=wAddr(sellTok)+wAddr(buyTok)+wUint(sell)+wUint(minBuy)+wAddr(recipient)+wUint(deadline)+wAddr(ZERO)+wUint(0)+wUint(0)+wUint(0)+wUint(0)+wUint(0x180);
+  return '0x77963966'+head+actions;
+}
+function approveData(spender,amt){return '0x095ea7b3'+wAddr(spender)+wUint(amt);}
+function p2ApproveData(tok,spender,amt){return '0x87517c45'+wAddr(tok)+wAddr(spender)+wUint(amt)+wUint(P2EXP);}
+function deadline(){return Math.floor(Date.now()/1000)+3600;}
+function zfoBuy(T){return poolKey(T).c0===T.quote;}
+async function probeBuy(T){
+  // eth_simulateV1: fund 7672 from PM (ERC20 quote) or balance override (native), approve, swap minOut 0, read balance
+  const UR=CHAINS[T.chain].ur, PM=CHAINS[T.chain].pm;
+  const zfo=zfoBuy(T); const pk=poolKey(T);
+  const calls=[];
+  if(T.quote!==ZERO){
+    calls.push({from:PM,to:T.quote,data:'0xa9059cbb'+wAddr(W7672)+wUint(T.buy*3n)});
+    calls.push({from:W7672,to:T.quote,data:approveData(PERMIT2,MAXU)});
+    calls.push({from:W7672,to:PERMIT2,data:p2ApproveData(T.quote,UR,T.buy*3n)});
+  }
+  const sw={from:W7672,to:UR,data:urV4(T,zfo,T.buy,0n,T.quote,T.tok,deadline())};
+  if(T.quote===ZERO)sw.value='0x'+T.buy.toString(16);
+  calls.push(sw);
+  calls.push({from:W7672,to:T.tok,data:'0x70a08231'+wAddr(W7672)});
+  const blk={calls,stateOverrides:{}}; blk.stateOverrides[W7672]={balance:'0x'+(10n**17n).toString(16)};
+  const r=await rpc(T.chain,'eth_simulateV1',[{blockStateCalls:[blk],traceTransfers:false,validation:false},'latest']);
+  const c=r[0].calls;
+  const last=c[c.length-1];
+  if(c[c.length-2].status!=='0x1')return null;
+  return BigInt(last.returnData);
+}
+async function probeSell(T,amt){
+  const UR=CHAINS[T.chain].ur, PM=CHAINS[T.chain].pm;
+  const zfo=zfoBuy(T);
+  const calls=[
+    {from:PM,to:T.tok,data:'0xa9059cbb'+wAddr(W7672)+wUint(amt)},
+    {from:W7672,to:T.tok,data:approveData(PERMIT2,MAXU)},
+    {from:W7672,to:PERMIT2,data:p2ApproveData(T.tok,UR,amt)},
+    {from:W7672,to:UR,data:urV4(T,!zfo,amt,0n,T.tok,T.quote,deadline())}
+  ];
+  if(T.quote!==ZERO)calls.push({from:W7672,to:T.quote,data:'0x70a08231'+wAddr(W7672)});
+  const r=await rpc(T.chain,'eth_simulateV1',[{blockStateCalls:[{calls}],traceTransfers:true,validation:false},'latest']);
+  const b=r[0];
+  if(b.calls[3].status!=='0x1')return null;
+  if(T.quote!==ZERO)return BigInt(b.calls[4].returnData);
+  let out=0n;for(const t of (b.transfers||[])){if((t.to||'').toLowerCase()===W7672&&!t.token)out+=BigInt(t.value);}
+  return out;
+}
+async function probeRialto(chain,sellTok,buyTok,sell,pool,fee,tokIn,tokOut,value){
+  const calls=[];
+  if(sellTok!==SENT){
+    calls.push({from:CHAINS[chain].pm,to:sellTok,data:'0xa9059cbb'+wAddr(W7672)+wUint(sell*2n)});
+    calls.push({from:W7672,to:sellTok,data:approveData(RIALTO,MAXU)});
+  }
+  const sw={from:W7672,to:RIALTO,data:rialto(sellTok,buyTok,sell,pool,fee,tokIn,tokOut,W7672,deadline(),1)};
+  if(value)sw.value='0x'+BigInt(value).toString(16);
+  calls.push(sw);
+  const blk={calls}; blk.stateOverrides={}; blk.stateOverrides[W7672]={balance:'0x'+(10n**17n).toString(16)};
+  const r=await rpc(chain,'eth_simulateV1',[{blockStateCalls:[blk],traceTransfers:false,validation:false},'latest']);
+  const c=r[0].calls; const last=c[c.length-1];
+  if(last.status!=='0x1')return null;
+  return BigInt(last.returnData);
+}
+// ---------- state ----------
+const ST={};
+for(const T of TOKENS)ST[T.id]={done:new Set(),simOk:{},pf:null,targetBoundary:0,buyTs:0,epochIdx:null,tokensBought:0n,claimAmt:null};
+function stepsFor(T){
+  const S=[];
+  if(T.acq&&T.acq.kind==='rialto'){
+    S.push({key:'acq',t:'Beli '+T.qsym+' via Rialto ('+fmtTok(T.acq.ethIn,18)+' ETH)',buy:true,build:async()=>{
+      const exp=await probeRialto(T.chain,SENT,T.quote,T.acq.ethIn,T.acq.pool,T.acq.fee,WETH_RH,T.quote,T.acq.ethIn);
+      let minOut=T.acq.quoteFloor; if(exp!==null&&exp*95n/100n>minOut)minOut=exp*95n/100n;
+      return {to:RIALTO,data:rialto(SENT,T.quote,T.acq.ethIn,T.acq.pool,T.acq.fee,WETH_RH,T.quote,W7672,deadline(),minOut),value:T.acq.ethIn,exp:(exp!==null?'≈'+fmtTok(exp,T.qdec)+' '+T.qsym+', ':'')+'minOut '+fmtTok(minOut,T.qdec)};}});
+  }
+  if(T.acq&&T.acq.kind==='googl2hop'){
+    S.push({key:'acq1',t:'Beli USDG via Rialto (0.0002 ETH)',buy:true,build:async()=>{
+      const exp=await probeRialto(T.chain,SENT,USDG_RH,T.acq.ethIn,'0x52e65b17fb6e5ba00ed806f37afcd2daa50271ca',100,WETH_RH,USDG_RH,T.acq.ethIn);
+      let minOut=T.acq.usdgFloor; if(exp!==null&&exp*95n/100n>minOut)minOut=exp*95n/100n;
+      return {to:RIALTO,data:rialto(SENT,USDG_RH,T.acq.ethIn,'0x52e65b17fb6e5ba00ed806f37afcd2daa50271ca',100,WETH_RH,USDG_RH,W7672,deadline(),minOut),value:T.acq.ethIn,exp:(exp!==null?'≈'+fmtTok(exp,6)+' USDG, ':'')+'minOut '+fmtTok(minOut,6)};}});
+    S.push({key:'acq2',t:'Approve USDG → Rialto',build:async()=>({to:USDG_RH,data:approveData(RIALTO,MAXU),exp:'approve MAX'})});
+    S.push({key:'acq3',t:'Beli GOOGL via Rialto (USDG → GOOGL)',buy:true,build:async()=>{
+      const u=await bal(T.chain,USDG_RH);
+      const exp=await probeRialto(T.chain,USDG_RH,T.quote,u,'0x34D0dC122CF9A8Eb296fC5e0D3A233625D7d19b7',500,USDG_RH,T.quote,0);
+      let minOut=T.acq.quoteFloor; if(exp!==null&&exp*95n/100n>minOut)minOut=exp*95n/100n;
+      return {to:RIALTO,data:rialto(USDG_RH,T.quote,u,'0x34D0dC122CF9A8Eb296fC5e0D3A233625D7d19b7',500,USDG_RH,T.quote,W7672,deadline(),minOut),exp:'tukar '+fmtTok(u,6)+' USDG'+(exp!==null?' ≈'+fmtTok(exp,18)+' GOOGL':'')+', minOut '+fmtTok(minOut,18)};}});
+  }
+  if(T.quote!==ZERO){
+    S.push({key:'ap1',t:'Approve '+T.qsym+' → Permit2',build:async()=>({to:T.quote,data:approveData(PERMIT2,MAXU),exp:'approve MAX'})});
+    S.push({key:'ap2',t:'Permit2 approve '+T.qsym+' → Universal Router',build:async()=>({to:PERMIT2,data:p2ApproveData(T.quote,CHAINS[T.chain].ur,T.buy),exp:'izin '+fmtTok(T.buy,T.qdec)+' '+T.qsym})});
+  }
+  S.push({key:'buy',t:'Beli '+T.id+' ('+fmtTok(T.buy,T.qdec)+' '+T.qsym+')',buy:true,build:async()=>{
+    const exp=await probeBuy(T);
+    let minOut=T.buyFloorOut; if(exp!==null&&exp*95n/100n>minOut)minOut=exp*95n/100n;
+    const tx={to:CHAINS[T.chain].ur,data:urV4(T,zfoBuy(T),T.buy,minOut,T.quote,T.tok,deadline()),exp:(exp!==null?'≈'+fmtTok(exp,18)+' token, ':'')+'minOut '+fmtTok(minOut,18)};
+    if(T.quote===ZERO)tx.value=T.buy;
+    return tx;},
+   after:async(T,rc)=>{const st=ST[T.id];const blk=await rpc(T.chain,'eth_getBlockByNumber',[rc.blockNumber,false]);st.buyTs=parseInt(blk.timestamp,16);st.targetBoundary=(Math.floor(st.buyTs/T.cadence)+1)*T.cadence;st.tokensBought=await bal(T.chain,T.tok);log(T.id+' buy mendarat ts '+st.buyTs+', saldo '+fmtTok(st.tokensBought,18)+'. Target boundary '+st.targetBoundary+' ('+new Date(st.targetBoundary*1000).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB). Tunggu sampai lewat, lalu finalize.');}});
+  S.push({key:'fin',t:'finalizeEpoch (659a atau 7672)',anyWallet:true,
+   gate:(T)=>ST[T.id].targetBoundary>0&&ST[T.id].pf&&ST[T.id].pf.chainTs>ST[T.id].targetBoundary,
+   gateMsg:(T)=>{const st=ST[T.id];if(!st.targetBoundary)return 'buy dulu';const left=st.targetBoundary-(st.pf?st.pf.chainTs:0);return 'nuggu boundary '+st.targetBoundary+' ('+Math.max(0,left)+' dtk lagi)';},
+   build:async(T)=>{const ec=BigInt(await call(T.chain,T.dist,'0x829965cc'));ST[T.id].epochIdx=Number(ec);return {to:T.dist,data:'0x82ae9ef7',exp:'posting epoch '+ec+' (bounty 0.1% ke caller)'};}});
+  S.push({key:'claim',t:'Claim epoch (7672)',build:async(T)=>{
+    const st=ST[T.id];const ec=st.epochIdx;
+    const prev=BigInt(await call(T.chain,T.dist,'0x1234ccb7'+wAddr(W7672)+wUint(ec)+wUint(ec+1)));
+    st.claimAmt=prev;
+    const exp=T.expClaim; const warn=(exp>0n&&prev*100n<exp*80n)?' ⚠ <80% ekspektasi sim — rival masuk? Tetap claim + jual balik.':'';
+    return {to:T.dist,data:'0xc3490263'+wUint(ec)+wUint(ec+1),exp:'previewClaim '+fmtTok(prev,T.qdec)+' '+T.qsym+warn};}});
+  S.push({key:'sap1',t:'Approve '+T.id+' → Permit2',build:async()=>({to:T.tok,data:approveData(PERMIT2,MAXU),exp:'approve MAX'})});
+  S.push({key:'sap2',t:'Permit2 approve '+T.id+' → UR (99.5% saldo)',build:async(T)=>{const b=await bal(T.chain,T.tok);return {to:PERMIT2,data:p2ApproveData(T.tok,CHAINS[T.chain].ur,b*995n/1000n),exp:'izin '+fmtTok(b*995n/1000n,18)};}});
+  S.push({key:'sell',t:'Jual balik '+T.id+' (99.5% saldo)',build:async(T)=>{
+    const b=await bal(T.chain,T.tok);const amt=b*995n/1000n;
+    const exp=await probeSell(T,amt);
+    let minOut=T.sellFloor; if(exp!==null&&exp*95n/100n>minOut)minOut=exp*95n/100n;
+    return {to:CHAINS[T.chain].ur,data:urV4(T,!zfoBuy(T),amt,minOut,T.tok,T.quote,deadline()),exp:'jual '+fmtTok(amt,18)+(exp!==null?' ≈'+fmtTok(exp,T.qdec)+' '+T.qsym:'')+', minOut '+fmtTok(minOut,T.qdec)};}});
+  if(T.chain==='robinhood'){
+    if(T.acq&&T.acq.kind==='rialto'){
+      S.push({key:'exit1',t:'Approve '+T.qsym+' → Rialto',build:async()=>({to:T.quote,data:approveData(RIALTO,MAXU),exp:'approve MAX'})});
+      S.push({key:'exit2',t:'Jual '+T.qsym+' → WETH (Rialto, saldo penuh)',build:async(T)=>{
+        const b=await bal(T.chain,T.quote);
+        const exp=await probeRialto(T.chain,T.quote,WETH_RH,b,T.acq.pool,T.acq.fee,T.quote,WETH_RH,0);
+        let minOut=1n; if(exp!==null)minOut=exp*95n/100n;
+        return {to:RIALTO,data:rialto(T.quote,WETH_RH,b,T.acq.pool,T.acq.fee,T.quote,WETH_RH,W7672,deadline(),minOut),exp:'jual '+fmtTok(b,T.qdec)+' '+T.qsym+(exp!==null?' ≈'+fmtTok(exp,18)+' WETH':'')};}});
+    }
+    if(T.acq&&T.acq.kind==='googl2hop'){
+      S.push({key:'exit1',t:'Approve GOOGL → Rialto',build:async()=>({to:T.quote,data:approveData(RIALTO,MAXU),exp:'approve MAX'})});
+      S.push({key:'exit2',t:'Jual GOOGL → USDG (Rialto, saldo penuh)',build:async(T)=>{
+        const b=await bal(T.chain,T.quote);
+        const exp=await probeRialto(T.chain,T.quote,USDG_RH,b,'0x34D0dC122CF9A8Eb296fC5e0D3A233625D7d19b7',500,T.quote,USDG_RH,0);
+        let minOut=1n; if(exp!==null)minOut=exp*95n/100n;
+        return {to:RIALTO,data:rialto(T.quote,USDG_RH,b,'0x34D0dC122CF9A8Eb296fC5e0D3A233625D7d19b7',500,T.quote,USDG_RH,W7672,deadline(),minOut),exp:'jual '+fmtTok(b,18)+' GOOGL'+(exp!==null?' ≈'+fmtTok(exp,6)+' USDG':'')};}});
+      S.push({key:'exit3',t:'Jual USDG → WETH (Rialto, saldo penuh)',build:async(T)=>{
+        const b=await bal(T.chain,USDG_RH);
+        const exp=await probeRialto(T.chain,USDG_RH,WETH_RH,b,'0x52e65b17fb6e5ba00ed806f37afcd2daa50271ca',100,USDG_RH,WETH_RH,0);
+        let minOut=1n; if(exp!==null)minOut=exp*95n/100n;
+        return {to:RIALTO,data:rialto(USDG_RH,WETH_RH,b,'0x52e65b17fb6e5ba00ed806f37afcd2daa50271ca',100,USDG_RH,WETH_RH,W7672,deadline(),minOut),exp:'jual '+fmtTok(b,6)+' USDG'+(exp!==null?' ≈'+fmtTok(exp,18)+' WETH':'')};}});
+    }
+    S.push({key:'unwrap',t:'Unwrap WETH → ETH',build:async(T)=>{const b=await bal(T.chain,WETH_RH);return {to:WETH_RH,data:'0x2e1a7d4d'+wUint(b),exp:'unwrap '+fmtTok(b,18)+' WETH'};},
+     after:async(T)=>{const e=await bal(T.chain,ZERO);log(T.id+' SELESAI. ETH 7672 (Robinhood): '+fmtTok(e,18));}});
+  }
+  return S;
+}
+const STEPS={}; for(const T of TOKENS)STEPS[T.id]=stepsFor(T);
+async function preflight(T){
+  const st=ST[T.id];
+  const liab=BigInt(await call(T.chain,T.hook,'0xadb53103'+T.poolId));
+  const posted=BigInt(await call(T.chain,T.dist,'0x9c4c1d14'));
+  const pot=liab>posted?liab-posted:0n;
+  const ec=BigInt(await call(T.chain,T.dist,'0x829965cc'));
+  const supply=BigInt(await call(T.chain,T.tok,'0x18160ddd'));
+  const pm=await bal(T.chain,T.tok,CHAINS[T.chain].pm);
+  const distB=await bal(T.chain,T.tok,T.dist);
+  const mine=await bal(T.chain,T.tok,W7672);
+  const others=supply-pm-distB-mine;
+  const blk=await rpc(T.chain,'eth_getBlockByNumber',['latest',false]);
+  const chainTs=parseInt(blk.timestamp,16);
+  const gp=BigInt(await rpc(T.chain,'eth_gasPrice',[]));
+  const nextB=(Math.floor(chainTs/T.cadence)+1)*T.cadence;
+  const qBal=await bal(T.chain,T.quote,W7672);
+  const ethBal=await bal(T.chain,ZERO,W7672);
+  let expOut=null,share=null,netEst=null;
+  try{expOut=await probeBuy(T);}catch(e){}
+  if(expOut!==null){share=Number(expOut)/Number(expOut+(others>0n?others:0n));
+    const potUsd=Number(pot)/10**T.qdec*T.qprice;
+    const buyUsd=Number(T.buy)/10**T.qdec*T.qprice;
+    const gasUsd=1400000*Number(gp)/1e18*ETH_USD;
+    netEst=potUsd*share-buyUsd*T.feesBps/10000-gasUsd;}
+  st.pf={pot,posted,liab,ec,others,chainTs,nextB,gp,qBal,ethBal,expOut,share,netEst,mine};
+  return st.pf;
+}
+function buyBlocked(T){
+  const pf=ST[T.id].pf; if(!pf)return 'pre-flight belum jalan';
+  if(pf.pot<T.floor)return 'pot '+fmtTok(pf.pot,T.qdec)+' '+T.qsym+' < floor '+fmtTok(T.floor,T.qdec)+' — pot sudah ke-posting/diambil';
+  if(pf.netEst!==null&&pf.netEst<0.10)return 'estimasi net '+fmtUsd(pf.netEst)+' < +$0.10 (rival/dilusi)';
+  if(T.quote!==ZERO&&!T.acq&&pf.qBal<T.buy)return 'saldo '+T.qsym+' kurang ('+fmtTok(pf.qBal,T.qdec)+' < '+fmtTok(T.buy,T.qdec)+') — Step 0';
+  if(T.quote===ZERO&&pf.ethBal<T.buy+300000000000000n)return 'ETH Base kurang buat buy+gas — Step 0';
+  if(T.chain==='robinhood'&&pf.ethBal<300000000000000n)return 'ETH Robinhood kurang buat gas+acquisition — Step 0';
+  return null;
+}
+function stepEnabled(T,idx){
+  const st=ST[T.id];const steps=STEPS[T.id];const s=steps[idx];
+  if(st.done.has(s.key))return false;
+  if(idx>0&&!st.done.has(steps[idx-1].key))return false;
+  if(s.buy&&buyBlocked(T))return false;
+  if(s.gate&&!s.gate(T))return false;
+  return true;
+}
+function renderCard(T){
+  const st=ST[T.id];const pf=st.pf;const el=document.getElementById('card-'+T.id);if(!el)return;
+  const potUsd=pf?Number(pf.pot)/10**T.qdec*T.qprice:0;
+  const blk=buyBlocked(T);
+  const left=pf?pf.nextB-pf.chainTs:0;
+  let verdict;
+  if(!pf)verdict='<span class="wait">memuat…</span>';
+  else if(blk)verdict='<span class="bad"><b>BUY DIBLOKIR: '+blk+'</b></span>';
+  else verdict='<span class="ready"><b>GO — pot '+fmtUsd(potUsd)+(pf.share!==null?', share estimasi '+(pf.share*100).toFixed(1)+'%, net estimasi '+fmtUsd(pf.netEst):'')+'</b></span>'+(left<90?' <span class="wait">⚠ boundary &lt;90 dtk — buy harus mendarat sebelum boundary, atau tunggu berikutnya</span>':'');
+  const stepsHtml=STEPS[T.id].map((s,i)=>{
+    const isDone=st.done.has(s.key),en=stepEnabled(T,i);
+    let note='';
+    if(s.buy&&blk)note='<div class="bad small">DIBLOKIR pre-flight</div>';
+    else if(s.gate&&i>0&&st.done.has(STEPS[T.id][i-1].key)&&!s.gate(T))note='<div class="wait small">⏳ '+s.gateMsg(T)+'</div>';
+    return '<div class="card step '+(isDone?'ok':(en?'act':''))+'"><b>'+(i+1)+'. '+s.t+'</b> '+(isDone?'<span class="done">✅</span>':'')+
+    '<div class="small">'+(st.simOk[s.key]?('Simulasi OK — '+st.simOk[s.key].exp):'')+'</div>'+note+
+    '<button class="sec" data-sim="'+T.id+'|'+i+'" '+(!en||busy?'disabled':'')+'>Simulasi</button>'+
+    '<button data-send="'+T.id+'|'+i+'" '+(!en||busy||!st.simOk[s.key]?'disabled':'')+'>Kirim</button></div>';
+  }).join('');
+  el.innerHTML='<b>'+T.id+'</b> <span class="small">'+T.tok+'</span>'+
+  '<table>'+
+  '<tr><td>Pot belum terposting</td><td>'+(pf?fmtTok(pf.pot,T.qdec)+' '+T.qsym+' ('+fmtUsd(potUsd)+')':'…')+'</td></tr>'+
+  '<tr><td>epochCount · eligible lain (estimasi)</td><td>'+(pf?pf.ec+' · '+fmtTok(pf.others>0n?pf.others:0n,18)+' token':'…')+'</td></tr>'+
+  '<tr><td>Boundary berikutnya</td><td>'+(pf?new Date(pf.nextB*1000).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB ('+left+' dtk lagi, cadence '+T.cadence+'s)':'…')+'</td></tr>'+
+  '<tr><td>Buy terencana → token (probe)</td><td>'+(pf&&pf.expOut!==null?fmtTok(T.buy,T.qdec)+' '+T.qsym+' → '+fmtTok(pf.expOut,18)+' token':'…')+'</td></tr>'+
+  '<tr><td>Saldo 7672: '+T.qsym+' · token · ETH</td><td>'+(pf?fmtTok(pf.qBal,T.qdec)+' · '+fmtTok(pf.mine,18)+' · '+fmtTok(pf.ethBal,18):'…')+'</td></tr>'+
+  '</table><div>'+verdict+'</div>'+stepsHtml;
+  el.querySelectorAll('[data-sim]').forEach(b=>b.onclick=()=>{const [id,i]=b.dataset.sim.split('|');doSim(TOKENS.find(t=>t.id===id),+i);});
+  el.querySelectorAll('[data-send]').forEach(b=>b.onclick=()=>{const [id,i]=b.dataset.send.split('|');doSend(TOKENS.find(t=>t.id===id),+i);});
+}
+async function refreshAll(){
+  for(const T of TOKENS){try{await preflight(T);}catch(e){log(T.id+' pre-flight gagal: '+e.message);}renderCard(T);}
+  try{
+    const rhEth=await bal('robinhood',ZERO,W7672),rh659=await bal('robinhood',ZERO,W659A);
+    const bEth=await bal('base',ZERO,W7672),bUsdc=await bal('base','0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',W7672);
+    document.getElementById('funding').textContent='Robinhood 7672 ETH '+fmtTok(rhEth,18)+' · 659a ETH '+fmtTok(rh659,18)+' | Base 7672 ETH '+fmtTok(bEth,18)+' · USDC '+fmtTok(bUsdc,6);
+  }catch(e){}
+}
+async function doSim(T,idx){
+  const st=ST[T.id];const s=STEPS[T.id][idx];
+  if(busy)return; busy=true; renderCard(T);
+  try{
+    const tx=await s.build(T);
+    const from=s.anyWallet?(acct||W7672):W7672;
+    const p={to:tx.to,data:tx.data,from}; if(tx.value)p.value='0x'+BigInt(tx.value).toString(16);
+    await rpc(T.chain,'eth_call',[p,'latest']);
+    st.simOk[s.key]={tx,exp:tx.exp};
+    log(T.id+' langkah '+(idx+1)+' simulasi OK — '+tx.exp);
+  }catch(e){delete st.simOk[s.key];log(T.id+' langkah '+(idx+1)+' simulasi GAGAL: '+e.message+' — jangan kirim. Refresh lalu coba lagi.');}
+  busy=false; renderCard(T);
+}
+async function doSend(T,idx){
+  const st=ST[T.id];const s=STEPS[T.id][idx];
+  if(busy||!st.simOk[s.key])return;
+  if(!acct){alert('Connect dulu');return;}
+  if(!s.anyWallet&&acct.toLowerCase()!==W7672){alert('Wallet salah — harus 7672');return;}
+  if(curChainId!==CHAINS[T.chain].id){alert('Chain salah — switch ke '+T.chain+' dulu (tombol Connect)');return;}
+  busy=true; renderCard(T);
+  try{
+    const tx=st.simOk[s.key].tx;
+    const params={from:acct,to:tx.to,data:tx.data}; if(tx.value)params.value='0x'+BigInt(tx.value).toString(16);
+    const hash=await window.ethereum.request({method:'eth_sendTransaction',params:[params]});
+    log(T.id+' langkah '+(idx+1)+' tx: '+hash);
+    let rc=null;
+    for(let i=0;i<60;i++){await new Promise(r=>setTimeout(r,2000));rc=await rpc(T.chain,'eth_getTransactionReceipt',[hash]);if(rc)break;}
+    if(!rc){log(T.id+': receipt belum muncul — cek manual sebelum lanjut.');}
+    else if(rc.status==='0x1'){log(T.id+' langkah '+(idx+1)+' ✅ sukses (blok '+parseInt(rc.blockNumber,16)+')');st.done.add(s.key);delete st.simOk[s.key];if(s.after)await s.after(T,rc);}
+    else{log(T.id+' langkah '+(idx+1)+' ❌ revert — berhenti, cek pre-flight.');delete st.simOk[s.key];}
+  }catch(e){log(T.id+' langkah '+(idx+1)+' batal/gagal: '+e.message);}
+  busy=false; try{await preflight(T);}catch(e){} renderCard(T);
+}
+async function switchChain(chain){
+  try{await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:CHAINS[chain].hex}]});}catch(e){}
+  curChainId=parseInt(await window.ethereum.request({method:'eth_chainId'}),16);
+}
+document.getElementById('connect').onclick=async()=>{
+  const a=await window.ethereum.request({method:'eth_requestAccounts'});acct=a[0];
+  document.getElementById('acct').textContent=acct+(acct.toLowerCase()===W7672?' ✅ 7672':acct.toLowerCase()===W659A?' ✅ 659a (finalize saja)':' ⚠ BUKAN 7672/659a');
+  curChainId=parseInt(await window.ethereum.request({method:'eth_chainId'}),16);
+  log('Connect: '+acct+' chain '+curChainId+'. Buat Robinhood klik lagi setelah switch manual bila perlu — halaman memblokir Kirim bila chain salah.');
+  refreshAll();
+};
+for(const T of TOKENS){
+  const d=document.createElement('div');d.className='card';d.id='card-'+T.id;
+  document.getElementById('cards-'+T.chain).appendChild(d);
+}
+refreshAll();
+setInterval(async()=>{for(const T of TOKENS){try{await preflight(T);}catch(e){}renderCard(T);}},15000);
+</script></body></html>
