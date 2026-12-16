@@ -1,102 +1,89 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Desk Farm — 17 Token</title>
-<style>
-  body{font-family:system-ui,-apple-system,sans-serif;background:#0f1115;color:#e8eaed;margin:0;padding:16px;max-width:640px;margin:0 auto}
-  h1{font-size:20px;margin:8px 0 4px}
-  .sub{color:#9aa0a6;font-size:13px;margin-bottom:16px;line-height:1.5}
-  button{background:#f0b90b;color:#111;border:0;border-radius:10px;padding:12px 16px;font-size:15px;font-weight:600;cursor:pointer;width:100%}
-  button:disabled{opacity:.45;cursor:default}
-  button.sec{background:#2a2f3a;color:#e8eaed}
-  .card{background:#1a1e27;border:1px solid #2a2f3a;border-radius:14px;padding:14px;margin:12px 0}
-  .name{font-size:17px;font-weight:700}
-  .meta{color:#9aa0a6;font-size:12px;word-break:break-all;margin:2px 0 8px}
-  .stat{font-size:14px;margin:3px 0}
-  .stat b{color:#f0b90b}
-  .row{display:flex;gap:8px;margin-top:10px}
-  .row button{flex:1}
-  .step{background:#141820;border:1px solid #2a2f3a;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.6;margin:12px 0}
-  #log{font-size:12px;color:#9aa0a6;white-space:pre-wrap;margin-top:12px}
-</style>
-</head>
-<body>
-<h1>Desk Farm — 17 Token</h1>
-<div class="sub">Semua token sudah dibeli. Pencet <b>Sync (poke keeper)</b> di tiap kartu buat ngebangunin keeper, lalu <b>Claim</b> pas claimable numpuk. Jual balik tokennya di Flap hanya setelah Units Waiting = 0.</div>
-<button id="connect">Connect Wallet (BSC)</button>
-<div id="cards"></div>
-<div class="step">Distribute publik melepas ±2,25 units per langkah. SI butuh ±7 langkah (±52 menit), DOGEFATHER ±11 langkah. Semua token bisa dirotasi paralel dalam ritme 7,5 menit yang sama. Kalau keeper Desk bangun, release-nya jauh lebih cepat — tombol Distribute tetap aman dipencet.</div>
-<div id="log"></div>
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Desk Farm — Antrian Distribute + Claim Semua</title>
+<style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px}h1{font-size:20px}.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:12px;margin:10px 0}button{background:#f0b90b;color:#111;border:0;border-radius:8px;padding:10px 14px;font-weight:600;margin:4px 4px 4px 0;cursor:pointer}button.sec{background:#2a2f3d;color:#e8eaf0}button:disabled{opacity:.4}.small{font-size:12px;color:#9aa3b2;word-break:break-all}.ready{color:#3ddc84}.wait{color:#f0b90b}#log{white-space:pre-wrap;font-size:12px;background:#14171f;padding:10px;border-radius:8px}</style></head>
+<body><h1>Desk Farm — Antrian Distribute + Claim Semua</h1>
+<p>Distribute harus dari wallet EOA bersih (659a). Claim Semua bisa dari wallet mana pun, hasil masuk ke 7672. Tombol <b>Distribute Berikutnya</b> otomatis milih vault yang step-nya sudah kebuka; sign, tunggu, pencet lagi.</p>
+<button id="connect">Connect Wallet (BSC)</button> <span id="acct" class="small"></span>
+<div><button id="next">▶ Distribute Berikutnya</button><button id="claimall">💰 Claim Semua (1 tx)</button><button class="sec" id="refresh">Refresh Status</button></div>
+<div id="cards"></div><div id="log"></div>
 <script>
-const RPC="https://bsc-dataseed.binance.org";
 const TOKENS=[
- {n:"SI", tok:"0xDf97AE876053A0a1463bAA6AD942749204f67777", vault:"0x2AA7A34763598667d3efE94A0A8bFbE30b32192c", div:"", buy:"0,001 BNB"},
- {n:"DOGEFATHER", tok:"0xc724f1F89CBE805c5a019e252cd9c0484c747777", vault:"0xd1603722091ee974b10C4de9674A07cb9D0b2F7f", div:"", buy:"0,001 BNB"},
- {n:"ELONCOIN", tok:"0x84F6dc392150e5fB94A87C256304bc4aCC1d7777", vault:"0xDd4Fe239681cDC569D93C3ef66963Bdc2d54642C", div:"", buy:"0,001 BNB"},
- {n:"MUSKVERSE", tok:"0xC82061a1D9Ed8943201F731A1DEaA26601387777", vault:"0x29E3031bcA9C35DF909A2B569227d2a78b7a157F", div:"", buy:"0,001 BNB"},
- {n:"ONECOIN", tok:"0x988493090bEE7E55137Afc092242b805a1157777", vault:"0xaFa81FcDd31E0ee43f7EaC3bd4285dF661668eC6", div:"", buy:"0,001 BNB"},
- {n:"TEST", tok:"0x549102A6c775422cc750d7E143ffdfbEbeE27777", vault:"0xf257C5b4a4008097B0Dc37Bdd000F9ab9a0dC2B7", div:"", buy:"0,001 BNB"},
- {n:"BIBI", tok:"0x94Cf074d29bB59cdA3856ba3d03E530E01CB7777", vault:"0xC7290c0483AeF283062728C15bAd068416bF6A84", div:"", buy:"0,001 BNB"},
- {n:"FI", tok:"0x9b47314b80862C2b49701bcc1e5391DEF8377777", vault:"0x86c72eE1ab3658a07c0dDdB115ce42b0D1cc80Ef", div:"", buy:"0,001 BNB"},
- {n:"ONECOIN-klon", tok:"0x9B2d6624b4499220Cf2B5171A891378db82b7777", vault:"0x530e9653fA5B9B32b01407eC3baB9C316e00e0e3", div:"", buy:"0,001 BNB"},
- {n:"401K", tok:"0x813A07982AA45293fFB66e34b0583B77277e7777", vault:"0x05ca861597B2b97aC6Ca43516329BDDdA0E1d9F4", div:"", buy:"0,001 BNB"},
- {n:"SBALL", tok:"0x9a5FC1709fceC9DB504C106FE2bB4CF473dF7777", vault:"0xa074741996e1D6D559b5c7c49699A7bf8587a31d", div:"", buy:"0,001 BNB"},
- {n:"DOGE", tok:"0x4ABEf33760c398B4175ec9c88c04eb2cD2367777", vault:"0x8Ea0722a7ff0cd02eF2eB1Ecd6e7361177531382", div:"", buy:"0,001 BNB"},
- {n:"HODL", tok:"0x077814f624376399c6D0b30a508A84fD29de7777", vault:"0x44aF20B84bB5741C28e9404238d8238B68667Ccf", div:"", buy:"0,001 BNB"},
- {n:"FATCOIN", tok:"0x42AE991aB4B0f968680190be4F587dA412567777", vault:"0x5306709f6f5cb2fC1eE13b0ac08b7D26A7837997", div:"", buy:"0,001 BNB"},
- {n:"CLOWNFLARE", tok:"0x036E4507F926F07CA176193AD8A14Dd4A4247777", vault:"0x97A2cD11bAfc455743e59B4504BDe57D725D794F", div:"", buy:"0,001 BNB"},
- {n:"STOCKCOIN", tok:"0x8bBb110fF2b3807448BF402F0135bEa65c467777", vault:"0xE3E889f8C89aDb46Ee66b21089be9e5102D98153", div:"", buy:"0,001 BNB"},
- {n:"DESKSPLIT", tok:"0xdc7CF1038504C7C47B5e6a4876422B5400C17777", vault:"0xe6fB02B770D5fe905cCCDa2de9731F262CEE7A9E", div:"", buy:"0,001 BNB"},
+ {n:"SI", tok:"0xDf97AE876053A0a1463bAA6AD942749204f67777", vault:"0x2AA7A34763598667d3efE94A0A8bFbE30b32192c", div:"0x248d7Cb24E7CfdB0860955D7faBD8ED677DA6B0d"},
+ {n:"DOGEFATHER", tok:"0xc724f1F89CBE805c5a019e252cd9c0484c747777", vault:"0xd1603722091ee974b10C4de9674A07cb9D0b2F7f", div:"0x91632613d1268D03DA50815E9F002E2c6FA491C9"},
+ {n:"ELONCOIN", tok:"0x84F6dc392150e5fB94A87C256304bc4aCC1d7777", vault:"0xDd4Fe239681cDC569D93C3ef66963Bdc2d54642C", div:"0x2C77edBb5a6e3c4c4Edc1c5e5f556dFAB28F017D"},
+ {n:"MUSKVERSE", tok:"0xC82061a1D9Ed8943201F731A1DEaA26601387777", vault:"0x29E3031bcA9C35DF909A2B569227d2a78b7a157F", div:"0x333245992A9D005107f2EE992E95dF23E2Fc2045"},
+ {n:"ONECOIN", tok:"0x988493090bEE7E55137Afc092242b805a1157777", vault:"0xaFa81FcDd31E0ee43f7EaC3bd4285dF661668eC6", div:"0x9f28a39e1FD9f2b24526885b12c8a4b4cd9D745d"},
+ {n:"TEST", tok:"0x549102A6c775422cc750d7E143ffdfbEbeE27777", vault:"0xf257C5b4a4008097B0Dc37Bdd000F9ab9a0dC2B7", div:"0x046eEb0522b52fed2a9D7056b403BC2153f501a1"},
+ {n:"BIBI", tok:"0x94Cf074d29bB59cdA3856ba3d03E530E01CB7777", vault:"0xC7290c0483AeF283062728C15bAd068416bF6A84", div:"0x2d961801EE9e3CdFcf3a6Eb983B9FF176d5Fab22"},
+ {n:"FI", tok:"0x9b47314b80862C2b49701bcc1e5391DEF8377777", vault:"0x86c72eE1ab3658a07c0dDdB115ce42b0D1cc80Ef", div:"0x0793dBf531Ac90DFB01152c6A0B1bB092472D614"},
+ {n:"ONECOIN-klon", tok:"0x9B2d6624b4499220Cf2B5171A891378db82b7777", vault:"0x530e9653fA5B9B32b01407eC3baB9C316e00e0e3", div:"0x3c2a92C81343Ef814994902Eb8BFD9187120F072"},
+ {n:"401K", tok:"0x813A07982AA45293fFB66e34b0583B77277e7777", vault:"0x05ca861597B2b97aC6Ca43516329BDDdA0E1d9F4", div:"0xb7297a8809E9232d3b2EB26428faB8c667c590B8"},
+ {n:"SBALL", tok:"0x9a5FC1709fceC9DB504C106FE2bB4CF473dF7777", vault:"0xa074741996e1D6D559b5c7c49699A7bf8587a31d", div:"0x2DB98853306A188FCf300828098ce9846b26Fb61"},
+ {n:"DOGE", tok:"0x4ABEf33760c398B4175ec9c88c04eb2cD2367777", vault:"0x8Ea0722a7ff0cd02eF2eB1Ecd6e7361177531382", div:"0x3a87456fb940AAC66fe3811B644142dc43797aFc"},
+ {n:"HODL", tok:"0x077814f624376399c6D0b30a508A84fD29de7777", vault:"0x44aF20B84bB5741C28e9404238d8238B68667Ccf", div:"0xa6884e1dd228F8eb2c3cda345d655A2701Ee66F6"},
+ {n:"FATCOIN", tok:"0x42AE991aB4B0f968680190be4F587dA412567777", vault:"0x5306709f6f5cb2fC1eE13b0ac08b7D26A7837997", div:"0x923D3951c93C696310deeb2C0De45915f23DE561"},
+ {n:"CLOWNFLARE", tok:"0x036E4507F926F07CA176193AD8A14Dd4A4247777", vault:"0x97A2cD11bAfc455743e59B4504BDe57D725D794F", div:"0xF0002fe68800eC22c9478b9433D8c1bB0B5B21Fb"},
+ {n:"STOCKCOIN", tok:"0x8bBb110fF2b3807448BF402F0135bEa65c467777", vault:"0xE3E889f8C89aDb46Ee66b21089be9e5102D98153", div:"0x023367eE5Fc64b76465D080E98F40D7CE83B5E8d"},
+ {n:"DESKSPLIT", tok:"0xdc7CF1038504C7C47B5e6a4876422B5400C17777", vault:"0xe6fB02B770D5fe905cCCDa2de9731F262CEE7A9E", div:"0xEBa51900F3c468F377813Ba0a4A9E2a1168b6f48"}
 ];
-const SEL_UNITS="0x75d5363d", SEL_DIST="0x91c05b0b"+"0".repeat(64), SEL_CLAIM="0x4e71d92d";
-let account=null;
-const logEl=document.getElementById("log");
+const W7672="0x76720cd9fc0a6923236d706de0f0e2700bd50a8e";
+const MC="0xcA11bde05977b3631167028862bE2a173976CA11";
+const RPC="https://bsc-dataseed.binance.org";
+let acct=null, status={};
+const logEl=document.getElementById('log');
 function log(m){logEl.textContent+=m+"\n";}
-async function rpcCall(to,data){
-  const r=await fetch(RPC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_call",params:[{to,data},"latest"]})});
-  const j=await r.json(); return j.result||"0x0";
-}
+async function rpc(method,params){const r=await fetch(RPC,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});const j=await r.json();return j.result;}
+async function call(to,data){return rpc('eth_call',[{to,data},'latest']);}
+function num(h){return h&&h.length>2?parseInt(h,16)/1e18:0;}
 async function refresh(){
-  for(let i=0;i<TOKENS.length;i++){
-    try{
-      const u=await rpcCall(TOKENS[i].vault,SEL_UNITS);
-      document.getElementById("u"+i).textContent=(Number(BigInt(u))/1e18).toFixed(4)+" units";
-    }catch(e){document.getElementById("u"+i).textContent="RPC error";}
+  const now=Math.floor(Date.now()/1000);
+  for(const t of TOKENS){
+    const u=num(await call(t.vault,'0x75d5363d'));
+    const wd=num(await call(t.div,'0xdb90127e'+'0'.repeat(24)+W7672.slice(2).toLowerCase()));
+    const ls=parseInt(await call(t.vault,'0x06f8d633'),16)||0;
+    const drip=parseInt(await call(t.vault,'0x513204d7'),16)||3600;
+    const step=Math.max(drip,3600)/8;
+    const readyAt=ls+step;
+    status[t.n]={u,wd,readyAt,ready:u>0.01&&now>=readyAt};
   }
+  render();
 }
-const cards=document.getElementById("cards");
-TOKENS.forEach((t,i)=>{
-  const d=document.createElement("div"); d.className="card";
-  d.innerHTML=`<div class="name">${t.n}</div>
-  <div class="meta">Token ${t.tok}<br>Vault ${t.vault}</div>
-  <div class="stat">Units waiting: <b id="u${i}">…</b></div>
-  <div class="stat">Buy target: <b>${t.buy}</b></div>
-  <div class="row"><button class="sec" onclick="window.open('https://flap.sh/bnb/${t.tok}','_blank')">1 · Buy di Flap</button></div>
-  <div class="row"><button onclick="sendTx('${t.vault}','${SEL_DIST}','Distribute ${t.n}')">2 · Distribute</button>
-  <button onclick="sendTx('${t.vault}','${SEL_CLAIM}','Claim ${t.n}')">3 · Claim</button></div>
-  <div class="row"><button class="sec" onclick="sendTx('${t.vault}','0xfff6cae9','Sync ${t.n}')">Sync (poke keeper)</button></div>`;
-  cards.appendChild(d);
-});
-async function sendTx(to,data,label){
-  if(!account){alert("Connect wallet dulu");return;}
-  try{
-    log(label+" …");
-    const tx=await window.ethereum.request({method:"eth_sendTransaction",params:[{from:account,to,data}]});
-    log(label+" terkirim: "+tx);
-    setTimeout(refresh,5000);
-  }catch(e){log(label+" gagal: "+(e.message||e));}
+function render(){
+  const now=Math.floor(Date.now()/1000);
+  document.getElementById('cards').innerHTML=TOKENS.map(t=>{const s=status[t.n]||{u:0,wd:0,readyAt:0};
+    const st=s.u<=0.01?'<span class="ready">KOSONG</span>':(now>=s.readyAt?'<span class="ready">SIAP DISTRIBUTE</span>':`<span class="wait">tunggu ${Math.max(0,s.readyAt-now)} dtk</span>`);
+    return `<div class="card"><b>${t.n}</b> — waiting ${s.u.toFixed(4)} · claimable ${s.wd.toFixed(4)} · ${st}<br><span class="small">Vault ${t.vault}</span></div>`;}).join('');
 }
-document.getElementById("connect").onclick=async()=>{
-  if(!window.ethereum){alert("Wallet tidak terdeteksi. Buka di browser wallet (MetaMask/Trust) jaringan BSC.");return;}
-  try{ await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x38"}]}); }catch(e){}
-  const accs=await window.ethereum.request({method:"eth_requestAccounts"});
-  account=accs[0];
-  document.getElementById("connect").textContent="Terhubung: "+account.slice(0,6)+"…"+account.slice(-4);
-  log("Wallet terhubung di BSC.");
+async function send(to,data,label){
+  if(!acct){alert('Connect dulu');return false;}
+  try{const tx=await window.ethereum.request({method:'eth_sendTransaction',params:[{from:acct,to,data}]});log(label+' tx: '+tx);
+    for(let i=0;i<30;i++){await new Promise(r=>setTimeout(r,2000));const rc=await rpc('eth_getTransactionReceipt',[tx]);if(rc){log(label+(rc.status==='0x1'?' ✅ sukses':' ❌ revert'));return rc.status==='0x1';}}
+  }catch(e){log(label+' batal/gagal: '+e.message);}
+  return false;
+}
+document.getElementById('connect').onclick=async()=>{const a=await window.ethereum.request({method:'eth_requestAccounts'});acct=a[0];document.getElementById('acct').textContent=acct;await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x38'}]}).catch(()=>{});refresh();};
+document.getElementById('refresh').onclick=refresh;
+document.getElementById('next').onclick=async()=>{
+  await refresh();
+  const now=Math.floor(Date.now()/1000);
+  const cand=TOKENS.filter(t=>status[t.n].u>0.01).sort((a,b)=>status[a.n].readyAt-status[b.n].readyAt);
+  if(!cand.length){log('Semua pot kosong 🎉');return;}
+  const t=cand[0];
+  if(now<status[t.n].readyAt){log(t.n+' belum siap, tunggu '+(status[t.n].readyAt-now)+' dtk');return;}
+  await send(t.vault,'0x91c05b0b'+'0'.repeat(64),'Distribute '+t.n);
+  refresh();
 };
-refresh(); setInterval(refresh,20000);
-</script>
-</body>
-</html>
+document.getElementById('claimall').onclick=async()=>{
+  await refresh();
+  const list=TOKENS.filter(t=>status[t.n].wd>0.0001);
+  if(!list.length){log('Tidak ada claimable');return;}
+  const w=x=>x.replace('0x','').padStart(64,'0');
+  let heads='',tails='',off=list.length*32;
+  const calls=list.map(t=>{const cd='413f18a8'+w(W7672);return {target:t.div,cd};});
+  for(const c of calls){heads+=w(off.toString(16));const tail=w(c.target)+w('0')+w((c.cd.length/2).toString(16))+c.cd.padEnd(Math.ceil(c.cd.length/64)*64,'0');tails+=tail;off+=tail.length/2;}
+  const data='0x82ad56cb'+w('20')+w(list.length.toString(16))+heads+tails;
+  await send(MC,data,'Claim Semua ('+list.map(t=>t.n).join(',')+')');
+  refresh();
+};
+refresh(); setInterval(render,5000);
+</script></body></html>
