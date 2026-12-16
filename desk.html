@@ -90,7 +90,7 @@ document.getElementById('claimall').onclick=async()=>{
   const w=x=>x.replace('0x','').padStart(64,'0');
   let heads='',tails='',off=list.length*32;
   const calls=list.map(t=>{const cd='413f18a8'+w(W7672);return {target:t.div,cd};});
-  for(const c of calls){heads+=w(off.toString(16));const tail=w(c.target)+w('0')+w((c.cd.length/2).toString(16))+c.cd.padEnd(Math.ceil(c.cd.length/64)*64,'0');tails+=tail;off+=tail.length/2;}
+  for(const c of calls){heads+=w(off.toString(16));const tail=w(c.target)+w('0')+w('60')+w((c.cd.length/2).toString(16))+c.cd.padEnd(Math.ceil(c.cd.length/64)*64,'0');tails+=tail;off+=tail.length/2;}
   const data='0x82ad56cb'+w('20')+w(list.length.toString(16))+heads+tails;
   await send(MC,data,'Claim Semua ('+list.map(t=>t.n).join(',')+')');
   refresh();
