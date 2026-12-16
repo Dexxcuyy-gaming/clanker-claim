@@ -1,25 +1,25 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OUTBRAIN — Tangkap Pot o1 Tax v1 (Base)</title>
+<title>OUTBRAIN — Exit AAPLc (7672)</title>
 <style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px;padding-bottom:40px}h1{font-size:20px}.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:12px;margin:10px 0}button{background:#f0b90b;color:#111;border:0;border-radius:10px;padding:16px 20px;font-weight:700;font-size:16px;margin:6px 6px 6px 0;cursor:pointer;min-height:56px;touch-action:manipulation}button.sec{background:#2a2f3d;color:#e8eaf0}button:disabled{opacity:.4}.small{font-size:12px;color:#9aa3b2;word-break:break-all}.ready{color:#3ddc84}.wait{color:#f0b90b}.bad{color:#ff5c5c}.done{color:#3ddc84}#log{white-space:pre-wrap;font-size:12px;background:#14171f;padding:10px;border-radius:8px;max-height:320px;overflow:auto}.step{border-left:4px solid #2a2f3d}.step.act{border-left-color:#f0b90b}.step.ok{border-left-color:#3ddc84}table{width:100%;font-size:14px}td{padding:2px 0}label{font-size:13px}</style></head>
-<body><h1>OUTBRAIN — Tangkap Pot o1 Tax v1 (Base)</h1>
-<p>10 tx berurutan dari wallet <b>7672</b>. Tiap langkah: <b>Simulasi</b> dulu (eth_simulateV1 + read-back saldo), baru tombol Kirim kebuka. Jangan loncat urutan. Langkah 1 (buy) dan 2 (claim) jalankan <b>berurutan tanpa jeda lama</b> — pot bisa diambil rival yang buy ≥10.000 token duluan. Net estimasi <b>+$0.459</b> dari modal 0.00005 ETH.</p>
-<button id="connect">Connect Wallet (Base)</button> <span id="acct" class="small"></span>
+<body><h1>OUTBRAIN — Exit AAPLc (7672)</h1>
+<p><b>Capture sudah selesai</b> — dieksekusi wallet 7672 sendiri pada <b>2026-12-17 02:21 WIB</b> (buy 11.500 OUTBRAIN → claim 146.304 raw AAPLc → OUTBRAIN dijual balik). Halaman ini <b>hanya exit</b>: sisa AAPLc di 7672 dijual jadi ETH lewat USDC (rute laporan TX6–TX10), plus sweep sisa USDC dust opsional di akhir. Sign dari wallet <b>7672</b> (Bitget, <span class="small">0x76720cd9fc0a6923236d706de0f0e2700bd50a8e</span>) di jaringan Base. Tiap langkah: <b>Simulasi</b> dulu (eth_simulateV1 + read-back saldo), baru tombol Kirim kebuka. Kirim terkunci kecuali wallet terhubung = 7672 <b>dan</b> chain = Base. Net estimasi <b>±+$0.52</b> (+±$0.015 kalau sweep dust diambil) — angka live ada di pre-flight.</p>
+<button id="connect">Connect Wallet (Base)</button> <span id="acct" class="small"></span> <div id="chain-status" class="small">Belum connect. Klik Connect — halaman otomatis switch ke Base (dan menambahkan jaringan Base kalau wallet belum punya).</div>
 <div class="card"><b>Pre-flight (live)</b> <button class="sec" id="refresh" style="min-height:40px;padding:8px 14px">Refresh</button>
 <table>
-<tr><td>Pot pendingDividendFees</td><td id="pf-pot">…</td></tr>
-<tr><td>totalShares (harus 0 sebelum buy)</td><td id="pf-ts">…</td></tr>
-<tr><td>Harga AAPLc (pool slot0)</td><td id="pf-price">…</td></tr>
-<tr><td>Saldo 7672: ETH / AAPLc / USDC / OUTBRAIN</td><td id="pf-bal">…</td></tr>
-<tr><td>Gas price · ETH dibutuhkan (buy+gas)</td><td id="pf-gas">…</td></tr>
-<tr><td>Blok sekarang</td><td id="pf-block">…</td></tr>
+<tr><td>Saldo 7672: AAPLc</td><td id="pf-aapl">…</td></tr>
+<tr><td>Saldo 7672: USDC / ETH (gas)</td><td id="pf-bal">…</td></tr>
+<tr><td>Harga AAPLc / ETH (pool slot0)</td><td id="pf-price">…</td></tr>
+<tr><td>Perkiraan hasil exit (sim live)</td><td id="pf-exit">…</td></tr>
+<tr><td>Allowance (approve yang masih kurang)</td><td id="pf-allow">…</td></tr>
+<tr><td>Gas price · blok</td><td id="pf-gas">…</td></tr>
 </table>
 <div id="pf-verdict"></div>
-<p class="small">BUY DIBLOKIR kalau: totalShares &gt; 0 (rival sudah masuk), pot &lt; 120.000 raw AAPLc, ETH &lt; kebutuhan + buffer 0.00001, atau gas &gt; 0.15 gwei. Abort line laporan: pot &lt; 140.000 raw.</p></div>
+<p class="small">Langkah approve yang allowance-nya sudah cukup otomatis dilewati (dicek live). Exit diblokir kalau AAPLc = 0 (sudah selesai), ETH tidak cukup buat gas, atau net estimasi ≤ 0 (gas kemahalan — tunggu gas turun).</p></div>
 <div id="steps"></div>
 <div id="log"></div>
 <script>
 /*ENCODERS-START*/
-const W7672="0x76720cd9fc0a6923236d706de0f0e2700bd50a8e";
+const W7672="0x76720cd9fc0a6923236d706de0f0e2700bd50a8e"; // wallet 7672 (Bitget) — satu-satunya signer exit ini
 const UR="0x6ff5693b99212da76ad316178a184ab56d299b43";
 const PERMIT2="0x000000000022D473030F116dDEE9F6B43aC78BA3";
 const MC3="0xcA11bde05977b3631167028862bE2a173976CA11";
@@ -27,13 +27,14 @@ const WETH="0x4200000000000000000000000000000000000006";
 const USDC="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 const AAPL="0xb200000000000000000000c2e324d24d7eecd1fb";
 const OUTBRAIN="0xa9da719086968a2385c35c2cc94f033049909101";
-const CLONE="0x004837fca428284ac23d3d679ac5545219fedd86";
 const HOOK="0x0F519cB7C904063914c9440CbA55dEEBeb0e6ACc";
 const POOL_AAPL_USDC="0x97F35d1E92795327614BE000cd18cba1Be2c1931";
+const POOL_WETH_USDC="0xd0b53d9277642d899df5c87a3966a349a798f224";
 const ADDR_THIS="0x0000000000000000000000000000000000000002";
 const MAXU=(1n<<256n)-1n, MAX160=(1n<<160n)-1n, MAX48=(1n<<48n)-1n;
-const ETH_IN=50000000000000n;
-const BUY_OUT=11500n*(10n**18n), MIN_HOLD=10000n*(10n**18n);
+// floor simulasi sebelumnya (outbrain-result.md) + floor laporan, diskala ke jumlah live lalu di-floorCap
+const PRIOR3=513145n, PRIOR3_IN=162029n, REP3=510000n, REP3_IN=159000n;
+const PRIOR4=378349418429127n, PRIOR4_IN=527589n, REP4=390000000000000n, REP4_IN=520000n;
 function wAddr(a){return a.slice(2).toLowerCase().padStart(64,'0');}
 function wUint(n){return BigInt(n).toString(16).padStart(64,'0');}
 function wInt(n){let v=BigInt(n);if(v<0n)v+=(1n<<256n);return v.toString(16).padStart(64,'0');}
@@ -41,49 +42,33 @@ function encBytes(hex){const len=hex.length/2;const pad=(32-len%32)%32;return wU
 function encBytesArray(items){let heads='',tails='',off=32*items.length;for(const it of items){heads+=wUint(off);const t=encBytes(it);tails+=t;off+=t.length/2;}return wUint(items.length)+heads+tails;}
 function path3(a,fee,b){return a.slice(2).toLowerCase()+BigInt(fee).toString(16).padStart(6,'0')+b.slice(2).toLowerCase();}
 function poolKey(){return wAddr(OUTBRAIN)+wAddr(AAPL)+wUint(0)+wInt(200)+wAddr(HOOK);}
-function wrapEth(recipient,amt){return wAddr(recipient)+wUint(amt);}
-function v3In(recipient,amtIn,minOut,path,payer){return wAddr(recipient)+wUint(amtIn)+wUint(minOut)+wUint(160)+wUint(payer?1:0)+encBytes(path);}
-function v3Out(recipient,amtOut,inMax,path,payer){return wAddr(recipient)+wUint(amtOut)+wUint(inMax)+wUint(160)+wUint(payer?1:0)+encBytes(path);}
-// UR 2.0 single-swap params WAJIB diawali word offset struct 0x20 (wUint(32)) — tanpa ini router revert kosong di dalam unlock.
+// UR 2.0 single-swap params WAJIB diawali word offset struct 0x20 (wUint(32)) — tanpa ini router revert kosong di dalam unlock. (Exit ini pakai leg v3; encoder v4 dipertahankan + terverifikasi byte-match untuk jaga-jaga.)
 function swapInSingle(zfo,amt,minOut){return wUint(32)+poolKey()+wUint(zfo?1:0)+wUint(amt)+wUint(minOut)+wUint(288)+wUint(0);}
-function swapOutSingle(zfo,out,inMax){return wUint(32)+poolKey()+wUint(zfo?1:0)+wUint(out)+wUint(inMax)+wUint(288)+wUint(0);}
-function settle(cur,amt,payerUser){return wAddr(cur)+wUint(amt)+wUint(payerUser?1:0);}
-function settleAll(cur,amt){return wAddr(cur)+wUint(amt);}
-function takeAll(cur,amt){return wAddr(cur)+wUint(amt);}
-function sweep(token,recipient,amtMin){return wAddr(token)+wAddr(recipient)+wUint(amtMin);}
+function v3In(recipient,amtIn,minOut,path,payer){return wAddr(recipient)+wUint(amtIn)+wUint(minOut)+wUint(160)+wUint(payer?1:0)+encBytes(path);}
 function unwrapWeth(recipient,amtMin){return wAddr(recipient)+wUint(amtMin);}
-function v4Input(actions,params){return wUint(64)+wUint(64+encBytes(actions).length/2)+encBytes(actions)+encBytesArray(params);}
 function urExecute(commands,inputs,deadline){return '0x3593564c'+wUint(96)+wUint(96+encBytes(commands).length/2)+wUint(deadline)+encBytes(commands)+encBytesArray(inputs);}
-function buildTx1(o){
-  const v4buy=v4Input('080b0f',[swapOutSingle(false,BUY_OUT,16000n),settle(AAPL,0n,false),takeAll(OUTBRAIN,MIN_HOLD)]);
-  const data=urExecute('0b0001100404',[
-    wrapEth(ADDR_THIS,ETH_IN),
-    v3In(ADDR_THIS,ETH_IN,o.minOut1,path3(WETH,500,USDC),false),
-    v3Out(ADDR_THIS,16000n,o.inMax2,path3(AAPL,3000,USDC),false),
-    v4buy,
-    sweep(AAPL,W7672,0n),
-    sweep(USDC,W7672,0n)],o.deadline);
-  return {to:UR,value:'0x'+ETH_IN.toString(16),data};
-}
-function buildTx2(){return {to:CLONE,data:'0x3450d44e'+wAddr(W7672)+wUint(0)};}
-function buildTx5(o){
-  const v4sell=v4Input('060c0f',[swapInSingle(true,o.amt,o.minOut),settleAll(OUTBRAIN,o.amt),takeAll(AAPL,o.minOut)]);
-  return {to:UR,data:urExecute('10',[v4sell],o.deadline)};
-}
-function buildTx10(o){
+function buildExit(o){
   const data=urExecute('00000c',[
     v3In(W7672,o.aaplIn,o.minOut3,path3(AAPL,3000,USDC),true),
     v3In(ADDR_THIS,o.usdcIn,o.minOut4,path3(USDC,500,WETH),true),
     unwrapWeth(W7672,o.minOut4)],o.deadline);
   return {to:UR,data};
 }
+function buildSweep(o){
+  const data=urExecute('000c',[
+    v3In(ADDR_THIS,o.usdcIn,o.minOut,path3(USDC,500,WETH),true),
+    unwrapWeth(W7672,o.minOut)],o.deadline);
+  return {to:UR,data};
+}
 function approveData(spender,amt){return '0x095ea7b3'+wAddr(spender)+wUint(amt);}
 function p2ApproveData(tok,spender){return '0x87517c45'+wAddr(tok)+wAddr(spender)+wUint(MAX160)+wUint(MAX48);}
 /*ENCODERS-END*/
 const RPCS=["https://base-rpc.publicnode.com","https://mainnet.base.org"];
-const GAS_UNITS=1850000n, BUFFER=10000000000000n, NEED_BASE=61000000000000n;
-let acct=null, busy=false, claimOverride=false;
-let S={pot:0n,totalShares:0n,gasPrice:0n,needed:NEED_BASE,aaplUsd:325.18,curBlock:0,ethStart:null,aaplBeforeClaim:null,claimDelta:null,bals:{eth:0n,aapl:0n,usdc:0n,out:0n}};
+const GAS_TX10=260000n, GAS_APPROVE=60000n, GAS_SWEEP=170000n; // budget gas per tx (sim live: exit 226.638 + intrinsic)
+let acct=null, busy=false, chainOk=false;
+let S={gasPrice:0n,aaplUsd:327.48,ethUsd:1351.5,curBlock:0,seenAapl:false,ethBeforeExit:null,
+  bals:{eth:0n,aapl:0n,usdc:0n},allow:{aaplP2:0n,p2AaplAmt:0n,p2AaplExp:0n,usdcP2:0n,p2UsdcAmt:0n,p2UsdcExp:0n},
+  probe:null,netEstWei:null,gasNeedWei:0n};
 const done=new Set(), skipped=new Set(), simOk={};
 const logEl=document.getElementById('log');
 function log(m){logEl.textContent+=m+"\n";logEl.scrollTop=logEl.scrollHeight;}
@@ -99,30 +84,10 @@ function fmtTok(raw,dec){const v=Number(raw)/10**dec;if(v>0&&v<0.01)return v.toF
 function fmtEth(wei){return (Number(wei)/1e18).toFixed(8);}
 async function bal(tok){return BigInt(await call(tok,'0x70a08231'+wAddr(W7672)));}
 function deadline(){return Math.floor(Date.now()/1000)+600;}
-async function aaplPriceUsd(){
-  // slot0 pool v3 USDC/AAPLc 0.3%: token0=USDC(6), token1=AAPLc(8); P=(sqrt/2^96)^2 = AAPLc_raw per USDC_raw; USD/AAPLc = 100/P
-  const r=await call(POOL_AAPL_USDC,'0x3850c7bd');
-  const sqrt=Number(word(r,0))/2**96;
-  const p=sqrt*sqrt;
-  if(!(p>0))throw new Error('slot0 kosong');
-  return 100/p;
-}
-async function probeTx1(){
-  const usdc0=await bal(USDC), aapl0=await bal(AAPL), out0=await bal(OUTBRAIN);
-  const probeA=urExecute('0b0004',[wrapEth(ADDR_THIS,ETH_IN),v3In(ADDR_THIS,ETH_IN,0n,path3(WETH,500,USDC),false),sweep(USDC,W7672,0n)],deadline());
-  const c1=await simCalls([{from:W7672,to:UR,value:'0x'+ETH_IN.toString(16),data:probeA},balCall(USDC)]);
-  if(c1[0].status!=='0x1')throw new Error('probe leg ETH→USDC revert');
-  const q1=BigInt(c1[1].returnData)-usdc0;
-  const tx1p=buildTx1({minOut1:0n,inMax2:q1,deadline:deadline()});
-  const c2=await simCalls([{from:W7672,to:UR,value:tx1p.value,data:tx1p.data},balCall(USDC),balCall(AAPL),balCall(OUTBRAIN)]);
-  if(c2[0].status!=='0x1')throw new Error('probe buy-all revert — likuiditas/harga berubah, jangan kirim');
-  const consumed2=q1-(BigInt(c2[1].returnData)-usdc0);
-  const aaplCost=16000n-(BigInt(c2[2].returnData)-aapl0);
-  const outGot=BigInt(c2[3].returnData)-out0;
-  return {q1,consumed2,aaplCost,outGot};
-}
 function maxB(a,b){return a>b?a:b;}
 function scaleFloor(floor,amt,refAmt){return floor*amt/refAmt;}
+// floor = max(floor prior/laporan, 95% fill segar); kalau floor sudah di atas pasar (>98% fill segar, harga drift) cap ke 97% fill segar — tanpa cap exit revert (terbukti di sim sebelumnya).
+function floorCap(priorFloor,freshFill){let f=maxB(priorFloor,freshFill*95n/100n);if(freshFill>0n&&f>freshFill*98n/100n)f=freshFill*97n/100n;return f;}
 async function simCalls(calls){
   const r=await rpc('eth_simulateV1',[{blockStateCalls:[{calls}],traceTransfers:false,validation:false},'latest']);
   return r[0].calls;
@@ -131,159 +96,195 @@ function balCall(tok){return {from:W7672,to:tok,data:'0x70a08231'+wAddr(W7672)};
 function ethCall(){return {from:W7672,to:MC3,data:'0x4d2301cc'+wAddr(W7672)};}
 function allowCall(tok,spender){return {from:W7672,to:tok,data:'0xdd62ed3e'+wAddr(W7672)+wAddr(spender)};}
 function p2AllowCall(tok){return {from:W7672,to:PERMIT2,data:'0x927da105'+wAddr(W7672)+wAddr(tok)+wAddr(UR)};}
-function viewCall(to,data){return {from:W7672,to,data};}
+function apCalls(){return [
+  {from:W7672,to:AAPL,data:approveData(PERMIT2,MAXU)},
+  {from:W7672,to:PERMIT2,data:p2ApproveData(AAPL,UR)},
+  {from:W7672,to:USDC,data:approveData(PERMIT2,MAXU)},
+  {from:W7672,to:PERMIT2,data:p2ApproveData(USDC,UR)}];}
+async function prices(){
+  const r0=await call(POOL_AAPL_USDC,'0x3850c7bd');const sq0=Number(word(r0,0))/2**96;const p0=sq0*sq0;
+  if(p0>0)S.aaplUsd=100/p0;
+  const r1=await call(POOL_WETH_USDC,'0x3850c7bd');const sq1=Number(word(r1,0))/2**96;const p1=sq1*sq1;
+  if(p1>0)S.ethUsd=p1*1e12;
+}
+async function probeExit(){
+  const aaplIn=S.bals.aapl, usdcBal=S.bals.usdc;
+  if(aaplIn===0n){S.probe=null;S.netEstWei=null;return;}
+  const eth0=S.bals.eth;
+  const leg1=urExecute('00',[v3In(W7672,aaplIn,0n,path3(AAPL,3000,USDC),true)],deadline());
+  const c1=await simCalls([...apCalls(),{from:W7672,to:UR,data:leg1},balCall(USDC)]);
+  if(c1[4].status!=='0x1')throw new Error('probe leg AAPLc→USDC revert');
+  const exp3=BigInt(c1[5].returnData)-usdcBal;
+  const usdcAvail=usdcBal+exp3;
+  const leg2=urExecute('000c',[v3In(ADDR_THIS,usdcAvail,0n,path3(USDC,500,WETH),true),unwrapWeth(W7672,0n)],deadline());
+  const c2=await simCalls([...apCalls(),{from:W7672,to:UR,data:leg1},{from:W7672,to:UR,data:leg2},ethCall()]);
+  if(c2[4].status!=='0x1'||c2[5].status!=='0x1')throw new Error('probe leg USDC→ETH revert');
+  const exp4=BigInt(c2[6].returnData)-eth0;
+  const prior3=maxB(scaleFloor(PRIOR3,aaplIn,PRIOR3_IN),scaleFloor(REP3,aaplIn,REP3_IN));
+  const minOut3=floorCap(prior3,exp3);
+  const usdcIn=usdcBal+minOut3;
+  const exp4u=exp4*usdcIn/usdcAvail;
+  const prior4=maxB(scaleFloor(PRIOR4,usdcIn,PRIOR4_IN),scaleFloor(REP4,usdcIn,REP4_IN));
+  const minOut4=floorCap(prior4,exp4u);
+  const dustEst=usdcAvail-usdcIn;
+  const need=neededApproves();
+  const gasUnits=GAS_TX10+GAS_APPROVE*BigInt(need.length);
+  const gasWei=gasUnits*S.gasPrice;
+  S.probe={aaplIn,usdcBal,exp3,usdcAvail,exp4,minOut3,usdcIn,exp4u,minOut4,dustEst,gasUnits,gasWei};
+  S.netEstWei=exp4u-gasWei;
+  S.gasNeedWei=gasWei*13n/10n;
+}
+function usdcNeed(){
+  if(S.probe)return S.probe.usdcIn;
+  return S.bals.usdc+scaleFloor(REP3,S.bals.aapl,REP3_IN);
+}
+function neededApproves(){
+  const nowS=BigInt(Math.floor(Date.now()/1000));
+  const n=[];
+  if(S.allow.aaplP2<S.bals.aapl)n.push(1);
+  if(!(S.allow.p2AaplAmt>=S.bals.aapl&&S.allow.p2AaplExp>nowS+3600n))n.push(2);
+  if(S.allow.usdcP2<usdcNeed())n.push(3);
+  if(!(S.allow.p2UsdcAmt>=usdcNeed()&&S.allow.p2UsdcExp>nowS+3600n))n.push(4);
+  return n;
+}
 async function refresh(){
   try{
-    S.pot=BigInt(await call(CLONE,'0x174924f8'));
-    S.totalShares=BigInt(await call(CLONE,'0x3a98ef39'));
-    try{S.aaplUsd=await aaplPriceUsd();}catch(e){/* pakai fallback */}
-    S.bals={eth:BigInt(await rpc('eth_getBalance',[W7672,'latest'])),aapl:await bal(AAPL),usdc:await bal(USDC),out:await bal(OUTBRAIN)};
+    try{await prices();}catch(e){/* pakai fallback */}
+    S.bals={eth:BigInt(await rpc('eth_getBalance',[W7672,'latest'])),aapl:await bal(AAPL),usdc:await bal(USDC)};
+    if(S.bals.aapl>0n)S.seenAapl=true;
+    const a1=await call(AAPL,'0xdd62ed3e'+wAddr(W7672)+wAddr(PERMIT2));
+    const a2=await call(PERMIT2,'0x927da105'+wAddr(W7672)+wAddr(AAPL)+wAddr(UR));
+    const a3=await call(USDC,'0xdd62ed3e'+wAddr(W7672)+wAddr(PERMIT2));
+    const a4=await call(PERMIT2,'0x927da105'+wAddr(W7672)+wAddr(USDC)+wAddr(UR));
+    S.allow={aaplP2:word(a1,0),p2AaplAmt:word(a2,0),p2AaplExp:word(a2,1),usdcP2:word(a3,0),p2UsdcAmt:word(a4,0),p2UsdcExp:word(a4,1)};
     S.gasPrice=BigInt(await rpc('eth_gasPrice',[]));
-    S.needed=maxB(NEED_BASE,ETH_IN+S.gasPrice*GAS_UNITS);
     S.curBlock=parseInt(await rpc('eth_blockNumber',[]),16);
-    document.getElementById('pf-pot').innerHTML='<b>'+S.pot.toString()+' raw AAPLc</b> ('+fmtTok(S.pot,8)+' AAPLc ≈ '+fmtUsd(Number(S.pot)/1e8*S.aaplUsd)+')';
-    document.getElementById('pf-ts').textContent=S.totalShares.toString()+(done.has(1)?' (sesudah buy: share kita)':'');
-    document.getElementById('pf-price').textContent='$'+S.aaplUsd.toFixed(2);
-    document.getElementById('pf-bal').textContent=fmtEth(S.bals.eth)+' ETH / '+S.bals.aapl.toString()+' raw / '+fmtTok(S.bals.usdc,6)+' USDC / '+fmtTok(S.bals.out,18)+' OUTBRAIN';
-    document.getElementById('pf-gas').textContent=(Number(S.gasPrice)/1e9).toFixed(4)+' gwei · butuh '+fmtEth(S.needed)+' ETH (+buffer '+fmtEth(BUFFER)+')';
-    document.getElementById('pf-block').textContent=S.curBlock;
+    let probeErr='';
+    try{await probeExit();}catch(e){probeErr=e.message;S.probe=null;S.netEstWei=null;}
+    document.getElementById('pf-aapl').innerHTML='<b>'+S.bals.aapl.toString()+' raw</b> ('+fmtTok(S.bals.aapl,8)+' AAPLc ≈ '+fmtUsd(Number(S.bals.aapl)/1e8*S.aaplUsd)+')';
+    document.getElementById('pf-bal').textContent=fmtTok(S.bals.usdc,6)+' USDC / '+fmtEth(S.bals.eth)+' ETH';
+    document.getElementById('pf-price').textContent='AAPLc $'+S.aaplUsd.toFixed(2)+' · ETH $'+S.ethUsd.toFixed(2);
+    if(S.bals.aapl===0n)document.getElementById('pf-exit').textContent='— (AAPLc 0)';
+    else if(S.probe){const p=S.probe;document.getElementById('pf-exit').innerHTML='leg1 ≈'+p.exp3.toString()+' USDC → ETH ≈'+fmtEth(p.exp4u)+' · gas ≈'+fmtEth(p.gasWei)+' ETH · <b>net ≈ '+(S.netEstWei>=0n?'+':'')+fmtEth(S.netEstWei)+' ETH ('+fmtUsd(Number(S.netEstWei)/1e18*S.ethUsd)+')</b> · sisa dust ≈'+p.dustEst.toString()+' USDC ('+fmtUsd(Number(p.dustEst)/1e6)+')';}
+    else document.getElementById('pf-exit').innerHTML='<span class="bad">probe gagal: '+probeErr+'</span>';
+    const need=neededApproves();
+    document.getElementById('pf-allow').textContent=need.length?('langkah '+need.join(', ')+' masih perlu approve'):'semua cukup — 4 langkah approve otomatis dilewati';
+    document.getElementById('pf-gas').textContent=(Number(S.gasPrice)/1e9).toFixed(4)+' gwei · blok '+S.curBlock+(S.gasNeedWei>0n?' · butuh gas ≈'+fmtEth(S.gasNeedWei)+' ETH (termasuk margin)':'');
     renderVerdict(); renderSteps();
   }catch(e){log('Refresh gagal: '+e.message);}
 }
-function buyBlockers(){
-  const b=[];
-  if(done.has(1))return b;
-  if(S.totalShares>0n)b.push('totalShares > 0 — rival sudah masuk / pot diambil');
-  if(S.pot<120000n)b.push('pot < 120.000 raw');
-  if(S.bals.eth<S.needed+BUFFER)b.push('ETH kurang dari kebutuhan+buffer — top up ±0.00005 ETH');
-  if(S.gasPrice>150000000n)b.push('gas > 0.15 gwei — gas memakan play, skip');
-  return b;
-}
+function exitSelesaiState(){return S.bals.aapl===0n&&!done.has(5)&&!S.seenAapl;}
+function aaplHabisTengahSesi(){return S.bals.aapl===0n&&!done.has(5)&&S.seenAapl;}
+function gasKurang(){return S.bals.aapl>0n&&S.gasNeedWei>0n&&S.bals.eth<S.gasNeedWei;}
+function netNegatif(){return S.netEstWei!==null&&S.netEstWei<=0n;}
 function renderVerdict(){
   const v=document.getElementById('pf-verdict');
-  const b=buyBlockers();
-  if(done.has(10)){v.innerHTML='<span class="ready"><b>SELESAI — semua langkah beres.</b></span>';return;}
-  if(done.has(1)&&skipped.has(2)){v.innerHTML='<span class="bad"><b>MODE DARURAT: buy tidak mencapai 10.000 OUTBRAIN — claim dilewati. Jual balik OUTBRAIN (langkah 3–5) lalu exit (6–10).</b></span>';return;}
-  if(done.has(1)&&S.claimDelta!==null&&S.claimDelta<140000n&&!claimOverride){v.innerHTML='<span class="bad"><b>STOP: claim membayar '+S.claimDelta.toString()+' raw (&lt; 140.000). Jangan jual OUTBRAIN dulu — verifikasi claim mendarat / investigasi. Langkah 5 diblokir sampai override dicentang.</b></span>';return;}
-  if(b.length){v.innerHTML='<span class="bad"><b>BUY DIBLOKIR: '+b.join('; ')+'.</b></span>';return;}
-  if(done.has(1)){v.innerHTML='<span class="ready"><b>Buy mendarat — lanjut claim (langkah 2) sekarang.</b></span>';return;}
-  let warn='';
-  if(S.pot<140000n)warn=' <span class="wait">Peringatan: pot di bawah abort line laporan (140.000) — net menyusut.</span>';
-  if(S.gasPrice>50000000n)warn+=' <span class="wait">Gas &gt; 0.05 gwei — net turun ke ±+$0.35.</span>';
-  v.innerHTML='<span class="ready"><b>GO — pot '+S.pot.toString()+' raw, totalShares 0, ETH cukup.</b></span>'+warn;
+  if(done.has(6)||(done.has(5)&&skipped.has(6))){v.innerHTML='<span class="ready"><b>SELESAI — exit beres semua.</b></span>';return;}
+  if(done.has(5)){v.innerHTML='<span class="ready"><b>Exit utama selesai.</b> Sisa USDC dust '+S.bals.usdc.toString()+' ('+fmtUsd(Number(S.bals.usdc)/1e6)+') — ambil lewat langkah 6 (opsional) atau lewati.</span>';return;}
+  if(exitSelesaiState()){v.innerHTML='<span class="ready"><b>✅ EXIT SUDAH SELESAI — AAPLc 7672 = 0, tidak ada yang perlu dijual.</b></span>'+(S.bals.usdc>0n?'<span class="wait"> Sisa USDC dust '+S.bals.usdc.toString()+' ('+fmtUsd(Number(S.bals.usdc)/1e6)+') tetap di wallet — abaikan saja, atau sweep manual kalau mau.</span>':'');return;}
+  if(aaplHabisTengahSesi()){v.innerHTML='<span class="wait"><b>AAPLc habis di tengah sesi (mungkin exit manual di luar halaman ini).</b> Langkah 1–5 diblokir; sisa USDC dust bisa diambil lewat langkah 6.</span>';return;}
+  if(gasKurang()){v.innerHTML='<span class="bad"><b>ETH 7672 tidak cukup buat gas (butuh ≈'+fmtEth(S.gasNeedWei)+' ETH, saldo '+fmtEth(S.bals.eth)+'). Top up ETH di Base dulu.</b></span>';return;}
+  if(netNegatif()){v.innerHTML='<span class="bad"><b>Net estimasi ≤ 0 — gas kemahalan sekarang. Tunggu gas turun, lalu Refresh.</b></span>';return;}
+  if(!S.probe){v.innerHTML='<span class="wait"><b>Probe exit gagal — klik Refresh. Jangan kirim apa pun sebelum probe hijau.</b></span>';return;}
+  v.innerHTML='<span class="ready"><b>GO — AAPLc '+S.bals.aapl.toString()+' raw siap di-exit, net estimasi '+fmtUsd(Number(S.netEstWei)/1e18*S.ethUsd)+'.</b></span>'+(neededApproves().length?' <span class="wait">Approve yang kurang: langkah '+neededApproves().join(', ')+'.</span>':' <span class="ready">Semua approve sudah cukup — langsung langkah 5.</span>');
 }
 const STEPS=[
- {id:1,t:'Buy-all: 0.00005 ETH → USDC → 16.000 AAPLc → 11.500 OUTBRAIN',buy:true,
-  build:async()=>{
-    const pr=await probeTx1();
-    if(pr.outGot<BUY_OUT)throw new Error('probe buy hanya dapat '+fmtTok(pr.outGot,18)+' OUTBRAIN (< 11.500) — jangan kirim');
-    const minOut1=maxB(64000n,pr.q1*95n/100n);
-    if(pr.consumed2>minOut1)throw new Error('USDC hasil leg-1 (minOut '+minOut1.toString()+') tidak cukup untuk 16.000 AAPLc (butuh '+pr.consumed2.toString()+')');
-    let inMax2=pr.consumed2*105n/100n; if(inMax2>minOut1)inMax2=minOut1;
-    const tx=buildTx1({minOut1,inMax2,deadline:deadline()});
-    return {...tx,exp:'probe live: leg1 ≈'+pr.q1.toString()+' USDC, leg2 butuh ≈'+pr.consumed2.toString()+' USDC, biaya v4 ≈'+pr.aaplCost.toString()+' raw AAPLc; minOut leg1 '+minOut1.toString()+', inMax leg2 '+inMax2.toString()+'; target 11.500 OUTBRAIN',
-      reads:[balCall(OUTBRAIN),balCall(AAPL),balCall(USDC),viewCall(CLONE,'0x3a98ef39'),viewCall(CLONE,'0x174924f8')],
-      describe:(pre,post)=>'OUTBRAIN '+fmtTok(pre.out,18)+' → '+fmtTok(post[0],18)+' · AAPLc '+pre.aapl.toString()+' → '+post[1].toString()+' · USDC '+pre.usdc.toString()+' → '+post[2].toString()+' · totalShares '+post[3].toString()+' · pot '+post[4].toString()};
-  },
-  after:async()=>{
-    S.bals.out=await bal(OUTBRAIN);
-    if(S.bals.out>=BUY_OUT)log('✅ OUTBRAIN = 11.500 — sole eligible holder. Langsung claim (langkah 2).');
-    else if(S.bals.out>=MIN_HOLD)log('⚠ OUTBRAIN '+fmtTok(S.bals.out,18)+' (≥10.000, eligible tapi di bawah target) — claim tetap bisa, periksa pot sebelum lanjut.');
-    else{skipped.add(2);log('❌ OUTBRAIN '+fmtTok(S.bals.out,18)+' < 10.000 — TIDAK eligible. Mode darurat: claim dilewati, jual balik via langkah 3–5 lalu exit 6–10.');}
-  }},
- {id:2,t:'Claim: allocateAndWithdrawDividendsFor(7672, false)',
-  build:async()=>({...buildTx2(),exp:'pot → AAPLc ke 7672 (ekspektasi ±146.304 raw)',
-    reads:[balCall(AAPL),viewCall(CLONE,'0x174924f8')],
-    describe:(pre,post)=>'AAPLc '+pre.aapl.toString()+' → '+post[0].toString()+' (Δ +'+(post[0]-pre.aapl).toString()+') · pot → '+post[1].toString()}),
-  after:async()=>{
-    const now=await bal(AAPL);
-    if(S.aaplBeforeClaim!==null){S.claimDelta=now-S.aaplBeforeClaim;
-      if(S.claimDelta>=140000n)log('✅ Claim mendarat: +'+S.claimDelta.toString()+' raw AAPLc.');
-      else log('❌ Claim hanya +'+S.claimDelta.toString()+' raw (< 140.000) — STOP. Jangan jual OUTBRAIN dulu; verifikasi claim/pot. Langkah 5 diblokir sampai override.');}
-    S.bals.aapl=now;
-  }},
- {id:3,t:'Approve OUTBRAIN → Permit2 (MAX)',
-  build:async()=>({to:OUTBRAIN,data:approveData(PERMIT2,MAXU),exp:'approve MAX',reads:[allowCall(OUTBRAIN,PERMIT2)],describe:(pre,post)=>'allowance → '+(post[0]===MAXU?'MAX':post[0].toString())})},
- {id:4,t:'Permit2 approve OUTBRAIN → Universal Router',
-  build:async()=>({to:PERMIT2,data:p2ApproveData(OUTBRAIN,UR),exp:'izin MAX160, expiry MAX48',reads:[p2AllowCall(OUTBRAIN)],describe:(pre,post)=>'Permit2 amount → '+post[0].toString()})},
- {id:5,t:'Jual OUTBRAIN → AAPLc (v4 exactIn)',
-  gate:()=>!(S.claimDelta!==null&&S.claimDelta<140000n&&!claimOverride),
-  build:async()=>{
-    const amt=await bal(OUTBRAIN);
-    if(amt===0n)throw new Error('Saldo OUTBRAIN 0 — tidak ada yang dijual');
-    let exp=null;
-    try{const pre=await bal(AAPL);const c=await simCalls([{from:W7672,to:UR,data:buildTx5({amt,minOut:0n,deadline:deadline()}).data},balCall(AAPL)]);if(c[0].status==='0x1')exp=BigInt(c[1].returnData)-pre;}catch(e){}
-    let minOut=scaleFloor(13300n,amt,BUY_OUT);
-    if(exp!==null)minOut=maxB(minOut,exp*95n/100n);
-    const tx=buildTx5({amt,minOut,deadline:deadline()});
-    return {...tx,exp:'jual '+fmtTok(amt,18)+' OUTBRAIN'+(exp!==null?' ≈ +'+exp.toString()+' raw AAPLc':'')+', minOut '+minOut.toString(),
-      reads:[balCall(AAPL),balCall(OUTBRAIN)],describe:(pre,post)=>'AAPLc '+pre.aapl.toString()+' → '+post[0].toString()+' · OUTBRAIN → '+fmtTok(post[1],18)};
-  }},
- {id:6,t:'Approve AAPLc → Permit2 (MAX)',
+ {id:1,t:'Approve AAPLc → Permit2 (MAX)',
+  satisfied:()=>S.allow.aaplP2>=S.bals.aapl&&S.bals.aapl>0n,
+  satNote:()=>'allowance AAPLc→Permit2 sudah cukup ('+(S.allow.aaplP2===MAXU?'MAX':S.allow.aaplP2.toString())+')',
   build:async()=>({to:AAPL,data:approveData(PERMIT2,MAXU),exp:'approve MAX',reads:[allowCall(AAPL,PERMIT2)],describe:(pre,post)=>'allowance → '+(post[0]===MAXU?'MAX':post[0].toString())})},
- {id:7,t:'Permit2 approve AAPLc → Universal Router',
+ {id:2,t:'Permit2 approve AAPLc → Universal Router',
+  satisfied:()=>S.allow.p2AaplAmt>=S.bals.aapl&&S.bals.aapl>0n&&S.allow.p2AaplExp>BigInt(Math.floor(Date.now()/1000))+3600n,
+  satNote:()=>'Permit2 AAPLc→UR sudah cukup (amount '+(S.allow.p2AaplAmt===MAX160?'MAX160':S.allow.p2AaplAmt.toString())+')',
   build:async()=>({to:PERMIT2,data:p2ApproveData(AAPL,UR),exp:'izin MAX160, expiry MAX48',reads:[p2AllowCall(AAPL)],describe:(pre,post)=>'Permit2 amount → '+post[0].toString()})},
- {id:8,t:'Approve USDC → Permit2 (MAX)',
+ {id:3,t:'Approve USDC → Permit2 (MAX)',
+  satisfied:()=>S.allow.usdcP2>=usdcNeed()&&S.bals.aapl>0n,
+  satNote:()=>'allowance USDC→Permit2 sudah cukup ('+(S.allow.usdcP2===MAXU?'MAX':S.allow.usdcP2.toString())+')',
   build:async()=>({to:USDC,data:approveData(PERMIT2,MAXU),exp:'approve MAX',reads:[allowCall(USDC,PERMIT2)],describe:(pre,post)=>'allowance → '+(post[0]===MAXU?'MAX':post[0].toString())})},
- {id:9,t:'Permit2 approve USDC → Universal Router',
+ {id:4,t:'Permit2 approve USDC → Universal Router',
+  satisfied:()=>S.allow.p2UsdcAmt>=usdcNeed()&&S.bals.aapl>0n&&S.allow.p2UsdcExp>BigInt(Math.floor(Date.now()/1000))+3600n,
+  satNote:()=>'Permit2 USDC→UR sudah cukup (amount '+(S.allow.p2UsdcAmt===MAX160?'MAX160':S.allow.p2UsdcAmt.toString())+')',
   build:async()=>({to:PERMIT2,data:p2ApproveData(USDC,UR),exp:'izin MAX160, expiry MAX48',reads:[p2AllowCall(USDC)],describe:(pre,post)=>'Permit2 amount → '+post[0].toString()})},
- {id:10,t:'Exit: AAPLc → USDC → ETH (unwrap ke 7672)',
+ {id:5,t:'Exit: jual semua AAPLc → USDC → ETH (unwrap ke 7672)',
   build:async()=>{
-    const aaplIn=await bal(AAPL); const usdcBal=await bal(USDC);
-    if(aaplIn===0n)throw new Error('Saldo AAPLc 0 — tidak ada yang di-exit');
-    // probe live: leg1 (minOut 0) lalu leg2 atas USDC hasil leg1, dalam satu eth_simulateV1
+    S.bals.aapl=await bal(AAPL); S.bals.usdc=await bal(USDC); S.bals.eth=BigInt(await rpc('eth_getBalance',[W7672,'latest']));
+    if(S.bals.aapl===0n)throw new Error('Saldo AAPLc 0 — exit sudah selesai');
+    await probeExit();
+    const p=S.probe;
+    const tx=buildExit({aaplIn:p.aaplIn,minOut3:p.minOut3,usdcIn:p.usdcIn,minOut4:p.minOut4,deadline:deadline()});
+    return {...tx,exp:'probe live: leg1 ≈'+p.exp3.toString()+' USDC, leg2 ≈'+fmtEth(p.exp4u)+' ETH; jual '+p.aaplIn.toString()+' raw AAPLc, minOut leg1 '+p.minOut3.toString()+' USDC; leg2 '+p.usdcIn.toString()+' USDC → min '+fmtEth(p.minOut4)+' ETH; net estimasi '+(S.netEstWei>=0n?'+':'')+fmtEth(S.netEstWei)+' ETH ('+fmtUsd(Number(S.netEstWei)/1e18*S.ethUsd)+'), sisa dust ≈'+p.dustEst.toString()+' USDC',
+      reads:[ethCall(),balCall(AAPL),balCall(USDC)],describe:(pre,post)=>'ETH '+fmtEth(pre.eth)+' → '+fmtEth(post[0])+' · AAPLc → '+post[1].toString()+' · sisa USDC '+post[2].toString()};
+  },
+  after:async(rc)=>{
+    const ethNow=BigInt(await rpc('eth_getBalance',[W7672,'latest']));
+    const usdcNow=await bal(USDC);
+    if(S.ethBeforeExit!==null){
+      const gasCost=BigInt(rc.gasUsed)*BigInt(rc.effectiveGasPrice||'0x0');
+      const net=ethNow-S.ethBeforeExit;
+      log('EXIT SELESAI. ETH '+fmtEth(S.ethBeforeExit)+' → '+fmtEth(ethNow)+' (net sesudah gas: '+(net>=0n?'+':'')+fmtEth(net)+' ETH ≈ '+fmtUsd(Number(net)/1e18*S.ethUsd)+'; gas tx ini '+fmtEth(gasCost)+' ETH). Sisa USDC dust '+usdcNow.toString()+' ('+fmtUsd(Number(usdcNow)/1e6)+') — ambil lewat langkah 6 (opsional) kalau mau.');
+    }else log('EXIT SELESAI. ETH akhir: '+fmtEth(ethNow)+'. Sisa USDC dust '+usdcNow.toString()+'.');
+  }},
+ {id:6,t:'(OPSIONAL) Sweep sisa USDC → ETH',optional:true,
+  build:async()=>{
+    const usdcBal=await bal(USDC);
+    if(usdcBal===0n)throw new Error('Tidak ada sisa USDC — sweep tidak perlu');
     const eth0=BigInt(await rpc('eth_getBalance',[W7672,'latest']));
-    const leg1=urExecute('00',[v3In(W7672,aaplIn,0n,path3(AAPL,3000,USDC),true)],deadline());
-    const c1=await simCalls([{from:W7672,to:UR,data:leg1},balCall(USDC)]);
-    if(c1[0].status!=='0x1')throw new Error('probe leg AAPLc→USDC revert — jangan kirim');
-    const exp3=BigInt(c1[1].returnData)-usdcBal;
-    const usdcAvail=usdcBal+exp3;
-    const leg2=urExecute('000c',[v3In(ADDR_THIS,usdcAvail,0n,path3(USDC,500,WETH),true),unwrapWeth(W7672,0n)],deadline());
-    const c2=await simCalls([{from:W7672,to:UR,data:leg1},{from:W7672,to:UR,data:leg2},ethCall()]);
-    if(c2[0].status!=='0x1'||c2[1].status!=='0x1')throw new Error('probe leg USDC→ETH revert — jangan kirim');
-    const exp4=BigInt(c2[2].returnData)-eth0;
-    const minOut3=maxB(scaleFloor(510000n,aaplIn,159000n),exp3*95n/100n);
-    const usdcIn=usdcBal+minOut3;
-    const minOut4=maxB(scaleFloor(390000000000000n,usdcIn,520000n),exp4*usdcIn/usdcAvail*95n/100n);
-    const tx=buildTx10({aaplIn,minOut3,usdcIn,minOut4,deadline:deadline()});
-    return {...tx,exp:'probe live: leg1 ≈'+exp3.toString()+' USDC, leg2 ≈'+fmtEth(exp4)+' ETH; jual '+aaplIn.toString()+' raw AAPLc, minOut leg1 '+minOut3.toString()+' USDC; leg2 '+usdcIn.toString()+' USDC → min '+fmtEth(minOut4)+' ETH',
-      reads:[ethCall(),balCall(AAPL),balCall(USDC)],describe:(pre,post)=>'ETH '+fmtEth(pre.eth)+' → '+fmtEth(post[0])+' · sisa AAPLc '+post[1].toString()+' · sisa USDC '+post[2].toString()};
+    const gp=BigInt(await rpc('eth_gasPrice',[]));
+    const probe=buildSweep({usdcIn:usdcBal,minOut:0n,deadline:deadline()});
+    const c=await simCalls([{from:W7672,to:UR,data:probe.data},ethCall()]);
+    if(c[0].status!=='0x1')throw new Error('probe sweep revert — jangan kirim');
+    const ethOut=BigInt(c[1].returnData)-eth0;
+    const gasEst=(BigInt(c[0].gasUsed)+21000n)*gp;
+    if(ethOut<=gasEst)throw new Error('dust '+usdcBal.toString()+' USDC (≈'+fmtUsd(Number(ethOut)/1e18*S.ethUsd)+') tidak nutup gas (≈'+fmtUsd(Number(gasEst)/1e18*S.ethUsd)+') — lewati saja langkah ini');
+    const minOut=floorCap(0n,ethOut);
+    const tx=buildSweep({usdcIn:usdcBal,minOut,deadline:deadline()});
+    return {...tx,exp:'sweep '+usdcBal.toString()+' USDC → ≈'+fmtEth(ethOut)+' ETH (min '+fmtEth(minOut)+'), gas ≈'+fmtEth(gasEst)+' ETH, net ≈ +'+fmtUsd(Number(ethOut-gasEst)/1e18*S.ethUsd),
+      reads:[ethCall(),balCall(USDC)],describe:(pre,post)=>'ETH '+fmtEth(pre.eth)+' → '+fmtEth(post[0])+' · USDC → '+post[1].toString()};
   },
   after:async()=>{
     const ethNow=BigInt(await rpc('eth_getBalance',[W7672,'latest']));
-    if(S.ethStart!==null){const net=ethNow-S.ethStart;log('SELESAI. ETH '+fmtEth(S.ethStart)+' → '+fmtEth(ethNow)+' (net sesudah gas: '+(net>=0n?'+':'')+fmtEth(net)+' ETH). Sisa dust AAPLc/USDC di wallet adalah bonus ±$0.021.');}
-    else log('SELESAI. ETH akhir: '+fmtEth(ethNow));
+    log('SWEEP SELESAI. ETH akhir: '+fmtEth(ethNow)+'. Semua beres — AAPLc 0, USDC 0.');
   }}
 ];
-function prevDone(id){
-  for(let i=id-1;i>=1;i--){if(done.has(i)||skipped.has(i))return true; if(i===1)return false;}
+function isSat(st){return st.satisfied&&st.satisfied();}
+function prevOk(id){
+  for(const st of STEPS){if(st.id>=id)break;if(!(done.has(st.id)||skipped.has(st.id)||isSat(st)))return false;}
   return true;
 }
 function stepEnabled(st){
-  if(done.has(st.id)||skipped.has(st.id))return false;
-  if(st.id>1&&!prevDone(st.id))return false;
-  if(st.buy&&buyBlockers().length)return false;
-  if(st.gate&&!st.gate())return false;
+  if(done.has(st.id)||skipped.has(st.id)||isSat(st))return false;
+  if(exitSelesaiState())return false;
+  if(aaplHabisTengahSesi()&&st.id!==6)return false;
+  if(st.id===6&&!(done.has(5)||aaplHabisTengahSesi()))return false;
+  if(!prevOk(st.id))return false;
+  if(gasKurang())return false;
+  if(st.id===5&&netNegatif())return false;
   return true;
 }
+function sendReady(){return !!acct&&acct.toLowerCase()===W7672&&chainOk;}
 function renderSteps(){
+  const sr=sendReady();
   document.getElementById('steps').innerHTML=STEPS.map(st=>{
-    const isDone=done.has(st.id), isSkip=skipped.has(st.id), en=stepEnabled(st);
+    const isDone=done.has(st.id), isSkip=skipped.has(st.id), sat=isSat(st)&&!isDone, en=stepEnabled(st);
     let note='';
-    if(isSkip)note='<div class="bad small">DILEWATI (mode darurat)</div>';
-    else if(st.buy&&buyBlockers().length)note='<div class="bad small">DIBLOKIR pre-flight: '+buyBlockers().join('; ')+'</div>';
-    else if(st.id===5&&st.gate&&!st.gate()&&prevDone(5))note='<div class="bad small">DIBLOKIR: claim &lt; 140.000 raw. Verifikasi dulu, lalu centang override di bawah kalau tetap lanjut.</div><label><input type="checkbox" id="override5" '+(claimOverride?'checked':'')+'> Saya paham risikonya, lanjut jual</label>';
-    return '<div class="card step '+(isDone?'ok':(en?'act':''))+'"><b>Langkah '+st.id+': '+st.t+'</b> '+(isDone?'<span class="done">✅</span>':'')+
+    if(sat)note='<div class="done small">✅ DILEWATI OTOMATIS — '+st.satNote()+'</div>';
+    else if(isSkip)note='<div class="small">Dilewati (opsional).</div>';
+    else if(exitSelesaiState())note='<div class="bad small">DIBLOKIR: exit sudah selesai (AAPLc 0).</div>';
+    else if(aaplHabisTengahSesi()&&st.id!==6)note='<div class="bad small">DIBLOKIR: AAPLc sudah 0.</div>';
+    else if(gasKurang())note='<div class="bad small">DIBLOKIR: ETH tidak cukup buat gas.</div>';
+    else if(st.id===5&&netNegatif())note='<div class="bad small">DIBLOKIR: net estimasi ≤ 0 (gas kemahalan).</div>';
+    const showBtns=!isDone&&!isSkip&&!sat;
+    return '<div class="card step '+((isDone||sat)?'ok':(en?'act':''))+'"><b>Langkah '+st.id+': '+st.t+'</b> '+((isDone||sat)?'<span class="done">✅</span>':'')+
     '<div class="small" id="exp-'+st.id+'">'+(simOk[st.id]?('Simulasi OK — '+simOk[st.id].exp+'<br>'+simOk[st.id].desc):'')+'</div>'+note+
-    '<button class="sec" data-sim="'+st.id+'" '+(!en||busy?'disabled':'')+'>Simulasi</button>'+
-    '<button data-send="'+st.id+'" '+(!en||busy||!simOk[st.id]?'disabled':'')+'>Kirim</button></div>';
+    (showBtns?('<button class="sec" data-sim="'+st.id+'" '+(!en||busy?'disabled':'')+'>Simulasi</button>'+
+    (!sr?'<div class="wait small">Kirim terkunci: connect wallet 7672 di chain Base dulu (tombol Connect di atas).</div>':'')+'<button data-send="'+st.id+'" '+(!en||busy||!simOk[st.id]||!sr?'disabled':'')+'>Kirim</button>'+
+    (st.optional?'<button class="sec" data-skip="'+st.id+'" '+(busy?'disabled':'')+'>Lewati</button>':'')):'')+'</div>';
   }).join('');
   document.querySelectorAll('[data-sim]').forEach(b=>b.onclick=()=>doSim(+b.dataset.sim));
   document.querySelectorAll('[data-send]').forEach(b=>b.onclick=()=>doSend(+b.dataset.send));
-  const ov=document.getElementById('override5');
-  if(ov)ov.onchange=()=>{claimOverride=ov.checked;renderVerdict();renderSteps();};
+  document.querySelectorAll('[data-skip]').forEach(b=>b.onclick=()=>{skipped.add(+b.dataset.skip);delete simOk[+b.dataset.skip];log('Langkah '+b.dataset.skip+' dilewati (opsional).');renderVerdict();renderSteps();});
 }
-async function snapshot(){return {eth:BigInt(await rpc('eth_getBalance',[W7672,'latest'])),aapl:await bal(AAPL),usdc:await bal(USDC),out:await bal(OUTBRAIN)};}
+async function snapshot(){return {eth:BigInt(await rpc('eth_getBalance',[W7672,'latest'])),aapl:await bal(AAPL),usdc:await bal(USDC)};}
 async function doSim(id){
   const st=STEPS.find(s=>s.id===id);
   if(busy)return; busy=true; renderSteps();
@@ -294,8 +295,9 @@ async function doSim(id){
     const c=await simCalls([txCall,...(tx.reads||[])]);
     if(c[0].status!=='0x1'){const em=(c[0].error&&c[0].error.message)||'revert';throw new Error('simulasi revert: '+em);}
     const post=(tx.reads||[]).map((_,i)=>{const rd=c[i+1].returnData;return rd&&rd!=='0x'?word(rd,0):0n;});
+    if(id===5&&post[1]!==0n)throw new Error('simulasi exit menyisakan AAPLc '+post[1].toString()+' — jangan kirim');
     const desc=tx.describe?tx.describe(pre,post):'';
-    simOk[id]={tx,exp:tx.exp,desc};
+    simOk[id]={tx,exp:tx.exp,desc,builtAt:Date.now()};
     log('Langkah '+id+' simulasi OK — '+tx.exp+(desc?' | '+desc:''));
   }catch(e){delete simOk[id];log('Langkah '+id+' simulasi GAGAL: '+e.message+' — jangan kirim. Refresh pre-flight lalu coba lagi.');}
   busy=false; renderSteps();
@@ -303,12 +305,13 @@ async function doSim(id){
 async function doSend(id){
   const st=STEPS.find(s=>s.id===id);
   if(busy||!simOk[id])return;
-  if(!acct){alert('Connect dulu');return;}
-  if(acct.toLowerCase()!==W7672){alert('Wallet salah — harus 7672 ('+W7672+')');return;}
+  if(Date.now()-simOk[id].builtAt>480000){log('Langkah '+id+': simulasi sudah >8 menit (deadline tx mau lewat) — simulasi ulang dulu.');delete simOk[id];renderSteps();return;}
+  if(!acct){log('Kirim diblokir: belum connect. Klik Connect Wallet (Base).');setChainStatus('Belum connect — klik Connect Wallet (Base).','wait');return;}
+  if(acct.toLowerCase()!==W7672){log('Kirim diblokir: wallet terhubung bukan 7672. Ganti akun di Bitget ke 7672 ('+W7672+').');return;}
+  if(!chainOk){log('Chain bukan Base — mencoba switch…');await ensureBase();if(!chainOk){log('Kirim diblokir: chain belum Base.');return;}}
   busy=true; renderSteps();
   try{
-    if(id===1)S.ethStart=BigInt(await rpc('eth_getBalance',[W7672,'latest']));
-    if(id===2)S.aaplBeforeClaim=await bal(AAPL);
+    if(id===5)S.ethBeforeExit=BigInt(await rpc('eth_getBalance',[W7672,'latest']));
     const tx=simOk[id].tx;
     const params={from:acct,to:tx.to,data:tx.data}; if(tx.value)params.value=tx.value;
     const hash=await window.ethereum.request({method:'eth_sendTransaction',params:[params]});
@@ -321,23 +324,45 @@ async function doSend(id){
   }catch(e){log('Langkah '+id+' batal/gagal: '+e.message);}
   busy=false; await refresh();
 }
+function setChainStatus(msg,cls){const el=document.getElementById('chain-status');el.textContent=msg;el.className='small '+(cls||'');}
+function renderAcct(){document.getElementById('acct').textContent=acct?(acct+(acct.toLowerCase()===W7672?' ✅ 7672':' ⚠ BUKAN 7672 — Kirim diblokir')):'';}
 async function ensureBase(){
-  try{await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x2105'}]});}catch(e){log('Gagal switch ke Base: '+e.message);}
+  if(!window.ethereum){setChainStatus('Wallet tidak terdeteksi — buka halaman ini di browser Bitget / wallet dengan provider EIP-1193.','bad');return;}
+  try{
+    await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x2105'}]});
+  }catch(e){
+    if(e&&(e.code===4902||/4902|unrecognized|not.*added|unknown chain/i.test(e.message||''))){
+      try{
+        await window.ethereum.request({method:'wallet_addEthereumChain',params:[{chainId:'0x2105',chainName:'Base',rpcUrls:['https://mainnet.base.org'],nativeCurrency:{name:'Ether',symbol:'ETH',decimals:18},blockExplorerUrls:['https://basescan.org']}]});
+        await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x2105'}]});
+      }catch(e2){setChainStatus('Gagal menambahkan/switch ke Base: '+(e2.message||e2)+' — tambahkan Base manual di Bitget lalu klik Connect lagi.','bad');}
+    }else if(e&&e.code===4001){
+      setChainStatus('Switch ke Base ditolak di wallet — klik Connect lagi dan setujui switch ke Base.','wait');
+    }else{
+      setChainStatus('Gagal switch ke Base: '+((e&&e.message)||e)+' — klik Connect lagi.','bad');
+    }
+  }
   const cid=await window.ethereum.request({method:'eth_chainId'}).catch(()=>null);
-  if(cid!=='0x2105')log('⚠ Chain bukan Base (0x2105) — switch manual di wallet sebelum kirim tx.');
+  chainOk=(cid==='0x2105');
+  if(chainOk)setChainStatus('Chain: Base (0x2105) ✅'+(acct&&acct.toLowerCase()===W7672?' — wallet 7672 siap.':' — connect/ganti akun ke 7672 untuk membuka Kirim.'),'ready');
+  else setChainStatus('Chain sekarang '+(cid||'tidak terbaca')+' — bukan Base. Klik Connect untuk switch otomatis ke Base.','bad');
+  renderSteps();
 }
 document.getElementById('connect').onclick=async()=>{
-  const a=await window.ethereum.request({method:'eth_requestAccounts'});acct=a[0];
-  document.getElementById('acct').textContent=acct+(acct.toLowerCase()===W7672?' ✅ 7672':' ⚠ BUKAN 7672 — Kirim diblokir');
-  await ensureBase();
-  refresh();
+  if(!window.ethereum){setChainStatus('Wallet tidak terdeteksi — buka halaman ini di browser Bitget / wallet dengan provider EIP-1193.','bad');return;}
+  try{
+    const a=await window.ethereum.request({method:'eth_requestAccounts'});acct=a[0]||null;
+    renderAcct();
+    await ensureBase();
+    refresh();
+  }catch(e){setChainStatus('Connect gagal: '+(e.message||e)+' — coba lagi.','bad');}
 };
 if(window.ethereum){
-  window.ethereum.on('accountsChanged',a=>{acct=a[0]||null;document.getElementById('acct').textContent=acct?(acct+(acct.toLowerCase()===W7672?' ✅ 7672':' ⚠ BUKAN 7672 — Kirim diblokir')):'';renderSteps();});
-  window.ethereum.on('chainChanged',()=>{ensureBase();refresh();});
+  window.ethereum.on('accountsChanged',a=>{acct=(a&&a[0])||null;renderAcct();renderSteps();refresh();});
+  window.ethereum.on('chainChanged',cid=>{chainOk=(cid==='0x2105');if(chainOk)setChainStatus('Chain: Base (0x2105) ✅','ready');else setChainStatus('Chain berubah ke '+cid+' — bukan Base. Klik Connect untuk switch otomatis ke Base.','bad');renderSteps();refresh();});
 }
 document.getElementById('refresh').onclick=refresh;
 refresh();
-setInterval(async()=>{try{S.curBlock=parseInt(await rpc('eth_blockNumber',[]),16);document.getElementById('pf-block').textContent=S.curBlock;}catch(e){}},4000);
+setInterval(async()=>{try{S.curBlock=parseInt(await rpc('eth_blockNumber',[]),16);}catch(e){}},4000);
 setInterval(()=>{if(!busy)refresh();},30000);
 </script></body></html>

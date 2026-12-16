@@ -2,8 +2,8 @@
 <title>HENS $RHCD — Tangkap Pot (Robinhood)</title>
 <style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px;padding-bottom:40px}h1{font-size:20px}.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:12px;margin:10px 0}button{background:#f0b90b;color:#111;border:0;border-radius:10px;padding:16px 20px;font-weight:700;font-size:16px;margin:6px 6px 6px 0;cursor:pointer;min-height:56px;touch-action:manipulation}button.sec{background:#2a2f3d;color:#e8eaf0}button:disabled{opacity:.4}.small{font-size:12px;color:#9aa3b2;word-break:break-all}.ready{color:#3ddc84}.wait{color:#f0b90b}.bad{color:#ff5c5c}.done{color:#3ddc84}#log{white-space:pre-wrap;font-size:12px;background:#14171f;padding:10px;border-radius:8px;max-height:300px;overflow:auto}.step{border-left:4px solid #2a2f3d}.step.act{border-left-color:#f0b90b}.step.ok{border-left-color:#3ddc84}table{width:100%;font-size:14px}td{padding:2px 0}</style></head>
 <body><h1>HENS $RHCD — Tangkap Pot (Robinhood Chain)</h1>
-<p>9 langkah berurutan. Langkah 1,3–9 dari wallet <b>7672</b>; langkah 2 (poke/crank) dari wallet <b>659a</b> — ganti akun di wallet pas diminta. Tiap langkah: <b>Simulasi</b> dulu, baru tombol Kirim kebuka. Route crank dibuat ulang otomatis dari pot live setelah buy mendarat (jangan poke sebelum buy). Net target ≈ <b>+$2,12</b> dari modal 0,001 ETH; max loss ≈ −$0,17 kalau crank gagal (jual balik selalu bisa).</p>
-<button id="connect">Connect Wallet (Robinhood)</button> <span id="acct" class="small"></span>
+<p>9 langkah berurutan, <b>semuanya dari wallet 659a</b> (0x659a2192F2DB507C5dEd4a859566699b64846E62, Rabby) — holder sekaligus poke caller, tidak ada ganti-ganti wallet. Tiap langkah: <b>Simulasi</b> dulu, baru tombol Kirim kebuka. Route crank dibuat ulang otomatis dari pot live setelah buy mendarat (jangan poke sebelum buy). Net target ≈ <b>+$2,22</b> dari modal 0,001 ETH (sim fork 659a-penuh 17 Des); max loss ≈ −$0,17 kalau crank gagal (jual balik selalu bisa).</p>
+<button id="connect">Connect Wallet (Robinhood)</button> <span id="acct" class="small"></span> <span id="chainstat" class="small"></span>
 <div id="wallet-hint" class="card" style="display:none"></div>
 <div class="card"><b>Pre-flight (live)</b> <button class="sec" id="refresh" style="min-height:40px;padding:8px 14px">Refresh</button>
 <table>
@@ -12,19 +12,18 @@
 <tr><td>Registrasi MAIN / cooldown</td><td id="pf-reg">…</td></tr>
 <tr><td>Harga Chainlink ETH / AAPL</td><td id="pf-price">…</td></tr>
 <tr><td>Fair AAPL pot ini (≥97% wajib)</td><td id="pf-fair">…</td></tr>
-<tr><td>Saldo 7672: ETH / RHCD / AAPL</td><td id="pf-bal">…</td></tr>
-<tr><td>Withdrawable 7672 (AAPL)</td><td id="pf-wd">…</td></tr>
-<tr><td>Saldo 659a (gas poke)</td><td id="pf-659a">…</td></tr>
+<tr><td>Saldo 659a: ETH / RHCD / AAPL</td><td id="pf-bal">…</td></tr>
+<tr><td>Withdrawable 659a (AAPL)</td><td id="pf-wd">…</td></tr>
+<tr><td>Kebutuhan dana Step 0 (buy+gas live)</td><td id="pf-gas">…</td></tr>
 <tr><td>Blok · timestamp</td><td id="pf-block">…</td></tr>
 </table>
 <div id="pf-verdict"></div>
-<p class="small">Step 0 (manual, sekali saja): kirim <b>0,0001 ETH (Robinhood)</b> dari 7672 ke 659a 0x659a2192F2DB507C5dEd4a859566699b64846E62 untuk gas poke. BUY DIBLOKIR kalau accrued &lt; 0,0012 ETH, eligibleSupply &gt; 0 (rival sudah eligible), atau gas 659a belum cukup. Poke hanya bisa dikirim kalau simulasinya menunjukkan AAPL out ≥ 97% fair Chainlink. Kalau poke gagal 2× setelah buy: pakai Mode Abort, jual balik RHCD (loss ≈ $0,16).</p>
+<p class="small">Step 0 (manual, sekali saja): isi <b>ETH Robinhood Chain</b> ke 659a 0x659a2192F2DB507C5dEd4a859566699b64846E62. Kebutuhan persis dari sim: buy 0,001 ETH + gas 9 langkah ≈0,000028 ETH = <b>≈0,001028 ETH</b> (gas price live dihitung ulang di tabel atas). <b>Rekomendasi: isi ≥0,0012 ETH</b> biar aman dari lonjakan gas. BUY DIBLOKIR kalau accrued &lt; 0,0012 ETH, eligibleSupply &gt; 0 (rival sudah eligible), atau saldo 659a belum cukup buy+gas. Poke hanya bisa dikirim kalau simulasinya menunjukkan AAPL out ≥ 97% fair Chainlink. Kalau poke gagal 2× setelah buy: pakai Mode Abort, jual balik RHCD (loss ≈ $0,16).</p>
 <button class="sec" id="abort" style="min-height:44px;padding:10px 16px">Mode Abort (jual balik saja)</button> <span id="abort-state" class="small"></span>
 </div>
 <div id="steps"></div>
 <div id="log"></div>
 <script>
-const W7672="0x76720cd9fc0a6923236d706de0f0e2700bd50a8e";
 const W659A="0x659a2192F2DB507C5dEd4a859566699b64846E62";
 const RHCD="0x7f67a2080a46e1f4a0f7afb72ab7a0c6eb2fea94";
 const AAPL="0xaF3D76f1834A1d425780943C99Ea8A608f8a93f9";
@@ -40,13 +39,21 @@ const ZERO="0x0000000000000000000000000000000000000000";
 const POOLID="e8632982cf93ec621145db3c402e9365383602d63fea7def02d1278e36622bda";
 const ETHFEED="0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9";
 const AAPLFEED="0x6B22A786bAa607d76728168703a39Ea9C99f2cD0";
+const CHAIN_ID="0x1237";
 const RPCS=["https://rpc.mainnet.chain.robinhood.com"];
 const MAXU=(1n<<256n)-1n, MAX160=(1n<<160n)-1n, P2EXP=(1n<<48n)-1n;
 const BUY_WEI=1000000000000000n, ACC_FLOOR=1200000000000000n, RHCD_FLOOR=85000n*(10n**18n);
+// Floor minOut dari sim fork 659a-penuh 17 Des 2026 (95% hasil sim); runtime minOut = max(floor, 95% sim segar)
+const BUY_MIN_FLOOR=89148628930103727846764n;   // 89.148,63 RHCD (sim: 93.840,66)
+const RHCD_SELL_MIN_FLOOR=839420000000000n;      // 0,00083942 ETH (sim net: 0,0008836)
+const AAPL_SELL_MIN_FLOOR=1703916831718896n;     // 0,00170392 WETH (sim: 0,00179360)
+const TOTAL_GAS=1384784n;                        // total gasUsed 9 langkah di sim fork
 const POKED_TOPIC="0xfb00df68dda0a4e006913af316332d562f86053480f8bff168eeae5fe2b5fb0d";
 const SWAP_TOPIC="0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f";
-let acct=null, busy=false;
-let S={accrued:0n,elig:0n,eth7672:0n,rhcdBal:0n,aaplBal:0n,wethBal:0n,wd:0n,eth659a:0n,gasPrice:0n,blockNum:0,blockTs:0,ethAns:0n,ethDec:8,aaplAns:0n,aaplDec:8,ethAge:0,aaplAge:0,lastPoke:0n,tokenOfOk:false,abort:false,ethStart:null};
+const ERC6909_TRANSFER="0x1b3d7edb2e9c0b0e7c525b20aaaef0f5940d2ed71663c7d39266ecafac728859";
+const TRANSFER_TOPIC="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+let acct=null, chainOk=false, busy=false;
+let S={accrued:0n,elig:0n,eth659a:0n,rhcdBal:0n,aaplBal:0n,wethBal:0n,wd:0n,gasPrice:0n,blockNum:0,blockTs:0,ethAns:0n,ethDec:8,aaplAns:0n,aaplDec:8,ethAge:0,aaplAge:0,lastPoke:0n,tokenOfOk:false,abort:false,ethStart:null};
 const done=new Set();
 const logEl=document.getElementById('log');
 function log(m){logEl.textContent+=m+"\n";logEl.scrollTop=logEl.scrollHeight;}
@@ -103,7 +110,7 @@ function buildRialtoSell(sellAmt,deadline,minBuy){
   const params=wUint(500)+wAddr(WETH)+wAddr(WETH)+wAddr(AAPL);
   const elem=wUint(2)+wAddr(V3POOL)+wAddr(AAPL)+wAddr(WETH)+wUint(sellAmt)+wUint(0)+wUint(1)+wUint(0x100)+wUint(128)+params;
   const actions=wUint(1)+wUint(0x20)+elem;
-  const head=wAddr(AAPL)+wAddr(WETH)+wUint(sellAmt)+wUint(minBuy)+wAddr(W7672)+wUint(deadline)+wAddr(ZERO)+wUint(0)+wUint(0)+wUint(0)+wUint(0)+wUint(0x180);
+  const head=wAddr(AAPL)+wAddr(WETH)+wUint(sellAmt)+wUint(minBuy)+wAddr(W659A)+wUint(deadline)+wAddr(ZERO)+wUint(0)+wUint(0)+wUint(0)+wUint(0)+wUint(0x180);
   return '0x77963966'+head+actions;
 }
 function fairAapl(sell){return sell*S.ethAns*(10n**BigInt(S.aaplDec))/(S.aaplAns*(10n**BigInt(S.ethDec)));}
@@ -112,16 +119,23 @@ function parseSwapAmount0(logs){
   return null;
 }
 function parseEthOut(logs){
-  // ETH net yang benar-benar diterima: log Transfer dari sentinel ETH (0xeeee…), bukan amount0 Swap (gross, sebelum fee hook saat take)
-  for(const l of logs||[]){if(l.address&&l.address.toLowerCase()===SENT.toLowerCase()&&l.topics&&l.topics[0]==='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef')return BigInt(l.data);}
+  // ETH NET yang benar-benar diterima seller (bukan amount0 Swap yang gross):
+  // 1) log Transfer sentinel ETH kalau ada;
+  // 2) amount0 gross − take hook (log ERC6909 Transfer PoolManager, data word1 = fee hook yang diambil saat take);
+  // 3) fallback gross×94% (rasio net/gross terukur di sim fork & tx asli: 0,0008836/0,00094).
+  for(const l of logs||[]){if(l.address&&l.address.toLowerCase()===SENT.toLowerCase()&&l.topics&&l.topics[0]===TRANSFER_TOPIC)return BigInt(l.data);}
   const g=parseSwapAmount0(logs);
-  return g===null?null:g*93n/100n;
+  if(g===null)return null;
+  for(const l of logs||[]){if(l.topics&&l.topics[0]===ERC6909_TRANSFER&&l.data&&l.data.length>=130){const take=word(l.data,1);if(take>0n&&take<g)return g-take;}}
+  return g*94n/100n;
 }
 async function readFeed(f){
   const r=await call(f,'0xfeaf968c');
   const dec=Number(BigInt(await call(f,'0x313ce567')));
   return {ans:sword(r,1),dec,updatedAt:Number(word(r,3))};
 }
+function gasNeedTotal(){return TOTAL_GAS*S.gasPrice;}
+function fundNeed(){return BUY_WEI+gasNeedTotal();}
 function autoMark(){
   if(S.rhcdBal>=1000n*(10n**18n))done.add(1);
   if(S.wd>0n){done.add(1);done.add(2);}
@@ -139,11 +153,10 @@ async function refresh(){
     S.ethAns=ef.ans;S.ethDec=ef.dec;S.aaplAns=af.ans;S.aaplDec=af.dec;
     const blk=await blockNow();S.blockNum=blk.num;S.blockTs=blk.ts;
     S.ethAge=blk.ts-ef.updatedAt;S.aaplAge=blk.ts-af.updatedAt;
-    S.eth7672=await ethBal(W7672);S.rhcdBal=await bal(RHCD,W7672);S.aaplBal=await bal(AAPL,W7672);S.wethBal=await bal(WETH,W7672);
-    S.wd=BigInt(await call(RHCD,'0x0c70754e'+wAddr(W7672)));
-    S.eth659a=await ethBal(W659A);
+    S.eth659a=await ethBal(W659A);S.rhcdBal=await bal(RHCD,W659A);S.aaplBal=await bal(AAPL,W659A);S.wethBal=await bal(WETH,W659A);
+    S.wd=BigInt(await call(RHCD,'0x0c70754e'+wAddr(W659A)));
     S.gasPrice=BigInt(await rpc('eth_gasPrice',[]));
-    if(S.ethStart===null)S.ethStart=S.eth7672;
+    if(S.ethStart===null)S.ethStart=S.eth659a;
     autoMark();
     const ethUsd=Number(S.ethAns)/10**S.ethDec, aaplUsd=Number(S.aaplAns)/10**S.aaplDec;
     const sell0=S.accrued-S.accrued*2n/10000n;
@@ -154,44 +167,42 @@ async function refresh(){
     document.getElementById('pf-reg').textContent=(S.tokenOfOk?'tokenOf = RHCD ✅':'tokenOf BUKAN RHCD ❌')+' · '+(cdLeft>0?'cooldown '+cdLeft+' dtk lagi':'cooldown terbuka');
     document.getElementById('pf-price').textContent='$'+ethUsd.toFixed(2)+' (umur '+S.ethAge+' dtk) / $'+aaplUsd.toFixed(2)+' (umur '+S.aaplAge+' dtk)';
     document.getElementById('pf-fair').textContent=fmtTok(fair,18)+' AAPL (min lolos '+fmtTok(fair*9700n/10000n,18)+')';
-    document.getElementById('pf-bal').textContent=fmtEth(S.eth7672)+' / '+fmtTok(S.rhcdBal,18)+' / '+fmtTok(S.aaplBal,18);
+    document.getElementById('pf-bal').textContent=fmtEth(S.eth659a)+' / '+fmtTok(S.rhcdBal,18)+' / '+fmtTok(S.aaplBal,18);
     document.getElementById('pf-wd').textContent=fmtTok(S.wd,18)+' AAPL';
-    const pokeGasNeed=500000n*S.gasPrice;
-    document.getElementById('pf-659a').textContent=fmtEth(S.eth659a)+' (kebutuhan poke ≈'+fmtEth(pokeGasNeed)+')';
+    document.getElementById('pf-gas').textContent='buy 0,001 + gas '+fmtEth(gasNeedTotal())+' = '+fmtEth(fundNeed())+' (rekomendasi isi ≥0,0012 ETH)';
     document.getElementById('pf-block').textContent=S.blockNum+' · '+S.blockTs;
     const v=document.getElementById('pf-verdict');
     if(!S.tokenOfOk)v.innerHTML='<span class="bad"><b>STOP: RHCD tidak terdaftar di MAIN distributor.</b></span>';
-    else if(done.has(1)&&!done.has(2))v.innerHTML='<span class="ready"><b>Buy sudah mendarat — lanjut langkah 2 (poke dari 659a) SEKARANG, jangan ditunda.</b></span>';
+    else if(done.has(1)&&!done.has(2))v.innerHTML='<span class="ready"><b>Buy sudah mendarat — lanjut langkah 2 (poke) SEKARANG dari 659a, jangan ditunda.</b></span>';
     else if(S.accrued<ACC_FLOOR)v.innerHTML='<span class="bad"><b>ABORT: accrued &lt; 0,0012 ETH — pot terlalu kecil/sudah diambil. BUY DIBLOKIR.</b></span>';
     else if(S.elig>0n)v.innerHTML='<span class="bad"><b>ABORT: eligibleSupply &gt; 0 — rival sudah eligible. BUY DIBLOKIR.</b></span>';
-    else if(S.eth7672<BUY_WEI+200000000000000n)v.innerHTML='<span class="wait"><b>Pot OK, tapi ETH 7672 kurang untuk buy+gas (butuh ≥0,0012 ETH).</b></span>';
-    else if(S.eth659a<pokeGasNeed)v.innerHTML='<span class="wait"><b>Step 0: top up 659a dulu — kirim 0,0001 ETH (Robinhood) dari 7672 ke 659a '+W659A+'. Saldo 659a sekarang '+fmtEth(S.eth659a)+', kebutuhan poke ≈'+fmtEth(pokeGasNeed)+'. BUY DIBLOKIR sampai 659a terisi (buy→poke harus back-to-back).</b></span>';
+    else if(S.eth659a<fundNeed())v.innerHTML='<span class="wait"><b>Step 0: isi ETH Robinhood ke 659a dulu — saldo sekarang '+fmtEth(S.eth659a)+', kebutuhan buy+gas '+fmtEth(fundNeed())+' (rekomendasi ≥0,0012 ETH). BUY DIBLOKIR sampai saldo cukup.</b></span>';
     else if(cdLeft>0)v.innerHTML='<span class="wait"><b>Pot OK, tapi cooldown poke masih '+cdLeft+' detik — tunggu, lalu refresh.</b></span>';
-    else v.innerHTML='<span class="ready"><b>GO — pot '+fmtEth(S.accrued)+', eligibleSupply 0, fair ≈'+fmtTok(fair,18)+' AAPL. Buy lalu poke back-to-back.</b></span>';
+    else v.innerHTML='<span class="ready"><b>GO — pot '+fmtEth(S.accrued)+', eligibleSupply 0, fair ≈'+fmtTok(fair,18)+' AAPL. Buy lalu poke back-to-back dari 659a.</b></span>';
     renderSteps();
   }catch(e){log('Refresh gagal: '+e.message);}
 }
 const STEPS=[
- {id:1,wallet:W7672,wname:'7672',t:'Beli RHCD (0,001 ETH → RHCD)',buy:true,
+ {id:1,wallet:W659A,wname:'659a',t:'Beli RHCD (0,001 ETH → RHCD)',buy:true,
   build:async()=>{
     const blk=await blockNow();const dl=blk.ts+3600;
-    const before=await bal(RHCD,W7672);
-    const sim=await simulateV1([{from:W7672,to:UR,data:urV4(true,BUY_WEI,0n,ZERO,RHCD,dl),value:'0x'+BUY_WEI.toString(16),gas:'0x2dc6c0'},{from:W7672,to:RHCD,data:'0x70a08231'+wAddr(W7672)}]);
+    const before=await bal(RHCD,W659A);
+    const sim=await simulateV1([{from:W659A,to:UR,data:urV4(true,BUY_WEI,0n,ZERO,RHCD,dl),value:'0x'+BUY_WEI.toString(16),gas:'0x2dc6c0'},{from:W659A,to:RHCD,data:'0x70a08231'+wAddr(W659A)}]);
     if(sim[0].status!=='0x1')throw new Error('sim buy revert');
     const expected=BigInt(sim[1].returnData)-before;
     if(expected<RHCD_FLOOR)throw new Error('quote '+fmtTok(expected,18)+' RHCD < 85.000 — abort');
-    const minOut=expected*95n/100n;
+    const minOut=expected*95n/100n>BUY_MIN_FLOOR?expected*95n/100n:BUY_MIN_FLOOR;
     return {to:UR,data:urV4(true,BUY_WEI,minOut,ZERO,RHCD,dl),value:BUY_WEI,exp:'≈'+fmtTok(expected,18)+' RHCD, minOut '+fmtTok(minOut,18),expected,minOut};
   },
   verify:async(tx)=>{
-    const before=await bal(RHCD,W7672);
-    const sim=await simulateV1([{from:W7672,to:UR,data:tx.data,value:'0x'+BUY_WEI.toString(16),gas:'0x2dc6c0'},{from:W7672,to:RHCD,data:'0x70a08231'+wAddr(W7672)}]);
+    const before=await bal(RHCD,W659A);
+    const sim=await simulateV1([{from:W659A,to:UR,data:tx.data,value:'0x'+BUY_WEI.toString(16),gas:'0x2dc6c0'},{from:W659A,to:RHCD,data:'0x70a08231'+wAddr(W659A)}]);
     if(sim[0].status!=='0x1')throw new Error('sim buy (minOut) revert');
     const got=BigInt(sim[1].returnData)-before;
     if(got<tx.minOut)throw new Error('sim out '+fmtTok(got,18)+' < minOut');
     return 'buy sim OK: '+fmtTok(got,18)+' RHCD (gas '+parseInt(sim[0].gasUsed,16)+')';
   },
-  after:async()=>{await refresh();log('RHCD sekarang '+fmtTok(S.rhcdBal,18)+', eligibleSupply '+fmtTok(S.elig,18)+'. LANGSUNG langkah 2 (poke) — ganti akun ke 659a.');}},
+  after:async()=>{await refresh();log('RHCD sekarang '+fmtTok(S.rhcdBal,18)+', eligibleSupply '+fmtTok(S.elig,18)+'. LANGSUNG langkah 2 (poke) dari 659a yang sama.');}},
  {id:2,wallet:W659A,wname:'659a',t:'Poke / crank (route dibuat ulang dari pot live)',
   build:async()=>{
     const acc=await accruedNow();
@@ -213,79 +224,78 @@ const STEPS=[
     const pct=fair>0n?(Number(out)/Number(fair)*100).toFixed(2):'—';
     return 'poke sim OK: AAPL out '+fmtTok(out,18)+' = '+pct+'% fair (gas '+parseInt(c.gasUsed,16)+')';
   },
-  after:async()=>{await refresh();log('Poke mendarat. Withdrawable 7672: '+fmtTok(S.wd,18)+' AAPL. Lanjut claim (langkah 3, akun 7672).');}},
- {id:3,wallet:W7672,wname:'7672',t:'Claim AAPL',
+  after:async()=>{await refresh();log('Poke mendarat. Withdrawable 659a: '+fmtTok(S.wd,18)+' AAPL. Lanjut claim (langkah 3).');}},
+ {id:3,wallet:W659A,wname:'659a',t:'Claim AAPL',
   build:async()=>{
-    const wd=BigInt(await call(RHCD,'0x0c70754e'+wAddr(W7672)));
+    const wd=BigInt(await call(RHCD,'0x0c70754e'+wAddr(W659A)));
     if(wd===0n)throw new Error('withdrawable 0 — belum ada yang bisa di-claim');
     return {to:RHCD,data:'0x4e71d92d',exp:'claim '+fmtTok(wd,18)+' AAPL',wd};
   },
   verify:async(tx)=>{
-    const before=await bal(AAPL,W7672);
-    const sim=await simulateV1([{from:W7672,to:RHCD,data:tx.data,gas:'0x2dc6c0'},{from:W7672,to:AAPL,data:'0x70a08231'+wAddr(W7672)}]);
+    const before=await bal(AAPL,W659A);
+    const sim=await simulateV1([{from:W659A,to:RHCD,data:tx.data,gas:'0x2dc6c0'},{from:W659A,to:AAPL,data:'0x70a08231'+wAddr(W659A)}]);
     if(sim[0].status!=='0x1')throw new Error('claim sim revert');
     const got=BigInt(sim[1].returnData)-before;
     if(got===0n)throw new Error('claim sim tidak memindahkan AAPL');
     return 'claim sim OK: +'+fmtTok(got,18)+' AAPL (gas '+parseInt(sim[0].gasUsed,16)+')';
   },
-  after:async()=>{await refresh();log('AAPL di 7672: '+fmtTok(S.aaplBal,18)+'. Lanjut jual balik RHCD (langkah 4–6).');}},
- {id:4,wallet:W7672,wname:'7672',t:'Approve RHCD → Permit2',
+  after:async()=>{await refresh();log('AAPL di 659a: '+fmtTok(S.aaplBal,18)+'. Lanjut jual balik RHCD (langkah 4–6).');}},
+ {id:4,wallet:W659A,wname:'659a',t:'Approve RHCD → Permit2',
   build:async()=>({to:RHCD,data:approveData(P2,MAXU),exp:'approve MAX'}),
-  verify:async(tx)=>{await call(tx.to,tx.data,W7672);return 'approve sim OK';}},
- {id:5,wallet:W7672,wname:'7672',t:'Permit2 approve RHCD → Universal Router',
-  build:async()=>{const b=await bal(RHCD,W7672);if(b===0n)throw new Error('saldo RHCD 0');return {to:P2,data:p2ApproveData(RHCD,UR,b),exp:'izin '+fmtTok(b,18)+' RHCD'};},
-  verify:async(tx)=>{await call(tx.to,tx.data,W7672);return 'permit2 approve sim OK';}},
- {id:6,wallet:W7672,wname:'7672',t:'Jual balik RHCD → ETH',
+  verify:async(tx)=>{await call(tx.to,tx.data,W659A);return 'approve sim OK';}},
+ {id:5,wallet:W659A,wname:'659a',t:'Permit2 approve RHCD → Universal Router',
+  build:async()=>{const b=await bal(RHCD,W659A);if(b===0n)throw new Error('saldo RHCD 0');return {to:P2,data:p2ApproveData(RHCD,UR,b),exp:'izin '+fmtTok(b,18)+' RHCD'};},
+  verify:async(tx)=>{await call(tx.to,tx.data,W659A);return 'permit2 approve sim OK';}},
+ {id:6,wallet:W659A,wname:'659a',t:'Jual balik RHCD → ETH',
   build:async()=>{
-    const b=await bal(RHCD,W7672);if(b===0n)throw new Error('saldo RHCD 0');
+    const b=await bal(RHCD,W659A);if(b===0n)throw new Error('saldo RHCD 0');
     const blk=await blockNow();const dl=blk.ts+3600;
-    const sim=await simulateV1([{from:W7672,to:UR,data:urV4(false,b,0n,RHCD,ZERO,dl),gas:'0x2dc6c0'}]);
+    const sim=await simulateV1([{from:W659A,to:UR,data:urV4(false,b,0n,RHCD,ZERO,dl),gas:'0x2dc6c0'}]);
     if(sim[0].status!=='0x1')throw new Error('sim jual RHCD revert');
     const expected=parseEthOut(sim[0].logs);
     if(expected===null||expected<=0n)throw new Error('ETH out tidak terbaca dari sim');
-    const minOut=expected*95n/100n;
-    return {to:UR,data:urV4(false,b,minOut,RHCD,ZERO,dl),exp:'jual '+fmtTok(b,18)+' RHCD ≈'+fmtEth(expected)+', minOut '+fmtEth(minOut),expected,minOut,amt:b};
+    const minOut=expected*95n/100n>RHCD_SELL_MIN_FLOOR?expected*95n/100n:RHCD_SELL_MIN_FLOOR;
+    return {to:UR,data:urV4(false,b,minOut,RHCD,ZERO,dl),exp:'jual '+fmtTok(b,18)+' RHCD ≈'+fmtEth(expected)+' (net), minOut '+fmtEth(minOut),expected,minOut,amt:b};
   },
   verify:async(tx)=>{
-    const sim=await simulateV1([{from:W7672,to:UR,data:tx.data,gas:'0x2dc6c0'},{from:W7672,to:RHCD,data:'0x70a08231'+wAddr(W7672)}]);
+    const sim=await simulateV1([{from:W659A,to:UR,data:tx.data,gas:'0x2dc6c0'},{from:W659A,to:RHCD,data:'0x70a08231'+wAddr(W659A)}]);
     if(sim[0].status!=='0x1')throw new Error('sim jual RHCD (minOut) revert');
     const out=parseEthOut(sim[0].logs);
     if(out===null||out<tx.minOut)throw new Error('ETH out sim di bawah minOut');
     if(BigInt(sim[1].returnData)!==0n)throw new Error('RHCD tidak habis terjual di sim');
     return 'jual RHCD sim OK: +'+fmtEth(out)+' (gas '+parseInt(sim[0].gasUsed,16)+')';
   },
-  after:async()=>{await refresh();log('RHCD terjual. ETH 7672: '+fmtEth(S.eth7672)+'. Lanjut jual AAPL (langkah 7–9).');}},
- {id:7,wallet:W7672,wname:'7672',t:'Approve AAPL → Rialto Router',
+  after:async()=>{await refresh();log('RHCD terjual. ETH 659a: '+fmtEth(S.eth659a)+'. Lanjut jual AAPL (langkah 7–9).');}},
+ {id:7,wallet:W659A,wname:'659a',t:'Approve AAPL → Rialto Router',
   build:async()=>({to:AAPL,data:approveData(RIALTO,MAXU),exp:'approve MAX'}),
-  verify:async(tx)=>{await call(tx.to,tx.data,W7672);return 'approve sim OK';}},
- {id:8,wallet:W7672,wname:'7672',t:'Jual AAPL → WETH (Rialto)',
+  verify:async(tx)=>{await call(tx.to,tx.data,W659A);return 'approve sim OK';}},
+ {id:8,wallet:W659A,wname:'659a',t:'Jual AAPL → WETH (Rialto)',
   build:async()=>{
-    const b=await bal(AAPL,W7672);if(b===0n)throw new Error('saldo AAPL 0');
+    const b=await bal(AAPL,W659A);if(b===0n)throw new Error('saldo AAPL 0');
     const blk=await blockNow();const dl=blk.ts+1800;
-    const sim=await simulateV1([{from:W7672,to:RIALTO,data:buildRialtoSell(b,dl,1n),gas:'0x2dc6c0'}]);
+    const sim=await simulateV1([{from:W659A,to:RIALTO,data:buildRialtoSell(b,dl,1n),gas:'0x2dc6c0'}]);
     if(sim[0].status!=='0x1')throw new Error('sim jual AAPL revert');
     const expected=BigInt(sim[0].returnData);
     if(expected===0n)throw new Error('WETH out 0 di sim');
-    const minBuy=expected*95n/100n;
+    const minBuy=expected*95n/100n>AAPL_SELL_MIN_FLOOR?expected*95n/100n:AAPL_SELL_MIN_FLOOR;
     return {to:RIALTO,data:buildRialtoSell(b,dl,minBuy),exp:'jual '+fmtTok(b,18)+' AAPL ≈'+fmtEth(expected)+' WETH, minBuy '+fmtEth(minBuy),expected,minBuy,amt:b};
   },
   verify:async(tx)=>{
-    const before=await bal(WETH,W7672);
-    const sim=await simulateV1([{from:W7672,to:RIALTO,data:tx.data,gas:'0x2dc6c0'},{from:W7672,to:WETH,data:'0x70a08231'+wAddr(W7672)}]);
+    const before=await bal(WETH,W659A);
+    const sim=await simulateV1([{from:W659A,to:RIALTO,data:tx.data,gas:'0x2dc6c0'},{from:W659A,to:WETH,data:'0x70a08231'+wAddr(W659A)}]);
     if(sim[0].status!=='0x1')throw new Error('sim jual AAPL (minBuy) revert');
     const got=BigInt(sim[1].returnData)-before;
     if(got<tx.minBuy)throw new Error('WETH out sim di bawah minBuy');
     return 'jual AAPL sim OK: +'+fmtEth(got)+' WETH (gas '+parseInt(sim[0].gasUsed,16)+')';
   },
   after:async()=>{await refresh();log('AAPL terjual. WETH: '+fmtEth(S.wethBal)+'. Terakhir: unwrap (langkah 9).');}},
- {id:9,wallet:W7672,wname:'7672',t:'Unwrap WETH → ETH',
-  build:async()=>{const b=await bal(WETH,W7672);if(b===0n)throw new Error('saldo WETH 0');return {to:WETH,data:'0x2e1a7d4d'+wUint(b),exp:'unwrap '+fmtEth(b),amt:b};},
-  verify:async(tx)=>{await call(tx.to,tx.data,W7672);return 'unwrap sim OK';},
-  after:async()=>{await refresh();const net=S.ethStart!==null?(S.eth7672-S.ethStart):0n;log('SELESAI. ETH akhir '+fmtEth(S.eth7672)+' (delta sesi '+(net>=0n?'+':'')+fmtEth(net)+'). Sisa: RHCD '+fmtTok(S.rhcdBal,18)+', AAPL '+fmtTok(S.aaplBal,18)+', WETH '+fmtEth(S.wethBal)+'.');}}
+ {id:9,wallet:W659A,wname:'659a',t:'Unwrap WETH → ETH',
+  build:async()=>{const b=await bal(WETH,W659A);if(b===0n)throw new Error('saldo WETH 0');return {to:WETH,data:'0x2e1a7d4d'+wUint(b),exp:'unwrap '+fmtEth(b),amt:b};},
+  verify:async(tx)=>{await call(tx.to,tx.data,W659A);return 'unwrap sim OK';},
+  after:async()=>{await refresh();const net=S.ethStart!==null?(S.eth659a-S.ethStart):0n;log('SELESAI. ETH akhir '+fmtEth(S.eth659a)+' (delta sesi '+(net>=0n?'+':'')+fmtEth(net)+'). Sisa: RHCD '+fmtTok(S.rhcdBal,18)+', AAPL '+fmtTok(S.aaplBal,18)+', WETH '+fmtEth(S.wethBal)+'.');}}
 ];
 const simOk={};
-function pokeGasNeed(){return 500000n*S.gasPrice;}
-function buyBlocked(){return S.accrued<ACC_FLOOR||(S.elig>0n&&!done.has(1))||!S.tokenOfOk||(S.gasPrice>0n&&S.eth659a<pokeGasNeed());}
+function buyBlocked(){return S.accrued<ACC_FLOOR||(S.elig>0n&&!done.has(1))||!S.tokenOfOk||(S.gasPrice>0n&&S.eth659a<fundNeed());}
 function prevDone(st){
   if(st.id===1)return true;
   if(S.abort&&st.id===4)return done.has(1);
@@ -298,22 +308,25 @@ function stepEnabled(st){
   if(st.buy&&buyBlocked())return false;
   return true;
 }
+function sendAllowed(){return acct&&acct.toLowerCase()===W659A.toLowerCase()&&chainOk;}
 function renderSteps(){
-  const next=STEPS.find(s=>stepEnabled(s));
   const hint=document.getElementById('wallet-hint');
-  if(next&&acct&&acct.toLowerCase()!==next.wallet.toLowerCase()){
+  if(acct&&acct.toLowerCase()!==W659A.toLowerCase()){
     hint.style.display='block';
-    hint.innerHTML='<span class="wait"><b>Ganti akun wallet ke '+next.wname+'</b> ('+next.wallet+') untuk langkah '+next.id+': '+next.t+'</span>';
+    hint.innerHTML='<span class="wait"><b>Akun aktif bukan 659a</b> ('+acct+'). Semua langkah harus dari 659a ('+W659A+') — ganti akun di Rabby ke 659a. Tombol Kirim diblokir sampai akunnya 659a.</span>';
+  }else if(acct&&!chainOk){
+    hint.style.display='block';
+    hint.innerHTML='<span class="wait"><b>Chain belum Robinhood (0x1237).</b> Klik Connect lagi untuk switch chain otomatis. Tombol Kirim diblokir sampai chain benar.</span>';
   }else hint.style.display='none';
   document.getElementById('steps').innerHTML=STEPS.map(st=>{
     const isDone=done.has(st.id), en=stepEnabled(st);
     let note='';
-    if(st.buy&&buyBlocked()&&!isDone)note='<div class="bad small">DIBLOKIR pre-flight (accrued/eligibleSupply/registrasi/gas 659a)</div>';
-    if(st.id===2&&!isDone&&S.gasPrice>0n&&S.eth659a<pokeGasNeed())note='<div class="bad small">ETH 659a kurang untuk gas poke — top up 0,0001 ETH dari 7672 dulu</div>';
+    if(st.buy&&buyBlocked()&&!isDone)note='<div class="bad small">DIBLOKIR pre-flight (accrued/eligibleSupply/registrasi/saldo 659a)</div>';
+    if(st.id===2&&!isDone&&S.gasPrice>0n&&S.eth659a<500000n*S.gasPrice)note='<div class="bad small">ETH 659a kurang untuk gas poke — isi ETH Robinhood ke 659a dulu (Step 0)</div>';
     return '<div class="card step '+(isDone?'ok':(en?'act':''))+'"><b>Langkah '+st.id+': '+st.t+'</b> <span class="small">['+st.wname+']</span> '+(isDone?'<span class="done">✅</span>':'')+
     '<div class="small" id="exp-'+st.id+'">'+(simOk[st.id]?('Simulasi OK — '+simOk[st.id].msg):'')+'</div>'+note+
     '<button class="sec" data-sim="'+st.id+'" '+(!en||busy?'disabled':'')+'>Simulasi</button>'+
-    '<button data-send="'+st.id+'" '+(!en||busy||!simOk[st.id]?'disabled':'')+'>Kirim</button></div>';
+    '<button data-send="'+st.id+'" '+(!en||busy||!simOk[st.id]||!sendAllowed()?'disabled':'')+'>Kirim</button></div>';
   }).join('');
   document.querySelectorAll('[data-sim]').forEach(b=>b.onclick=()=>doSim(+b.dataset.sim));
   document.querySelectorAll('[data-send]').forEach(b=>b.onclick=()=>doSend(+b.dataset.send));
@@ -332,8 +345,9 @@ async function doSim(id){
 async function doSend(id){
   const st=STEPS.find(s=>s.id===id);
   if(busy||!simOk[id])return;
-  if(!acct){alert('Connect dulu');return;}
-  if(acct.toLowerCase()!==st.wallet.toLowerCase()){alert('Wallet salah — langkah '+id+' harus dari '+st.wname+' ('+st.wallet+'). Ganti akun di wallet dulu.');return;}
+  if(!acct){log('Langkah '+id+' diblokir: belum Connect. Klik Connect Wallet dulu.');renderSteps();return;}
+  if(acct.toLowerCase()!==W659A.toLowerCase()){log('Langkah '+id+' diblokir: akun aktif '+acct+' bukan 659a ('+W659A+'). Ganti akun di Rabby ke 659a.');renderSteps();return;}
+  if(!chainOk){log('Langkah '+id+' diblokir: chain belum Robinhood (0x1237). Klik Connect lagi untuk switch.');renderSteps();return;}
   busy=true; renderSteps();
   try{
     const tx=simOk[id].tx;
@@ -349,16 +363,44 @@ async function doSend(id){
   }catch(e){log('Langkah '+id+' batal/gagal: '+e.message);}
   busy=false; await refresh();
 }
+function acctLabel(){
+  document.getElementById('acct').textContent=acct?acct+(acct.toLowerCase()===W659A.toLowerCase()?' ✅ 659a':' ⚠ bukan 659a'):'';
+  document.getElementById('chainstat').textContent=acct?(chainOk?'· Robinhood Chain ✅':'· chain bukan Robinhood ⚠'):'';
+}
+async function ensureChain(){
+  // Switch ke Robinhood; kalau chain belum dikenal wallet (4902), tambahkan lalu switch lagi. Semua error jadi status inline, tidak ada alert dead-end.
+  try{
+    await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:CHAIN_ID}]});
+  }catch(e){
+    if(e&&e.code===4902){
+      log('Robinhood Chain belum ada di wallet — menambahkan…');
+      await window.ethereum.request({method:'wallet_addEthereumChain',params:[{chainId:CHAIN_ID,chainName:'Robinhood Chain',nativeCurrency:{name:'Ether',symbol:'ETH',decimals:18},rpcUrls:['https://rpc.mainnet.chain.robinhood.com'],blockExplorerUrls:['https://robinhoodchain.blockscout.com']}]});
+      await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:CHAIN_ID}]});
+    }else{
+      log('Switch chain ditolak/gagal: '+(e&&e.message?e.message:e)+' — klik Connect lagi untuk mencoba switch ulang.');
+    }
+  }
+  try{
+    const cid=await window.ethereum.request({method:'eth_chainId'});
+    chainOk=(cid===CHAIN_ID);
+    if(!chainOk)log('Chain aktif sekarang '+cid+', belum Robinhood (0x1237). Klik Connect lagi untuk switch.');
+  }catch(e){chainOk=false;log('Gagal membaca chain aktif: '+e.message);}
+  acctLabel(); renderSteps();
+}
 document.getElementById('connect').onclick=async()=>{
-  const a=await window.ethereum.request({method:'eth_requestAccounts'});acct=a[0];
-  document.getElementById('acct').textContent=acct+(acct.toLowerCase()===W7672?' ✅ 7672':(acct.toLowerCase()===W659A?' ✅ 659a':' ⚠ bukan 7672/659a'));
-  try{await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x1237'}]});}
-  catch(e){if(e&&e.code===4902){await window.ethereum.request({method:'wallet_addEthereumChain',params:[{chainId:'0x1237',chainName:'Robinhood Chain',nativeCurrency:{name:'Ether',symbol:'ETH',decimals:18},rpcUrls:['https://rpc.mainnet.chain.robinhood.com']}]}).catch(()=>{});}}
+  if(!window.ethereum){log('Wallet tidak terdeteksi di browser ini. Buka halaman ini di browser Rabby / wallet yang terhubung ke 659a.');document.getElementById('acct').textContent='⚠ wallet tidak terdeteksi';return;}
+  try{
+    const a=await window.ethereum.request({method:'eth_requestAccounts'});
+    acct=a&&a[0]?a[0]:null;
+    if(!acct){log('Connect: tidak ada akun yang diberikan wallet.');return;}
+    if(acct.toLowerCase()!==W659A.toLowerCase())log('Akun aktif '+acct+' bukan 659a — ganti akun di Rabby ke 659a ('+W659A+'). Kirim diblokir sampai akunnya 659a.');
+    await ensureChain();
+  }catch(e){log('Connect gagal: '+(e&&e.message?e.message:e));}
   refresh();
 };
 if(window.ethereum&&window.ethereum.on){
-  window.ethereum.on('accountsChanged',a=>{acct=a&&a[0]?a[0]:null;document.getElementById('acct').textContent=acct?acct+(acct.toLowerCase()===W7672?' ✅ 7672':(acct.toLowerCase()===W659A?' ✅ 659a':' ⚠ bukan 7672/659a')):'';renderSteps();});
-  window.ethereum.on('chainChanged',()=>{refresh();});
+  window.ethereum.on('accountsChanged',a=>{acct=a&&a[0]?a[0]:null;acctLabel();renderSteps();refresh();});
+  window.ethereum.on('chainChanged',cid=>{chainOk=(cid===CHAIN_ID);acctLabel();log('Chain berubah ke '+cid+(chainOk?' (Robinhood ✅)':' — bukan Robinhood, Kirim diblokir. Klik Connect untuk switch.'));renderSteps();refresh();});
 }
 document.getElementById('refresh').onclick=refresh;
 document.getElementById('abort').onclick=()=>{S.abort=true;document.getElementById('abort-state').textContent='Mode Abort AKTIF — langkah jual balik (4–9) dibuka tanpa claim/poke.';log('Mode Abort aktif.');renderSteps();};

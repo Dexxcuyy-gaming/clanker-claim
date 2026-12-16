@@ -12,22 +12,35 @@ table{width:100%;border-collapse:collapse;font-size:14px} td{padding:4px 2px;bor
 pre{white-space:pre-wrap;font-size:12px;background:#000;padding:8px;border-radius:8px;max-height:160px;overflow:auto}
 </style></head><body>
 <h1>Vectis — Tangkap Pot DICKBUTT + TRIP (Robinhood)</h1>
-<p class="small">Play mikro sim-proven: buy → distribute (permissionless) → claim → jual balik. DICKBUTT net estimasi +$0,275; TRIP +$0,028 (opsional, satu sesi). Max loss ±$0,17 kalau pot disikat rival duluan. Semua langkah: Simulasi dulu, baru Kirim.</p>
+<p class="small">Play mikro sim-proven (re-sim 17 Des 2026, aktor wallet <b>659a</b> di Rabby): buy → distribute (permissionless) → claim → jual balik. DICKBUTT net estimasi <b>+$0,23</b> (full-exit; pot live $0,46); TRIP <b>+$0,02</b> (opsional, satu sesi). Max loss ±$0,18 kalau pot disikat rival duluan. Semua langkah: Simulasi dulu, baru Kirim. Kirim hanya aktif kalau wallet connect = 659a dan chain = Robinhood (4663).</p>
 <div class="card">
 <button id="connectBtn">Connect Wallet</button>
 <span id="walletInfo">Belum connect</span>
+<div class="small" id="chainInfo">Chain: —</div>
 <table>
-<tr><td>ETH 7672</td><td id="ethBal">—</td></tr>
+<tr><td>ETH 659a (Robinhood)</td><td id="ethBal">—</td></tr>
 <tr><td>Harga ETH (sim)</td><td id="ethUsd">—</td></tr>
 <tr><td>Blok</td><td id="blk">—</td></tr>
 </table>
 <button class="sim" id="refreshBtn">Refresh Pre-flight</button>
 </div>
+<div class="card">
+<h2>Step 0 — Danai wallet 659a (Rabby, Robinhood ETH)</h2>
+<p class="small">Kebutuhan persis dari sim 17 Des 2026: buy DICKBUTT <b>0,0013 ETH</b> + buy TRIP <b>0,00012 ETH</b> + gas semua langkah ±<b>0,00007 ETH</b> (DICKBUTT 0,0000355 + TRIP 0,0000342) = <b>0,00149 ETH</b>. Sediakan <b>0,0015 ETH</b> di 659a (0x659a2192F2DB507C5dEd4a859566699b64846E62) pada Robinhood Chain. Hasil jual-balik DICKBUTT (±0,0012 ETH) kembali sebelum TRIP, jadi kebutuhan puncak kalau DICKBUTT dulu ±0,00133 ETH — tapi danai penuh 0,0015 biar aman dari drift gas.</p>
+<table>
+<tr><td>Saldo 659a sekarang</td><td id="step0Bal">—</td></tr>
+<tr><td>Target</td><td>0,0015 ETH</td></tr>
+<tr><td>Kekurangan</td><td id="step0Short">—</td></tr>
+</table>
+</div>
 <div id="tokens"></div>
 <pre id="log"></pre>
 <script>
 const RPC="https://rpc.mainnet.chain.robinhood.com";
-const W7672="0x76720cd9fc0a6923236d706de0f0e2700bd50a8e";
+const W659A="0x659a2192F2DB507C5dEd4a859566699b64846E62";
+const CHAIN_ID="0x1237"; // Robinhood Chain 4663
+const CHAIN_PARAMS={chainId:CHAIN_ID,chainName:"Robinhood Chain",rpcUrls:["https://rpc.mainnet.chain.robinhood.com"],nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},blockExplorerUrls:["https://robinhoodchain.blockscout.com"]};
+const STEP0_TARGET=1500000000000000n; // 0.0015 ETH
 const ROUTER="0xA64F8F8977a6bA5f69f0821B3102890abF6eF22A";
 const HOOK="0xf4312871bB45614926d000d95c82aDFBa07Ae0CC";
 const USDG="0x5fc5360d0400a0fd4f2af552add042d716f1d168";
@@ -36,19 +49,19 @@ const ARCUS_HOOK="0xf28a89af20fabdb89af9d033bb0a98d17212c880";
 const SEL={swap:"0x09757347",distribute:"0xea40f8fe",claim:"0x4e71d92d",earned:"0x008cc262",accrued:"0xf92f23a7",incSupply:"0x518fe600",pending:"0x137ee36e",bal:"0x70a08231",approve:"0x095ea7b3",allowance:"0xdd62ed3e",decimals:"0x313ce567"};
 const MAXU=(1n<<256n)-1n;
 const TOKENS=[
- {sym:"DICKBUTT",token:"0x86A838e3e82Fd2F871B0DCf015f4Fbf684C899B2",dist:"0xe3dC4a2A68722fCfEeaDEf490D53B7362008754E",pool:"0x00c359e8450f60b20bb890d7a1c108375ee5e18eca1679d8ea5d7dd3f894cc7b",quote:"0x8b9d2eb675e33e541cb7de25a55724d2e70e8dab",qsym:"pSPCX3x",buyEth:1300000000000000n,minOutBuy:1244714000000000000000000n,minOutSell:1146000000000000n,potFloor:0.35,incAbort:600000,primary:true},
- {sym:"TRIP",token:"0xC9eAd1aF430C531CF287e1672A3BBaced7102CEe",dist:"0xd383BD3eE93114Ae3512b2ab63c1547f29cDC9B2",pool:"0xf34b76c1a76af692e2e049e6376e76d317b162fbde448304e19e69710ff9955c",quote:"0xe24CABDf76DD1c2576049167eB1755C84b985C36",qsym:"pHOOD3x",buyEth:120000000000000n,minOutBuy:0n,minOutSell:0n,potFloor:0.05,incAbort:1000000,primary:false}
+ {sym:"DICKBUTT",token:"0x86A838e3e82Fd2F871B0DCf015f4Fbf684C899B2",dist:"0xe3dC4a2A68722fCfEeaDEf490D53B7362008754E",pool:"0x00c359e8450f60b20bb890d7a1c108375ee5e18eca1679d8ea5d7dd3f894cc7b",quote:"0x8b9d2eb675e33e541cb7de25a55724d2e70e8dab",qsym:"pSPCX3x",buyEth:1300000000000000n,minOutBuy:1272308173432053955559424n,minOutSell:1146000000000000n,minOutExit:292107521134935n,gasBuffer:50000000000000n,potFloor:0.35,incAbort:600000,primary:true},
+ {sym:"TRIP",token:"0xC9eAd1aF430C531CF287e1672A3BBaced7102CEe",dist:"0xd383BD3eE93114Ae3512b2ab63c1547f29cDC9B2",pool:"0xf34b76c1a76af692e2e049e6376e76d317b162fbde448304e19e69710ff9955c",quote:"0xe24CABDf76DD1c2576049167eB1755C84b985C36",qsym:"pHOOD3x",buyEth:120000000000000n,minOutBuy:495699096516042738892800n,minOutSell:105265025593239n,minOutExit:55432883099409n,gasBuffer:50000000000000n,potFloor:0.05,incAbort:1000000,primary:false}
 ];
-let account=null,busy=false,ethUsdPrice=0,usdgDec=6;
+let account=null,chainId=null,busy=false,ethUsdPrice=0,usdgDec=6;
 const $=id=>document.getElementById(id);
 function log(m){$("log").textContent+=m+"\n";$("log").scrollTop=1e9}
 function wAddr(a){return a.slice(2).toLowerCase().padStart(64,"0")}
 function wUint(n){return n.toString(16).padStart(64,"0")}
 function wInt(n){return (BigInt(n)%(1n<<256n)).toString(16).padStart(64,"0")}
 async function rpc(method,params){const r=await fetch(RPC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});const j=await r.json();if(j.error)throw new Error(j.error.message||JSON.stringify(j.error));return j.result}
-async function call(to,data,from){return rpc("eth_call",[{to,data,from:from||W7672},"latest"])}
+async function call(to,data,from){return rpc("eth_call",[{to,data,from:from||W659A},"latest"])}
 function toBig(hex){return BigInt(hex||"0x0")}
-async function simulate(calls){const sim={blockStateCalls:[{calls}],traceTransfers:true,validation:false};const r=await rpc("eth_simulateV1",[sim,"latest"]);return r[0].calls}
+async function simulate(calls){const sim={blockStateCalls:[{calls,stateOverrides:{[W659A]:{balance:"0xde0b6b3a7640000"}}}],traceTransfers:true,validation:false};const r=await rpc("eth_simulateV1",[sim,"latest"]);return r[0].calls}
 function hop(c0,c1,fee,ts,hooks,zfo){return wAddr(c0)+wAddr(c1)+wUint(BigInt(fee))+wInt(ts)+wAddr(hooks)+wUint(zfo?1n:0n)}
 function swapData(hops,amtIn,minOut,recipient,feeFinal){const arr=wUint(BigInt(hops.length))+hops.join("");const body=wUint(192n)+wUint(amtIn)+wUint(minOut)+wAddr(recipient)+wUint(9999999999n)+wUint(feeFinal?1n:0n)+arr;return SEL.swap+body}
 function paths(t){
@@ -66,34 +79,35 @@ const state={};
 function fmt(n,d){return Number(n).toLocaleString("id-ID",{maximumFractionDigits:d==null?4:d})}
 async function readPreflight(t){
  const p=paths(t);
- const [accHex,pendHex,incHex,ethHex,blkHex]=await Promise.all([
+ const [accHex,pendHex,incHex,ethHex,blkHex,tokBalHex,qBalHex,earnHex]=await Promise.all([
   call(HOOK,SEL.accrued+t.pool.slice(2)),call(t.dist,SEL.pending),call(t.dist,SEL.incSupply),
-  rpc("eth_getBalance",[W7672,"latest"]),rpc("eth_blockNumber",[])]);
+  rpc("eth_getBalance",[W659A,"latest"]),rpc("eth_blockNumber",[]),
+  call(t.token,SEL.bal+wAddr(W659A)),call(t.quote,SEL.bal+wAddr(W659A)),call(t.dist,SEL.earned+wAddr(W659A))]);
  const accrued=toBig(accHex),pending=toBig(pendHex),inc=toBig(incHex),ethBal=toBig(ethHex);
  // harga quote via sim 0.001 ETH -> quote; harga ETH via sim 0.001 ETH -> USDG
- const simQ=await simulate([{to:ROUTER,data:swapData(p.quote,1000000000000000n,0n,W7672,true),from:W7672,value:"0x"+(1000000000000000n).toString(16)},{to:t.quote,data:SEL.bal+wAddr(W7672),from:W7672}]);
+ const simQ=await simulate([{to:ROUTER,data:swapData(p.quote,1000000000000000n,0n,W659A,true),from:W659A,value:"0x"+(1000000000000000n).toString(16)},{to:t.quote,data:SEL.bal+wAddr(W659A),from:W659A}]);
  const qOut=toBig(simQ[1].returnData);
- const simE=await simulate([{to:ROUTER,data:swapData([hop(ZERO,USDG,100,1,ZERO,true)],1000000000000000n,0n,W7672,true),from:W7672,value:"0x"+(1000000000000000n).toString(16)},{to:USDG,data:SEL.bal+wAddr(W7672),from:W7672}]);
+ const simE=await simulate([{to:ROUTER,data:swapData([hop(ZERO,USDG,100,1,ZERO,true)],1000000000000000n,0n,W659A,true),from:W659A,value:"0x"+(1000000000000000n).toString(16)},{to:USDG,data:SEL.bal+wAddr(W659A),from:W659A}]);
  const usdgOut=Number(toBig(simE[1].returnData))/10**usdgDec;
  ethUsdPrice=usdgOut*1000;
  const quoteUsd=qOut>0n?(0.001*ethUsdPrice)/(Number(qOut)/1e18):0;
  const potRaw=accrued*2n/3n+pending;
  const potUsd=Number(potRaw)/1e18*quoteUsd;
  // sim buy terencana
- const simB=await simulate([{to:ROUTER,data:swapData(p.buy,t.buyEth,0n,W7672,true),from:W7672,value:"0x"+t.buyEth.toString(16)},{to:t.token,data:SEL.bal+wAddr(W7672),from:W7672}]);
+ const simB=await simulate([{to:ROUTER,data:swapData(p.buy,t.buyEth,0n,W659A,true),from:W659A,value:"0x"+t.buyEth.toString(16)},{to:t.token,data:SEL.bal+wAddr(W659A),from:W659A}]);
  const buyOk=simB[0].status==="0x1"; const tokOut=buyOk?toBig(simB[1].returnData):0n;
  const share=inc+tokOut>0n?Number(tokOut)/Number(inc+tokOut):0;
  const estClaimUsd=potUsd*share+Number(t.buyEth)/1e18*ethUsdPrice*0.02*share;
  const tokPriceUsd=tokOut>0n?(Number(t.buyEth)/1e18*ethUsdPrice)/(Number(tokOut)/1e18):0;
  const incValUsd=Number(inc)/1e18*tokPriceUsd;
- const st={accrued,pending,inc,ethBal,potUsd,quoteUsd,tokOut,share,estClaimUsd,incValUsd,buyOk,blk:parseInt(blkHex,16)};
+ const st={accrued,pending,inc,ethBal,potUsd,quoteUsd,tokOut,share,estClaimUsd,incValUsd,buyOk,blk:parseInt(blkHex,16),tokBal:toBig(tokBalHex),qBal:toBig(qBalHex),earned:toBig(earnHex)};
  state[t.sym]=st;
- const needEth=t.buyEth+200000000000000n;
+ const needEth=t.buyEth+t.gasBuffer;
  let verdict="",blocked=false;
  if(!buyOk){verdict="Sim buy gagal — jangan lanjut.";blocked=true}
  else if(potUsd<t.potFloor){verdict=`Pot $${fmt(potUsd,3)} di bawah floor $${t.potFloor} — BUY DIBLOKIR.`;blocked=true}
  else if(Number(inc)/1e18>t.incAbort){verdict=`includedSupply ${fmt(Number(inc)/1e18,0)} > abort ${fmt(t.incAbort,0)} (rival masuk) — BUY DIBLOKIR.`;blocked=true}
- else if(ethBal<needEth){verdict="ETH 7672 tidak cukup untuk buy + gas — BUY DIBLOKIR.";blocked=true}
+ else if(ethBal<needEth){verdict=`ETH 659a ${fmt(Number(ethBal)/1e18,6)} < kebutuhan buy+gas ${fmt(Number(needEth)/1e18,6)} ETH — selesaikan Step 0 dulu. BUY DIBLOKIR.`;blocked=true}
  else verdict=`Pot OK. Estimasi claim $${fmt(estClaimUsd,3)} pada share ${fmt(share*100,1)}%.`;
  st.blocked=blocked; st.verdict=verdict;
  return st;
@@ -108,6 +122,7 @@ function renderToken(t){
  <tr><td>Buy terencana</td><td>${Number(t.buyEth)/1e18} ETH → ±${fmt(Number(st.tokOut)/1e18,0)} ${t.sym}</td></tr>
  <tr><td>Share estimasi</td><td>${fmt(st.share*100,1)}%</td></tr>
  <tr><td>Claim estimasi</td><td>$${fmt(st.estClaimUsd,3)}</td></tr>
+ <tr><td>Saldo 659a</td><td>${fmt(Number(st.tokBal)/1e18,0)} ${t.sym} · ${fmt(Number(st.qBal)/1e18,6)} ${t.qsym} · earned ${fmt(Number(st.earned)/1e18,6)} ${t.qsym}</td></tr>
  <tr><td>Putusan</td><td class="${st.blocked?"bad":"ok"}">${st.verdict}</td></tr></table>`;
 }
 function buildSteps(t){
@@ -133,25 +148,26 @@ async function stepTx(t,id){
  const p=paths(t); const st=state[t.sym];
  if(id==="buy"){
    const minOut=t.minOutBuy>st.tokOut*95n/100n?t.minOutBuy:st.tokOut*95n/100n;
-   return {to:ROUTER,data:swapData(p.buy,t.buyEth,minOut,W7672,true),value:t.buyEth};
+   return {to:ROUTER,data:swapData(p.buy,t.buyEth,minOut,W659A,true),value:t.buyEth};
  }
  if(id==="distribute")return {to:HOOK,data:SEL.distribute+t.pool.slice(2),value:0n};
  if(id==="claim")return {to:t.dist,data:SEL.claim,value:0n};
  if(id==="approve")return {to:t.token,data:SEL.approve+wAddr(ROUTER)+wUint(MAXU),value:0n};
  if(id==="sell"){
-   const bal=toBig(await call(t.token,SEL.bal+wAddr(W7672)));
+   const bal=toBig(await call(t.token,SEL.bal+wAddr(W659A)));
    const amtIn=bal*995n/1000n;
-   const sim=await simulate([{to:t.token,data:SEL.approve+wAddr(ROUTER)+wUint(MAXU),from:W7672},{to:ROUTER,data:swapData(p.sell,amtIn,0n,W7672,false),from:W7672}]);
+   const sim=await simulate([{to:t.token,data:SEL.approve+wAddr(ROUTER)+wUint(MAXU),from:W659A},{to:ROUTER,data:swapData(p.sell,amtIn,0n,W659A,false),from:W659A}]);
    const out=sim[1].status==="0x1"?BigInt(sim[1].returnData||"0x0"):0n;
    const minOut=t.minOutSell>out*95n/100n?t.minOutSell:out*95n/100n;
-   return {to:ROUTER,data:swapData(p.sell,amtIn,minOut,W7672,false),value:0n,note:`amountIn ${fmt(Number(amtIn)/1e18,0)} ${t.sym}, sim out ${fmt(Number(out)/1e18,6)} ETH, minOut ${fmt(Number(minOut)/1e18,6)} ETH`};
+   return {to:ROUTER,data:swapData(p.sell,amtIn,minOut,W659A,false),value:0n,note:`amountIn ${fmt(Number(amtIn)/1e18,0)} ${t.sym}, sim out ${fmt(Number(out)/1e18,6)} ETH, minOut ${fmt(Number(minOut)/1e18,6)} ETH`};
  }
  if(id==="approveQ")return {to:t.quote,data:SEL.approve+wAddr(ROUTER)+wUint(MAXU),value:0n};
  if(id==="exitQ"){
-   const bal=toBig(await call(t.quote,SEL.bal+wAddr(W7672)));
-   const sim=await simulate([{to:t.quote,data:SEL.approve+wAddr(ROUTER)+wUint(MAXU),from:W7672},{to:ROUTER,data:swapData(p.exit,bal,0n,W7672,false),from:W7672}]);
+   const bal=toBig(await call(t.quote,SEL.bal+wAddr(W659A)));
+   const sim=await simulate([{to:t.quote,data:SEL.approve+wAddr(ROUTER)+wUint(MAXU),from:W659A},{to:ROUTER,data:swapData(p.exit,bal,0n,W659A,false),from:W659A}]);
    const out=sim[1].status==="0x1"?BigInt(sim[1].returnData||"0x0"):0n;
-   return {to:ROUTER,data:swapData(p.exit,bal,out*95n/100n,W7672,false),value:0n,note:`amountIn ${fmt(Number(bal)/1e18,6)} ${t.qsym}, sim out ${fmt(Number(out)/1e18,6)} ETH`};
+   const minOut=t.minOutExit>out*95n/100n?t.minOutExit:out*95n/100n;
+   return {to:ROUTER,data:swapData(p.exit,bal,minOut,W659A,false),value:0n,note:`amountIn ${fmt(Number(bal)/1e18,6)} ${t.qsym}, sim out ${fmt(Number(out)/1e18,6)} ETH, minOut ${fmt(Number(minOut)/1e18,6)} ETH`};
  }
 }
 async function simStep(t,id){
@@ -160,7 +176,7 @@ async function simStep(t,id){
  try{
   if(id==="buy"&&state[t.sym].blocked){out.innerHTML=`<span class="bad">BUY DIBLOKIR: ${state[t.sym].verdict}</span>`;return}
   const tx=await stepTx(t,id);
-  const sim=await simulate([{to:tx.to,data:tx.data,from:W7672,value:"0x"+tx.value.toString(16)}]);
+  const sim=await simulate([{to:tx.to,data:tx.data,from:W659A,value:"0x"+tx.value.toString(16)}]);
   const ok=sim[0].status==="0x1";
   out.innerHTML=ok?`<span class="ok">Simulasi OK</span> gas ${parseInt(sim[0].gasUsed,16)} ${tx.note||""}`:`<span class="bad">Simulasi REVERT — jangan kirim.</span>`;
   $(`send-${t.sym}-${id}`).disabled=!ok;
@@ -170,8 +186,10 @@ async function simStep(t,id){
 }
 async function sendStep(t,id){
  if(busy)return;
- if(!account){alert("Connect wallet dulu");return}
- if(account.toLowerCase()!==W7672.toLowerCase()){alert("Wallet harus 7672");return}
+ const out0=$(`out-${t.sym}-${id}`);
+ if(!account){out0.innerHTML=`<span class="bad">Connect wallet dulu (tombol Connect di atas).</span>`;return}
+ if(account.toLowerCase()!==W659A.toLowerCase()){out0.innerHTML=`<span class="bad">Wallet connect bukan 659a — ganti akun ke 659a di Rabby, lalu Kirim lagi.</span>`;return}
+ if(chainId!==CHAIN_ID){out0.innerHTML=`<span class="bad">Chain bukan Robinhood (4663) — mencoba switch…</span>`;await ensureChain();if(chainId!==CHAIN_ID){out0.innerHTML=`<span class="bad">Switch chain gagal — pindah manual ke Robinhood Chain di Rabby, lalu Kirim lagi.</span>`;return}}
  busy=true; $(`send-${t.sym}-${id}`).disabled=true;
  const out=$(`out-${t.sym}-${id}`);
  try{
@@ -182,7 +200,7 @@ async function sendStep(t,id){
   for(let i=0;i<60&&!rc;i++){await new Promise(r=>setTimeout(r,3000));rc=await rpc("eth_getTransactionReceipt",[hash])}
   if(!rc)throw new Error("Receipt belum muncul setelah 3 menit — cek explorer.");
   if(rc.status!=="0x1")throw new Error("Tx REVERT di chain.");
-  const [tb,qb,eb,er]=await Promise.all([call(t.token,SEL.bal+wAddr(W7672)),call(t.quote,SEL.bal+wAddr(W7672)),rpc("eth_getBalance",[W7672,"latest"]),call(t.dist,SEL.earned+wAddr(W7672))]);
+  const [tb,qb,eb,er]=await Promise.all([call(t.token,SEL.bal+wAddr(W659A)),call(t.quote,SEL.bal+wAddr(W659A)),rpc("eth_getBalance",[W659A,"latest"]),call(t.dist,SEL.earned+wAddr(W659A))]);
   out.innerHTML=`<span class="ok">Sukses.</span> ${t.sym} ${fmt(Number(toBig(tb))/1e18,0)} · ${t.qsym} ${fmt(Number(toBig(qb))/1e18,6)} · ETH ${fmt(Number(toBig(eb))/1e18,6)} · earned ${fmt(Number(toBig(er))/1e18,6)}`;
   log(`${t.sym} ${id} sukses ${hash}`);
   $(`step-${t.sym}-${id}`).classList.add("done");
@@ -194,25 +212,50 @@ async function refresh(){
  try{
   usdgDec=Number(toBig(await call(USDG,SEL.decimals)));
   for(const t of TOKENS){await readPreflight(t);renderToken(t)}
-  const eb=toBig(await rpc("eth_getBalance",[W7672,"latest"]));
+  const eb=toBig(await rpc("eth_getBalance",[W659A,"latest"]));
   $("ethBal").textContent=fmt(Number(eb)/1e18,6)+" ETH";
+  $("step0Bal").textContent=fmt(Number(eb)/1e18,6)+" ETH";
+  $("step0Short").innerHTML=eb>=STEP0_TARGET?`<span class="ok">Cukup — Step 0 selesai.</span>`:`<span class="warn">Kurang ${fmt(Number(STEP0_TARGET-eb)/1e18,6)} ETH — kirim ETH Robinhood ke 659a.</span>`;
   $("ethUsd").textContent="$"+fmt(ethUsdPrice,2);
   $("blk").textContent=state.DICKBUTT?state.DICKBUTT.blk:"—";
   log("Pre-flight diperbarui.");
  }catch(e){log("Refresh error: "+e.message)}
 }
+function renderWallet(){
+ if(!account){$("walletInfo").textContent="Belum connect";$("chainInfo").textContent="Chain: —";return}
+ $("walletInfo").innerHTML=account.toLowerCase()===W659A.toLowerCase()?`<span class="ok">${account} (659a ✓)</span>`:`<span class="bad">${account} — BUKAN 659a, Kirim diblokir</span>`;
+ $("chainInfo").innerHTML=chainId===CHAIN_ID?`<span class="ok">Chain: Robinhood (4663) ✓</span>`:`<span class="bad">Chain: ${chainId||"—"} — bukan Robinhood (4663), Kirim diblokir</span>`;
+}
+async function ensureChain(){
+ try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN_ID}]})}
+ catch(e){
+  if(e&&e.code===4902){ // chain belum dikenal wallet -> tambahkan
+   try{await window.ethereum.request({method:"wallet_addEthereumChain",params:[CHAIN_PARAMS]})}
+   catch(e2){log("Tambah Robinhood Chain gagal/ditolak: "+(e2.message||e2.code))}
+  } else log("Switch chain gagal/ditolak: "+(e.message||e.code));
+ }
+ try{chainId=await window.ethereum.request({method:"eth_chainId"})}catch(e){}
+ renderWallet();
+}
 $("connectBtn").onclick=async()=>{
- if(!window.ethereum){alert("Wallet tidak ditemukan");return}
- const accs=await window.ethereum.request({method:"eth_requestAccounts"});
- account=accs[0];
- try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x1237"}]})}catch(e){log("Switch chain gagal: "+e.message)}
- $("walletInfo").innerHTML=account.toLowerCase()===W7672.toLowerCase()?`<span class="ok">${account} (7672 ✓)</span>`:`<span class="bad">${account} — BUKAN 7672, Kirim diblokir</span>`;
+ if(!window.ethereum){$("walletInfo").innerHTML=`<span class="bad">Wallet tidak ditemukan — buka halaman ini di browser Rabby.</span>`;return}
+ try{
+  const accs=await window.ethereum.request({method:"eth_requestAccounts"});
+  account=accs[0]||null;
+  await ensureChain();
+  if(account&&account.toLowerCase()!==W659A.toLowerCase())log("Akun connect bukan 659a — ganti akun di Rabby.");
+  await refresh();
+ }catch(e){$("walletInfo").innerHTML=`<span class="bad">Connect gagal/ditolak: ${e.message||e.code} — coba lagi.</span>`}
 };
+if(window.ethereum){
+ window.ethereum.on("accountsChanged",accs=>{account=accs[0]||null;renderWallet();log("Akun berubah: "+(account||"disconnect"));refresh()});
+ window.ethereum.on("chainChanged",cid=>{chainId=cid;renderWallet();log("Chain berubah: "+cid);refresh()});
+}
 $("refreshBtn").onclick=refresh;
 const wrap=$("tokens");
 for(const t of TOKENS){
  const d=document.createElement("div");d.className="card";
- d.innerHTML=`<h2>${t.sym} ${t.primary?"(utama)":"(opsional — dust +$0,028)"}</h2><div id="pf-${t.sym}">Memuat…</div><div id="steps-${t.sym}"></div>`;
+ d.innerHTML=`<h2>${t.sym} ${t.primary?"(utama)":"(opsional — dust +$0,02)"}</h2><div id="pf-${t.sym}">Memuat…</div><div id="steps-${t.sym}"></div>`;
  wrap.appendChild(d); buildSteps(t);
 }
 refresh();
