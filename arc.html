@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arc Package — Sharc + ArcStockpad (659a)</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b1220;color:#e8eefc;margin:0;padding:12px;max-width:640px;margin:auto}
+h1{font-size:20px} h2{font-size:17px;margin:18px 0 6px} h3{font-size:15px;margin:10px 0 4px}
+.card{background:#141e33;border:1px solid #2a3a5f;border-radius:12px;padding:12px;margin:10px 0}
+button{display:block;width:100%;min-height:56px;font-size:17px;font-weight:600;border-radius:10px;border:0;margin:6px 0;background:#2f6fed;color:#fff;padding:12px}
+button:disabled{background:#3a4763;color:#9fb0d0}
+button.done{background:#1d7a3a}
+button.warn{background:#b8860b}
+.small{font-size:13px;color:#aebfe2;line-height:1.5}
+.num{font-variant-numeric:tabular-nums}
+#log{white-space:pre-wrap;font-size:13px;background:#0a0f1c;border-radius:8px;padding:8px;max-height:300px;overflow:auto}
+.bad{color:#ff8a8a}.ok{color:#8affa8}
+</style></head><body>
+<h1>Arc Package — Sharc + ArcStockpad</h1>
+<div class="small">Wallet wajib: <b>659a</b> <span class="num">0x659a2192F2DB507C5dEd4a859566699b64846E62</span> (Rabby). Chain Arc 5042. Urutan: <b>Sharc dulu</b> (kontrak bisa di-upgrade, gerak cepat), lalu TEST3 → JACKET → CRCL. Buy + trigger back-to-back. Semua swap minOut 95% dari simulasi live. JANGAN pakai frontend Sharc / Permit2 untuk Sharc — halaman ini direct call + approve exact.</div>
+<div class="card">
+<div id="walletInfo" class="small">Wallet: belum connect</div>
+<button id="btnConnect">Connect 659a (Rabby)</button>
+<button id="btnRefresh">Refresh angka live</button>
+<div id="globalPanel" class="small num"></div>
+</div>
+<div class="card">
+<h2>0. Deploy helper V3 (sekali saja)</h2>
+<div class="small">Helper buat beli/jual NVDA &amp; CRCL di pool V3 (router UR V3 tidak cocok dengan V3 Arc). Alamat deterministik: <span class="num">0x44f02d7f0dcbb24e7d72d4738f182371549ee361</span></div>
+<div id="helperInfo" class="small num"></div>
+<button id="btnDeploy">Deploy helper</button>
+</div>
+<div id="sections"></div>
+<div class="card"><h2>Log</h2><div id="log"></div></div>
+<script>
+"use strict";
+// ===== constants =====
+const W659="0x659a2192f2db507c5ded4a859566699b64846e62";
+const CHAIN_ID=5042, CHAIN_HEX="0x13b2", RPC="https://rpc.mainnet.arc.io";
+const USDC="0x3600000000000000000000000000000000000000";
+const NVDA="0x6505506540dc99f7366316b10e9cf1a584cbd42a";
+const CRCL="0x2ba0f44bdfc17fba30eda9cdbecb908ca45b043b";
+const HOOK="0xe92f7b4362eded62ed7a10ac90262b0bf4552840";
+const UR="0x4fca4a51ab4f23a7447b3284fbd7d73289a89fb1";
+const PERMIT2="0x000000000022d473030f116ddee9f6b43ac78ba3";
+const CURVE="0x7e5260771239ea8eef0c79ba4b5d97ad915c01ea";
+const HELPER="0x44f02d7f0dcbb24e7d72d4738f182371549ee361";
+const DEPLOYER="0x4e59b44847b379578588920ca78fbf26c0b4956c";
+const NVDA_POOL="0x4268ad801dc449b12341add14d61119d470959f0";
+const CRCL_POOL="0x2e8180fa3967caf9abf57bbaeab9ae9063bcd7ba";
+const INITCODE="6080604052348015600e575f80fd5b5061071c8061001c5f395ff3fe608060405234801561000f575f80fd5b5060043610610034575f3560e01c80634750a62a14610038578063fa461e331461005d575b5f80fd5b61004b610046366004610578565b610072565b60405190815260200160405180910390f35b61007061006b3660046105cf565b610454565b005b5f80546001600160a01b0316156100bd5760405162461bcd60e51b81526004016100b4906020808252600490820152636275737960e01b604082015260600190565b60405180910390fd5b5f8361012857866001600160a01b0316630dfe16816040518163ffffffff1660e01b8152600401602060405180830381865afa1580156100ff573d5f803e3d5ffd5b505050506040513d601f19601f82011682018060405250810190610123919061064b565b610188565b866001600160a01b031663d21220a76040518163ffffffff1660e01b8152600401602060405180830381865afa158015610164573d5f803e3d5ffd5b505050506040513d601f19601f82011682018060405250810190610188919061064b565b6040516370a0823160e01b81523360048201529091505f906001600160a01b038316906370a0823190602401602060405180830381865afa1580156101cf573d5f803e3d5ffd5b505050506040513d601f19601f820116820180604052508101906101f3919061066d565b6040516323b872dd60e01b8152336004820152306024820152604481018890529091506001600160a01b038816906323b872dd906064016020604051808303815f875af1158015610246573d5f803e3d5ffd5b505050506040513d601f19601f8201168201806040525081019061026a9190610684565b61029f5760405162461bcd60e51b81526004016100b4906020808252600490820152631c1d5b1b60e21b604082015260600190565b5f80546001600160a01b03808b166001600160a01b031992831617835560018054918b1691909216179055856102e95773fffd8963efd1fc6a506488495d951d5263988d256102f0565b6401000276a45b604051630251596160e31b81523360048201528715156024820152604481018990526001600160a01b03808316606483015260a060848301525f60a4830152919250908a169063128acb089060c40160408051808303815f875af115801561035a573d5f803e3d5ffd5b505050506040513d601f19601f8201168201806040525081019061037e919061069f565b50505f80546001600160a01b03199081169091556001805490911690556040516370a0823160e01b815233600482015282906001600160a01b038516906370a0823190602401602060405180830381865afa1580156103df573d5f803e3d5ffd5b505050506040513d601f19601f82011682018060405250810190610403919061066d565b61040d91906106c1565b9350848410156104485760405162461bcd60e51b81526020600482015260066024820152651b5a5b93dd5d60d21b60448201526064016100b4565b50505095945050505050565b5f546001600160a01b031633146104985760405162461bcd60e51b81526020600482015260086024820152671b9bdd081c1bdbdb60c21b60448201526064016100b4565b5f8085136104a657836104a8565b845b60015460405163a9059cbb60e01b8152336004820152602481018390529192506001600160a01b03169063a9059cbb906044016020604051808303815f875af11580156104f7573d5f803e3d5ffd5b505050506040513d601f19601f8201168201806040525081019061051b9190610684565b61054d5760405162461bcd60e51b815260206004820152600360248201526270617960e81b60448201526064016100b4565b5050505050565b6001600160a01b0381168114610568575f80fd5b50565b8015158114610568575f80fd5b5f805f805f60a0868803121561058c575f80fd5b853561059781610554565b945060208601356105a781610554565b93506040860135925060608601356105be8161056b565b949793965091946080013592915050565b5f805f80606085870312156105e2575f80fd5b8435935060208501359250604085013567ffffffffffffffff811115610606575f80fd5b8501601f81018713610616575f80fd5b803567ffffffffffffffff81111561062c575f80fd5b87602082840101111561063d575f80fd5b949793965060200194505050565b5f6020828403121561065b575f80fd5b815161066681610554565b9392505050565b5f6020828403121561067d575f80fd5b5051919050565b5f60208284031215610694575f80fd5b81516106668161056b565b5f80604083850312156106b0575f80fd5b505080516020909101519092909150565b818103818111156106e057634e487b7160e01b5f52601160045260245ffd5b9291505056fea26469706673582212200383ee01e5f63b3a4c085eea97d210ed5eb2c0f6e9203ec89bf0525c36aa55b864736f6c634300081a0033";
+const SHARC=[
+ {name:"Sharc A ($0.85)",tok:"0xbe394c43ac0faa3ff2b0e47fda056ea9e1a09d58",split:"0xb5b60945a07127e7327a50df3ec569dc6e4c0c97"},
+ {name:"Sharc B ($1.00)",tok:"0x81dcea083feca62e03cea4e41745c185aa147e42",split:"0xd1eb71a95e6c50c6dad17f752aaf523e0caeb831"},
+ {name:"Sharc C ($0.60)",tok:"0x3488d59135e86058cebe40ce7aa0677bf50c8457",split:"0xa5867a5fe77bd3a918cec5f3fb2841a1b3f9fcbd"},
+ {name:"Sharc D ($0.40)",tok:"0x23d56f3ab21021090988761acbf496b9745da46c",split:"0xa6f4ccabd133b470cccbffe8be1b1715e7ab6ae3"}
+];
+const ASP=[
+ {name:"TEST3 (USDC)",tok:"0x91fef487b4763089fff60239148679fd1e9af5b8",pair:USDC,pairName:"USDC",pairDec:6,pool:"0x6f006ebfcc5d165962a2ea6b7a944d9df1e2b0b581b3bb1d3a1b2fe2ee90be3a",c0:USDC,c1:"0x91fef487b4763089fff60239148679fd1e9af5b8",zfo:true,kind:"usdc",buyAmt:5000000n,trigAmt:100000n,approveAmt:5100000n},
+ {name:"JACKET (NVDA)",tok:"0x4a312d0e6918497e0708dee384604c434520bc33",pair:NVDA,pairName:"NVDA",pairDec:18,pool:"0x4d7bca459801c3ba99a508b47d46a7d399ceb16e434addd965e0d5177331ad7e",c0:"0x4a312d0e6918497e0708dee384604c434520bc33",c1:NVDA,zfo:false,kind:"stock",pool3:NVDA_POOL,buyZfo3:true,usdcIn:2800000n,buyAmt:20000000000000000n,trigAmt:1000000000000000n,approveAmt:21000000000000000n},
+ {name:"CRCL token (CRCL)",tok:"0xcf49676685dfc367538121dd4cfaa98d7cf8506d",pair:CRCL,pairName:"CRCL",pairDec:18,pool:"0x2a45a4fa8ef8c8a87bb6e82e7cfc2182322f418ece4121b144b96027db91caec",c0:CRCL,c1:"0xcf49676685dfc367538121dd4cfaa98d7cf8506d",zfo:true,kind:"stock",pool3:CRCL_POOL,buyZfo3:false,usdcIn:500000n,buyAmt:10000000000000000n,trigAmt:500000000000000n,approveAmt:10500000000000000n}
+];
+// ===== encoding helpers =====
+function W(n){return BigInt(n).toString(16).padStart(64,"0");}
+function WA(a){return a.toLowerCase().replace("0x","").padStart(64,"0");}
+function hexBytes(h){h=h.replace("0x","");const b=[];for(let i=0;i<h.length;i+=2)b.push(parseInt(h.substr(i,2),16));return b;}
+function bytesHex(b){return b.map(x=>x.toString(16).padStart(2,"0")).join("");}
+function encDyn(hex){const b=hexBytes(hex);const pad=(32-(b.length%32))%32;return W(b.length)+hex+"00".repeat(pad);}
+function cd(sel){let d=sel;for(let i=1;i<arguments.length;i++){const a=arguments[i];if(typeof a==="string"&&a.length===42)d+=WA(a);else if(typeof a==="string"&&a.length===66)d+=a.slice(2);else d+=W(a);}return "0x"+d;}
+const SEL={bal:"70a08231",approve:"095ea7b3",allow:"dd62ed3e",pending:"9c22b9a6",elig:"6ade07b0",wd:"ce513b6f",distribute:"91c05b0b",claim:"4e71d92d",forward:"d264e05e",qBuy:"0d7a94f6",qSell:"d98b2f5c",buy:"1622dbe4",sell:"92cdbac5",divSupply:"8c2ea455",withdrawn:"dd6624e4",wdReward:"0c70754e",claimRewards:"372500ab",fees:"cdb5661f",p2approve:"87517c45",p2allow:"927da105",execute:"3593564c",hswap:"4750a62a"};
+function urExecute(commandsHex,inputs,deadline){
+  const cb=hexBytes(commandsHex);const padded=Math.ceil(cb.length/32)*32;
+  let h=W(96)+W(96+32+padded)+W(deadline)+encDyn(commandsHex);
+  h+=W(inputs.length);let offs="",tails="",cur=32*inputs.length;
+  for(const inp of inputs){offs+=W(cur);const t=encDyn(inp);tails+=t;cur+=t.length/2;}
+  return "0x"+SEL.execute+h+offs+tails;
+}
+function v4SwapInput(c0,c1,fee,ts,hooks,zfo,amt,minout){
+  const actions="060c0f";const inCur=zfo?c0:c1,outCur=zfo?c1:c0;
+  const struct=WA(c0)+WA(c1)+W(fee)+W(ts)+WA(hooks)+W(zfo?1:0)+W(amt)+W(minout)+W(0)+W(320)+W(0);
+  const p1=W(32)+struct,p2=WA(inCur)+W(amt),p3=WA(outCur)+W(minout);
+  const params=[p1,p2,p3];
+  let enc=W(64)+W(64+32+32)+encDyn(actions)+W(3);
+  let offs="",tails="",cur=96;
+  for(const p of params){offs+=W(cur);const t=encDyn(p);tails+=t;cur+=t.length/2;}
+  return enc+offs+tails;
+}
+function v4Swap(c0,c1,zfo,amt,minout,deadline){return urExecute("10",[v4SwapInput(c0,c1,20000,10,HOOK,zfo,amt,minout)],deadline);}
+function deadline(){return Math.floor(Date.now()/1000)+1800;}
+function expiry(){return Math.floor(Date.now()/1000)+3600;}
+// ===== provider / rpc =====
+let account=null,busy=false;
+function log(m){const el=document.getElementById("log");el.textContent+=m+"\n";el.scrollTop=el.scrollHeight;}
+async function req(method,params){return window.ethereum.request({method,params});}
+async function ethCall(to,data){return req("eth_call",[{from:account||W659,to,data},"latest"]);}
+function u256(hex,i){i=i||0;if(!hex||hex==="0x")return 0n;const s=hex.slice(2);if(s.length<64*(i+1))return 0n;return BigInt("0x"+s.substr(64*i,64));}
+async function balOf(tok,who){return u256(await ethCall(tok,cd(SEL.bal,who||account)));}
+async function simulate(calls){
+  const cs=calls.map(c=>({from:W659,to:c[0],data:c[1]}));
+  const r=await fetch(RPC,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_simulateV1",params:[{blockStateCalls:[{calls:cs}],traceTransfers:false,validation:false},"latest"]})});
+  const j=await r.json();if(j.error)throw new Error("simulate: "+JSON.stringify(j.error).slice(0,200));
+  return j.result[0].calls;
+}
+async function simSwapOut(preCalls,swapCall,outTok){
+  const calls=[[outTok,cd(SEL.bal,W659)]].concat(preCalls).concat([swapCall]).concat([[outTok,cd(SEL.bal,W659)]]);
+  const res=await simulate(calls);
+  const last=res[res.length-1];
+  if(last.status!=="0x1")throw new Error("sim swap gagal");
+  return u256(last.returnData)-u256(res[0].returnData);
+}
+async function sendTx(to,data,label){
+  if(busy)throw new Error("tx lain masih jalan");
+  if(!account||account.toLowerCase()!==W659)throw new Error("wallet bukan 659a");
+  busy=true;refreshButtons();
+  try{
+    log("Preflight "+label+" ...");
+    await ethCall(to,data);
+    log("Kirim "+label+" — konfirmasi di Rabby");
+    const hash=await req("eth_sendTransaction",[{from:account,to,data}]);
+    log("Tx: "+hash);
+    for(let i=0;i<120;i++){await new Promise(r=>setTimeout(r,2000));const rc=await req("eth_getTransactionReceipt",[hash]);if(rc){if(rc.status==="0x1"){log("✅ "+label+" sukses");return hash;}throw new Error(label+" revert on-chain");}}
+    throw new Error("receipt timeout: "+hash);
+  }finally{busy=false;refreshButtons();}
+}
+function fmt(v,dec){const s=v.toString().padStart(dec+1,"0");return s.slice(0,s.length-dec)+"."+s.slice(s.length-dec, s.length-dec+6).padEnd(6,"0").replace(/0+$/,"").replace(/\.$/,".0");}
+function fmtTok(v){return fmt(v,18);}
+// ===== actions =====
+async function approveExact(tok,spender,amt,label){
+  const cur=u256(await ethCall(tok,cd(SEL.allow,account,spender)));
+  if(cur>=amt){log(label+": allowance sudah cukup, skip");return;}
+  await sendTx(tok,cd(SEL.approve,spender,amt),label);
+}
+async function p2Approve(tok,amt,label){
+  await approveExact(tok,PERMIT2,amt,label+" (ERC20→Permit2)");
+  const al=await ethCall(PERMIT2,cd(SEL.p2allow,account,tok,UR));
+  if(u256(al,0)>=amt&&Number(u256(al,1))>Math.floor(Date.now()/1000)){log(label+": Permit2 allowance cukup, skip");return;}
+  await sendTx(PERMIT2,cd(SEL.p2approve,tok,UR,amt,expiry()),label+" (Permit2→UR)");
+}
+async function sharcBuy(s){
+  const q=await ethCall(CURVE,cd(SEL.qBuy,s.tok,100000n));const exp=u256(q,0);
+  const minOut=exp*95n/100n;log(s.name+" quoteBuy="+exp.toString()+" minOut="+minOut.toString());
+  await sendTx(CURVE,cd(SEL.buy,s.tok,100000n,minOut,deadline()),s.name+" buy $0.10");
+}
+async function sharcSell(s){
+  const bal=await balOf(s.tok);if(bal===0n)throw new Error("saldo token 0");
+  const q=await ethCall(CURVE,cd(SEL.qSell,s.tok,bal));const exp=u256(q,0);
+  await sendTx(CURVE,cd(SEL.sell,s.tok,bal,exp*95n/100n,deadline()),s.name+" sell");
+}
+async function aspBuy(a,amt,label){
+  const pre=[[a.pair,cd(SEL.approve,PERMIT2,a.approveAmt)],[PERMIT2,cd(SEL.p2approve,a.pair,UR,a.approveAmt,expiry())]];
+  const out=await simSwapOut(pre,[UR,v4Swap(a.c0,a.c1,a.zfo,amt,0n,deadline())],a.tok);
+  log(label+" sim out="+out.toString());
+  await sendTx(UR,v4Swap(a.c0,a.c1,a.zfo,amt,out*95n/100n,deadline()),label);
+}
+async function aspSell(a){
+  const bal=await balOf(a.tok);if(bal===0n)throw new Error("saldo token 0");
+  const pre=[[a.tok,cd(SEL.approve,PERMIT2,bal)],[PERMIT2,cd(SEL.p2approve,a.tok,UR,bal,expiry())]];
+  const out=await simSwapOut(pre,[UR,v4Swap(a.c0,a.c1,!a.zfo,bal,0n,deadline())],a.pair);
+  log(a.name+" sell sim out="+out.toString());
+  await sendTx(UR,v4Swap(a.c0,a.c1,!a.zfo,bal,out*95n/100n,deadline()),a.name+" sell");
+}
+async function helperSwap(a,dir){
+  if(dir==="buy"){
+    const pre=[[USDC,cd(SEL.approve,HELPER,a.usdcIn)]];
+    const out=await simSwapOut(pre,[HELPER,cd(SEL.hswap,a.pool3,USDC,a.usdcIn,a.buyZfo3?1:0,0n)],a.pair);
+    log(a.name+" helper buy sim out="+out.toString());
+    await sendTx(HELPER,cd(SEL.hswap,a.pool3,USDC,a.usdcIn,a.buyZfo3?1:0,out*95n/100n),a.name+" beli "+a.pairName);
+  }else{
+    const bal=await balOf(a.pair);if(bal===0n)throw new Error("saldo "+a.pairName+" 0");
+    const pre=[[a.pair,cd(SEL.approve,HELPER,bal)]];
+    const out=await simSwapOut(pre,[HELPER,cd(SEL.hswap,a.pool3,a.pair,bal,a.buyZfo3?0:1,0n)],USDC);
+    log(a.name+" helper sell sim out="+out.toString());
+    await sendTx(HELPER,cd(SEL.hswap,a.pool3,a.pair,bal,a.buyZfo3?0:1,out*95n/100n),a.name+" jual "+a.pairName+"→USDC");
+  }
+}
+// ===== UI build =====
+const stepState={};
+function mkBtn(parent,label,fn,key){
+  const b=document.createElement("button");b.textContent=label;b.dataset.key=key||"";
+  b.onclick=async()=>{try{await fn();b.classList.add("done");await refresh();}catch(e){log("❌ "+label+": "+(e.message||e));}};
+  parent.appendChild(b);return b;
+}
+function buildUI(){
+  const root=document.getElementById("sections");
+  SHARC.forEach((s,i)=>{
+    const d=document.createElement("div");d.className="card";
+    d.innerHTML="<h2>"+s.name+"</h2><div class='small num' id='sharcPanel"+i+"'>…</div>";
+    root.appendChild(d);
+    mkBtn(d,"1. Approve USDC $0.10 (exact)",()=>approveExact(USDC,CURVE,100000n,s.name+" approve"));
+    mkBtn(d,"2. Buy $0.10",()=>sharcBuy(s),"sharcBuy"+i);
+    mkBtn(d,"3. Forward (splitter)",()=>sendTx(s.split,cd(SEL.forward),s.name+" forward"));
+    mkBtn(d,"4. Distribute(0)",()=>sendTx(s.tok,cd(SEL.distribute,0n),s.name+" distribute"));
+    mkBtn(d,"5. Claim USDC",()=>sendTx(s.tok,cd(SEL.claim),s.name+" claim"),"sharcClaim"+i);
+    mkBtn(d,"6. Approve token (full saldo)",async()=>{const b=await balOf(s.tok);await approveExact(s.tok,CURVE,b,s.name+" approve token");});
+    mkBtn(d,"7. Sell balik",()=>sharcSell(s));
+  });
+  ASP.forEach((a,i)=>{
+    const d=document.createElement("div");d.className="card";
+    d.innerHTML="<h2>"+a.name+"</h2><div class='small num' id='aspPanel"+i+"'>…</div>";
+    root.appendChild(d);
+    if(a.kind==="stock"){
+      mkBtn(d,"1. Approve USDC→helper",()=>approveExact(USDC,HELPER,a.usdcIn,a.name+" approve USDC"));
+      mkBtn(d,"2. Beli "+a.pairName+" (helper)",()=>helperSwap(a,"buy"));
+      mkBtn(d,"3. Approve "+a.pairName+" (Permit2)",()=>p2Approve(a.pair,a.approveAmt,a.name+" approve pair"));
+    }else{
+      mkBtn(d,"1. Approve USDC (Permit2)",()=>p2Approve(USDC,a.approveAmt,a.name+" approve USDC"));
+    }
+    mkBtn(d,"Buy (sole holder)",()=>aspBuy(a,a.buyAmt,a.name+" buy"),"aspBuy"+i);
+    mkBtn(d,"Trigger buy (distribusi pot)",()=>aspBuy(a,a.trigAmt,a.name+" trigger"));
+    mkBtn(d,"Claim rewards (fallback)",()=>sendTx(a.tok,cd(SEL.claimRewards),a.name+" claimRewards"));
+    mkBtn(d,"Approve token (Permit2, full saldo)",async()=>{const b=await balOf(a.tok);await p2Approve(a.tok,b,a.name+" approve token");});
+    mkBtn(d,"Sell balik token",()=>aspSell(a));
+    if(a.kind==="stock"){
+      mkBtn(d,"Approve "+a.pairName+"→helper",async()=>{const b=await balOf(a.pair);await approveExact(a.pair,HELPER,b,a.name+" approve pair sell");});
+      mkBtn(d,"Jual "+a.pairName+"→USDC (helper)",()=>helperSwap(a,"sell"));
+    }
+  });
+}
+function refreshButtons(){
+  document.querySelectorAll("button").forEach(b=>{b.disabled=busy||!account;});
+  const c=document.getElementById("btnConnect");if(c)c.disabled=busy;
+}
+async function refresh(){
+  if(!account)return;
+  try{
+    const usdc=await balOf(USDC),nvda=await balOf(NVDA),crcl=await balOf(CRCL);
+    document.getElementById("globalPanel").textContent="USDC $"+fmt(usdc,6)+" | NVDA "+fmtTok(nvda)+" | CRCL "+fmtTok(crcl);
+    const code=await req("eth_getCode",[HELPER,"latest"]);
+    const deployed=code&&code!=="0x";
+    document.getElementById("helperInfo").textContent=deployed?"Helper sudah ter-deploy ✅":"Helper belum ter-deploy";
+    document.getElementById("btnDeploy").disabled=busy||deployed;
+    for(let i=0;i<SHARC.length;i++){const s=SHARC[i];
+      const pend=u256(await ethCall(s.tok,cd(SEL.pending))),elig=u256(await ethCall(s.tok,cd(SEL.elig)));
+      const bal=await balOf(s.tok),wd=u256(await ethCall(s.tok,cd(SEL.wd,account)));
+      let st=pend>0n&&elig===0n?"READY ✅":(bal>0n?"sudah buy":"ABORT — pot kosong / eligible≠0");
+      document.getElementById("sharcPanel"+i).textContent="Pot pending $"+fmt(pend,6)+" | eligible "+elig.toString()+" | saldo token "+fmtTok(bal)+" | claimable $"+fmt(wd,6)+" | "+st;
+    }
+    for(let i=0;i<ASP.length;i++){const a=ASP[i];
+      const fees=await ethCall(HOOK,cd(SEL.fees,a.pool));const pot=u256(fees,2);
+      const ds=u256(await ethCall(a.tok,cd(SEL.divSupply))),bal=await balOf(a.tok);
+      const wr=u256(await ethCall(a.tok,cd(SEL.withdrawn,account))),wd=u256(await ethCall(a.tok,cd(SEL.wdReward,account)));
+      let st=ds===0n&&pot>0n?"READY ✅":(bal>0n?"sudah buy — trigger sekarang":"ABORT — divSupply≠0 / pot 0");
+      document.getElementById("aspPanel"+i).textContent="Pot "+fmt(pot,a.pairDec)+" "+a.pairName+" | divSupply "+ds.toString()+" | saldo "+fmtTok(bal)+" | sudah dibayar "+fmt(wr,a.pairDec)+" | claimable "+fmt(wd,a.pairDec)+" | "+st;
+    }
+  }catch(e){log("refresh gagal: "+(e.message||e));}
+  refreshButtons();
+}
+async function connect(){
+  if(!window.ethereum){log("❌ Rabby tidak terdeteksi");return;}
+  const accs=await req("eth_requestAccounts",[]);account=accs[0];
+  const cid=await req("eth_chainId",[]);
+  if(parseInt(cid,16)!==CHAIN_ID){
+    try{await req("wallet_switchEthereumChain",[{chainId:CHAIN_HEX}]);}
+    catch(e){await req("wallet_addEthereumChain",[{chainId:CHAIN_HEX,chainName:"Arc",rpcUrls:[RPC],nativeCurrency:{name:"USDC",symbol:"USDC",decimals:18},blockExplorerUrls:["https://explorer.arc.io"]}]);}
+  }
+  document.getElementById("walletInfo").textContent="Wallet: "+account+(account.toLowerCase()===W659?" ✅ 659a":" ❌ BUKAN 659a — Send terblokir");
+  if(account.toLowerCase()!==W659)log("❌ Wallet bukan 659a. Ganti akun di Rabby.");
+  await refresh();
+}
+document.getElementById("btnConnect").onclick=()=>connect().catch(e=>log("connect: "+(e.message||e)));
+document.getElementById("btnRefresh").onclick=()=>refresh();
+document.getElementById("btnDeploy").onclick=async()=>{
+  try{await sendTx(DEPLOYER,"0x"+"00".repeat(32)+INITCODE,"Deploy helper");await refresh();}
+  catch(e){log("❌ deploy: "+(e.message||e));}
+};
+buildUI();refreshButtons();
+if(window.ethereum){req("eth_accounts",[]).then(async a=>{if(a&&a.length){account=a[0];document.getElementById("walletInfo").textContent="Wallet: "+account;await refresh();}}).catch(()=>{});}
+</script></body></html>
