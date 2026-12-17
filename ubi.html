@@ -338,19 +338,19 @@ function panelText(st,now,name,key){
 }
 let refreshInFlight=false,refreshFailLogged=false,refreshQueued=false;
 async function refresh(){
-  if(!account)return;
+  const acct=account||W659;
   if(refreshInFlight){refreshQueued=true;return;}
   refreshInFlight=true;
   try{
-    const callC=(to,data)=>({method:"eth_call",params:[{from:account,to,data},"latest"]});
+    const callC=(to,data)=>({method:"eth_call",params:[{from:acct,to,data},"latest"]});
     const calls=[
-      callC(CASH,cd(SEL.bal,account)),
+      callC(CASH,cd(SEL.bal,acct)),
       {method:"eth_getBlockByNumber",params:["latest",false]},
       {method:"eth_gasPrice",params:[]},
-      callC(CASH,cd(SEL.allow,account,POOLSWAP))
+      callC(CASH,cd(SEL.allow,acct,POOLSWAP))
     ];
     for(const tok of [UAG,KAL]){
-      calls.push(callC(tok,cd(SEL.held)),callC(tok,cd(SEL.dripping)),callC(tok,cd(SEL.drip)),callC(tok,cd(SEL.elig)),callC(tok,cd(SEL.bal,account)),callC(tok,cd(SEL.wdable,account)),callC(tok,cd(SEL.accum,account)));
+      calls.push(callC(tok,cd(SEL.held)),callC(tok,cd(SEL.dripping)),callC(tok,cd(SEL.drip)),callC(tok,cd(SEL.elig)),callC(tok,cd(SEL.bal,acct)),callC(tok,cd(SEL.wdable,acct)),callC(tok,cd(SEL.accum,acct)));
     }
     calls.push(callC(UAG,cd(SEL.wdable,INC)),callC(UAG,cd(SEL.bal,INC)));
     const res=await rpcBatch(calls);
