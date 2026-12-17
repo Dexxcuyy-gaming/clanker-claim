@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ubi.fun — UAGENT + KALSHI (659a)</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b1220;color:#e8eefc;margin:0;padding:12px;max-width:640px;margin:auto}
+h1{font-size:20px} h2{font-size:17px;margin:18px 0 6px}
+.card{background:#141e33;border:1px solid #2a3a5f;border-radius:12px;padding:12px;margin:10px 0}
+button{display:block;width:100%;min-height:56px;font-size:17px;font-weight:600;border-radius:10px;border:0;margin:6px 0;background:#2f6fed;color:#fff;padding:12px}
+button:disabled{background:#3a4763;color:#9fb0d0}
+button.done{background:#1d7a3a}
+.small{font-size:13px;color:#aebfe2;line-height:1.5}
+.num{font-variant-numeric:tabular-nums;word-break:break-all}
+#log{white-space:pre-wrap;font-size:13px;background:#0a0f1c;border-radius:8px;padding:8px;max-height:320px;overflow:auto}
+.bad{color:#ff8a8a}.ok{color:#8affa8}.warn{color:#ffd28a}
+.banner{border-radius:8px;padding:10px;margin:8px 0;font-size:14px;line-height:1.5}
+.banner.red{background:#4a1620;border:1px solid #a33}
+.banner.green{background:#14401f;border:1px solid #2a7}
+.banner.amber{background:#4a3a10;border:1px solid #a80}
+</style></head><body>
+<h1>ubi.fun — UAGENT + KALSHI</h1>
+<div class="small">Wallet wajib: <b>659a</b> <span class="num">0x659a2192F2DB507C5dEd4a859566699b64846E62</span> (Rabby). Chain Arc 5042. Play: beli token → <b>distributeDividends(1)</b> memicu drip pot 24 jam → withdraw setelah drip selesai → jual balik. <b>JANGAN jual sebelum withdraw</b> — jual di tengah drip menghentikan akru dividenmu (yang sudah terakru tetap bisa di-withdraw, tapi sisa drip lari ke holder lain). Semua angka dicek live; tombol buy terkunci kalau quote di bawah cap atau pot sudah kosong.</div>
+<div class="card">
+<div id="walletInfo" class="small">Wallet: belum connect</div>
+<button id="btnConnect">Connect 659a (Rabby)</button>
+<button id="btnRefresh">Refresh angka live</button>
+<div id="globalPanel" class="small num"></div>
+<div id="rpcstat" class="small">RPC: OK</div>
+</div>
+<div id="banner"></div>
+<div class="card">
+<h2>UAGENT</h2>
+<div class="small num">CA: 0x1073694da5a35c62fdde45240fa365810923e1a2</div>
+<div id="uagPanel" class="small num">…</div>
+<button id="btnApprovePS">1. Approve USDC → PoolSwap ($1.25)</button>
+<button id="btnBuyUAG">2. Buy UAGENT $1.00</button>
+<button id="btnApproveDistUAG">3. Approve USDC → UAGENT (1000)</button>
+<button id="btnDistUAG">4. Distribute UAGENT (mulai drip 24 jam)</button>
+<button id="btnWdUAG">5. Withdraw dividen UAGENT</button>
+<button id="btnApproveSellUAG">6. Approve UAGENT → PoolSwap (full saldo)</button>
+<button id="btnSellUAG">7. Sell UAGENT balik</button>
+</div>
+<div class="card">
+<h2>KALSHI</h2>
+<div class="small num">CA: 0xb12b5956cc99e69f7452ca2ed3d0a22d2a18434b</div>
+<div id="kalPanel" class="small num">…</div>
+<button id="btnBuyKAL">2. Buy KALSHI $0.25</button>
+<button id="btnApproveDistKAL">3. Approve USDC → KALSHI (1000)</button>
+<button id="btnDistKAL">4. Distribute KALSHI (mulai drip 24 jam)</button>
+<button id="btnWdKAL">5. Withdraw dividen KALSHI</button>
+<button id="btnApproveSellKAL">6. Approve KALSHI → PoolSwap (full saldo)</button>
+<button id="btnSellKAL">7. Sell KALSHI balik</button>
+</div>
+<div class="card">
+<h2>Aturan abort</h2>
+<div class="small">• Pot <b>held = 0</b> dan <b>dripping = 0</b> sebelum buy → pot sudah diambil orang, <b>jangan buy</b>.<br>
+• Quote buy di bawah cap (UAGENT &lt; 9,0 jt token / KALSHI &lt; 2,25 jt token) → tombol terkunci, jangan paksa.<br>
+• Drip sudah jalan sebelum kamu buy (front-run) → kamu hanya menangkap sisa drip setelah buy; halaman menampilkan estimasinya. Kalau estimasi capture &lt; $3 total, skip.<br>
+• Setelah distribute: tunggu sampai countdown drip habis (±24 jam), baru Withdraw, baru Sell. Withdraw boleh lebih awal (yang terakru saja), tapi Sell sebelum drip habis = sisa drip hangus buatmu.<br>
+• Rival besar muncul (eligible naik jauh di luar incumbent + saldo kamu) → berhenti, lapor dulu.</div>
+</div>
+<div class="card"><h2>Log</h2><div id="log"></div></div>
+<script>
+"use strict";
+// ===== constants (sim-proven 2026-12-17) =====
+const W659="0x659a2192f2db507c5ded4a859566699b64846e62";
+const INC="0x03e81230edb43a393d33b4e6724f31b955327f0c";
+const CHAIN_ID=5042, CHAIN_HEX="0x13b2";
+const RPCS=["https://rpc.mainnet.arc.io","https://arc.drpc.org","https://5042.rpc.thirdweb.com"];
+const CASH="0x3600000000000000000000000000000000000000";
+const POOLSWAP="0x3a61b6e86fde5fc657a48819837f346c7e2fffa7";
+const POSMGR="0xc780c0f4aac690908854d351b8bfda2812daefdc";
+const UAG="0x1073694da5a35c62fdde45240fa365810923e1a2";
+const KAL="0xb12b5956cc99e69f7452ca2ed3d0a22d2a18434b";
+const MAXSQRT=1461446703485210103287273052203988822378723970342n;
+const MINSQRT=4295128739n;
+// price caps: UAG buy min 9.0M tok per 1 USDC -> max sqrtPrice; KAL buy min 2.25M tok per 0.25 USDC -> min sqrtPrice
+const UAG_BUY_LIM=26409387504754779197n;
+const KAL_BUY_LIM=237684487542793012780631851008000000000n;
+const UAG_CAP_TOK=9000000000000000000000000n;   // 9.0M tok (18dp)
+const KAL_CAP_TOK=2250000000000000000000000n;   // 2.25M tok (18dp)
+const SEL={bal:"70a08231",approve:"095ea7b3",allow:"dd62ed3e",held:"bb910e52",dripping:"d896a6b3",drip:"9f678cca",elig:"6ade07b0",wdable:"a8b9d240",accum:"27ce0147",dist:"3243c791",wd:"6a474002",swap:"f8fff191",minElig:"b86b0fd0",dripDur:"2a129169"};
+// ===== encoding helpers =====
+function W(n){return BigInt(n).toString(16).padStart(64,"0");}
+function WA(a){return a.toLowerCase().replace("0x","").padStart(64,"0");}
+function WI(n){n=BigInt(n);if(n<0n)n+=(1n<<256n);return n.toString(16).padStart(64,"0");}
+function cd(sel){let d=sel;for(let i=1;i<arguments.length;i++){const a=arguments[i];if(typeof a==="string"&&a.length===42)d+=WA(a);else d+=W(a);}return "0x"+d;}
+function swapData(c0,c1,zfo,amtIn,limit){
+  return "0x"+SEL.swap+WA(c0)+WA(c1)+W(0)+WI(60)+WA(POSMGR)+W(zfo?1:0)+WI(-BigInt(amtIn))+W(limit)+WA(W659);
+}
+function hexBytes(h){h=h.replace("0x","");const b=[];for(let i=0;i<h.length;i+=2)b.push(parseInt(h.substr(i,2),16));return b;}
+function isqrt(n){if(n<2n)return n;let x=n,y=(x+1n)/2n;while(y<x){x=y;y=(x+n/x)/2n;}return x;}
+// sqrtPriceX96 from price = num/den (raw c1 per c0)
+function sqrtPrice(num,den){return isqrt((num*(1n<<192n))/den);}
+// ===== provider / rpc (batch + rotasi, pola arc.html) =====
+let account=null,busy=false;
+function log(m){const el=document.getElementById("log");el.textContent+=m+"\n";el.scrollTop=el.scrollHeight;}
+async function req(method,params){return window.ethereum.request({method,params});}
+function u256(hex,i){i=i||0;if(!hex||hex==="0x")return 0n;const s=hex.slice(2);if(s.length<64*(i+1))return 0n;return BigInt("0x"+s.substr(64*i,64));}
+function i128(hex,hi){ // packed BalanceDelta: hi=int128 amount0, lo=int128 amount1
+  const v=BigInt(hex);let x=hi?(v>>128n):(v&((1n<<128n)-1n));if(x>=(1n<<127n))x-=(1n<<128n);return x;
+}
+let rpcIdx=0,rpcStreak=0,rpcBusy=false;
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+function setRpcStatus(t){const el=document.getElementById("rpcstat");if(el)el.textContent="RPC: "+t;}
+function rpcBusyOn(ep){if(!rpcBusy){rpcBusy=true;log("RPC sibuk, retry… ("+ep+")");}setRpcStatus("sibuk, retry…");}
+function rpcBusyOff(){if(rpcBusy){rpcBusy=false;log("RPC pulih ✓");}setRpcStatus("OK");}
+function isRateErr(e){
+  if(!e)return false;
+  if(e.httpStatus===429||e.httpStatus===502||e.httpStatus===503||e.httpStatus===504)return true;
+  const m=(e.message||"")+" "+(e.code!==undefined?e.code:"");
+  return /rate|too many|limit exceeded|-32005/i.test(m);
+}
+async function rpcPostOnce(url,payload){
+  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),15000);
+  try{
+    const r=await fetch(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal:ctl.signal});
+    if(!r.ok){const e=new Error("HTTP "+r.status);e.httpStatus=r.status;throw e;}
+    return await r.json();
+  }finally{clearTimeout(to);}
+}
+async function rpcPost(payload){
+  let lastErr=null;
+  for(let attempt=0;attempt<6;attempt++){
+    const url=RPCS[rpcIdx];
+    try{
+      const j=await rpcPostOnce(url,payload);
+      if(j&&!Array.isArray(j)&&j.error&&isRateErr(j.error)){const e=new Error(j.error.message||"rate limited");e.httpStatus=429;e.code=j.error.code;throw e;}
+      rpcStreak=0;rpcBusyOff();
+      return j;
+    }catch(e){
+      if(e&&typeof e.code==="number"&&!isRateErr(e))throw e;
+      lastErr=e;rpcStreak++;
+      rpcBusyOn(url.replace("https://",""));
+      rpcIdx=(rpcIdx+1)%RPCS.length;
+      await sleep(Math.min(1000*Math.pow(2,rpcStreak),20000)+Math.random()*1000);
+    }
+  }
+  throw lastErr||new Error("RPC tidak menjawab");
+}
+async function rpcFetch(method,params){
+  try{return await rpcPost({jsonrpc:"2.0",id:1,method,params});}
+  catch(e){
+    if(e&&typeof e.code==="number")return {error:e};
+    return {result:await req(method,params)};
+  }
+}
+async function rpcCall(method,params){
+  const j=await rpcFetch(method,params);
+  if(j.error)throw j.error;
+  return j.result;
+}
+async function rpcBatch(calls){
+  const out=new Array(calls.length);
+  for(let c0=0;c0<calls.length;c0+=10){
+    const chunk=calls.slice(c0,c0+10);
+    let done=false;
+    for(let attempt=0;attempt<6&&!done;attempt++){
+      const payload=chunk.map((c,i)=>({jsonrpc:"2.0",id:c0+i+1,method:c.method,params:c.params}));
+      let j;
+      try{j=await rpcPost(payload);}
+      catch(e){
+        for(let i=0;i<chunk.length;i++)out[c0+i]=await req(chunk[i].method,chunk[i].params);
+        done=true;continue;
+      }
+      if(!Array.isArray(j)){
+        for(let i=0;i<chunk.length;i++)out[c0+i]=await rpcCall(chunk[i].method,chunk[i].params);
+        done=true;continue;
+      }
+      const byId={};for(const it of j)byId[it.id]=it;
+      const rateItem=j.find(it=>it.error&&isRateErr(it.error));
+      if(rateItem){
+        rpcStreak++;rpcBusyOn(RPCS[rpcIdx].replace("https://",""));rpcIdx=(rpcIdx+1)%RPCS.length;
+        await sleep(Math.min(1000*Math.pow(2,rpcStreak),20000)+Math.random()*1000);
+        continue;
+      }
+      for(let i=0;i<chunk.length;i++){
+        const it=byId[c0+i+1];
+        if(!it)throw new Error("RPC batch: respons hilang id "+(c0+i+1));
+        if(it.error)throw it.error;
+        out[c0+i]=it.result;
+      }
+      done=true;
+    }
+    if(!done)throw new Error("RPC batch: rate limit berulang");
+  }
+  return out;
+}
+async function ethCall(to,data){return rpcCall("eth_call",[{from:account||W659,to,data},"latest"]);}
+function revertMsg(err){
+  const d=(err&&err.data)||"";
+  if(typeof d==="string"&&d.startsWith("0x08c379a0")){
+    try{const s=d.slice(10);const len=parseInt(s.substr(64,64),16);return "revert: "+new TextDecoder().decode(new Uint8Array(hexBytes(s.substr(128,len*2))));}catch(_){}
+  }
+  if(typeof d==="string"&&d.startsWith("0x4e487b71"))return "revert: panic "+d.slice(0,74);
+  const m=(err&&err.message)||JSON.stringify(err);
+  return "revert: "+String(m).slice(0,160)+(typeof d==="string"&&d.length>10?" ["+d.slice(0,42)+"…]":"");
+}
+async function callCheck(to,data){
+  try{return {ok:true,res:await rpcCall("eth_call",[{from:account||W659,to,data},"latest"])};}
+  catch(e){return {ok:false,err:e};}
+}
+async function sendTx(to,data,label){
+  if(busy)throw new Error("tx lain masih jalan");
+  if(!account||account.toLowerCase()!==W659)throw new Error("wallet bukan 659a");
+  busy=true;refreshButtons();
+  try{
+    log("Preflight "+label+" ...");
+    const pf=await callCheck(to,data);
+    if(!pf.ok)throw new Error("preflight "+label+" gagal — "+revertMsg(pf.err));
+    log("Kirim "+label+" — konfirmasi di Rabby");
+    const hash=await req("eth_sendTransaction",[{from:account,to,data}]);
+    log("Tx: "+hash);
+    for(let i=0;i<120;i++){await new Promise(r=>setTimeout(r,2500));const rc=await rpcCall("eth_getTransactionReceipt",[hash]).catch(()=>null);if(rc){if(rc.status==="0x1"){log("✅ "+label+" sukses");return hash;}throw new Error(label+" revert on-chain");}}
+    throw new Error("receipt timeout: "+hash);
+  }finally{busy=false;refreshButtons();}
+}
+function fmt(v,dec){const s=v.toString().padStart(dec+1,"0");return s.slice(0,s.length-dec)+"."+s.slice(s.length-dec, s.length-dec+6).padEnd(6,"0").replace(/0+$/,"").replace(/\.$/,".0");}
+function fmtTok(v){return fmt(v,18);}
+function fmtUSD(v){return "$"+fmt(v,6);}
+// ===== state =====
+const S={}; // live state per token key uag/kal
+async function balOf(tok,who){return u256(await ethCall(tok,cd(SEL.bal,who||account)));}
+async function allowance(tok,sp){return u256(await ethCall(tok,cd(SEL.allow,account,sp)));}
+async function approveExact(tok,spender,amt,label){
+  const cur=await allowance(tok,spender);
+  if(cur>=amt){log(label+": allowance sudah cukup, skip");return;}
+  await sendTx(tok,cd(SEL.approve,spender,amt),label);
+}
+// quote swap via eth_call (butuh allowance on-chain); return {a0,a1} delta
+async function quoteSwap(data){
+  const r=await callCheck(POOLSWAP,data);
+  if(!r.ok)throw new Error("quote swap gagal — "+revertMsg(r.err)+" (approve dulu?)");
+  return {a0:i128(r.res,true),a1:i128(r.res,false)};
+}
+async function buyUAG(){
+  const st=S.uag;if(!st)throw new Error("data belum refresh");
+  if(st.held===0n&&st.dripping===0n)throw new Error("ABORT: pot UAGENT kosong (held=0, dripping=0)");
+  if((await allowance(CASH,POOLSWAP))<1000000n)throw new Error("approve USDC→PoolSwap dulu (langkah 1)");
+  const q=await quoteSwap(swapData(UAG,CASH,false,1000000n,MAXSQRT-1n));
+  log("UAGENT quote: "+fmtTok(q.a0)+" tok / $1.00");
+  if(q.a0<UAG_CAP_TOK)throw new Error("ABORT: quote "+fmtTok(q.a0)+" tok di bawah cap 9,0 jt");
+  await sendTx(POOLSWAP,swapData(UAG,CASH,false,1000000n,UAG_BUY_LIM),"Buy UAGENT $1.00");
+  const b=await balOf(UAG);log("Saldo UAGENT sekarang: "+fmtTok(b)+" tok");
+  if(b<UAG_CAP_TOK)log("⚠️ diterima di bawah cap (partial fill?) — cek sebelum distribute");
+}
+async function buyKAL(){
+  const st=S.kal;if(!st)throw new Error("data belum refresh");
+  if(st.held===0n&&st.dripping===0n)throw new Error("ABORT: pot KALSHI kosong (held=0, dripping=0)");
+  if((await allowance(CASH,POOLSWAP))<250000n)throw new Error("approve USDC→PoolSwap dulu (langkah 1)");
+  const q=await quoteSwap(swapData(CASH,KAL,true,250000n,MINSQRT+1n));
+  log("KALSHI quote: "+fmtTok(q.a1)+" tok / $0.25");
+  if(q.a1<KAL_CAP_TOK)throw new Error("ABORT: quote "+fmtTok(q.a1)+" tok di bawah cap 2,25 jt");
+  await sendTx(POOLSWAP,swapData(CASH,KAL,true,250000n,KAL_BUY_LIM),"Buy KALSHI $0.25");
+  const b=await balOf(KAL);log("Saldo KALSHI sekarang: "+fmtTok(b)+" tok");
+  if(b<KAL_CAP_TOK)log("⚠️ diterima di bawah cap (partial fill?) — cek sebelum distribute");
+}
+async function distribute(tok,name){
+  const b=await balOf(tok);if(b===0n)throw new Error("saldo "+name+" 0 — buy dulu");
+  const held=u256(await ethCall(tok,cd(SEL.held)));
+  const dripping=u256(await ethCall(tok,cd(SEL.dripping)));
+  if(dripping>0n)throw new Error("drip "+name+" sudah jalan — jangan distribute lagi");
+  if(held===0n)throw new Error("ABORT: held "+name+" = 0, tidak ada pot untuk di-drip");
+  if((await allowance(CASH,tok))<1n)throw new Error("approve USDC→"+name+" dulu (langkah 3)");
+  await sendTx(tok,cd(SEL.dist,1n),"Distribute "+name);
+  log("Drip "+name+" mulai. Withdraw setelah countdown habis (±24 jam), baru sell.");
+}
+async function withdraw(tok,name){
+  const w=u256(await ethCall(tok,cd(SEL.wdable,account)));
+  if(w===0n)throw new Error("withdrawable "+name+" masih 0 — tunggu drip berjalan");
+  await sendTx(tok,cd(SEL.wd),"Withdraw "+name+" "+fmtUSD(w));
+}
+async function sellUAG(){
+  const b=await balOf(UAG);if(b===0n)throw new Error("saldo UAGENT 0");
+  const dripping=u256(await ethCall(UAG,cd(SEL.dripping)));
+  const w=u256(await ethCall(UAG,cd(SEL.wdable,account)));
+  if(dripping>0n)throw new Error("ABORT: drip UAGENT masih jalan — sell sekarang menghentikan akru. Tunggu drip habis, withdraw, baru sell.");
+  if(w>0n)throw new Error("ABORT: masih ada withdrawable "+fmtUSD(w)+" — withdraw dulu (langkah 5), baru sell.");
+  if((await allowance(UAG,POOLSWAP))<b)throw new Error("approve UAGENT→PoolSwap dulu (langkah 6)");
+  const q=await quoteSwap(swapData(UAG,CASH,true,b,MINSQRT+1n));
+  log("Sell UAGENT quote: "+fmtUSD(q.a1)+" untuk "+fmtTok(b)+" tok");
+  if(q.a1<800000n)throw new Error("ABORT: quote sell "+fmtUSD(q.a1)+" terlalu rendah (< $0.80)");
+  const lim=sqrtPrice(q.a1*90n/100n,b); // min avg price 90% dari quote
+  await sendTx(POOLSWAP,swapData(UAG,CASH,true,b,lim),"Sell UAGENT");
+  const b2=await balOf(UAG);if(b2>0n)log("⚠️ sisa UAGENT "+fmtTok(b2)+" tok (partial fill?) — sell lagi untuk menghabiskan");else log("UAGENT habis terjual ✅");
+}
+async function sellKAL(){
+  const b=await balOf(KAL);if(b===0n)throw new Error("saldo KALSHI 0");
+  const dripping=u256(await ethCall(KAL,cd(SEL.dripping)));
+  const w=u256(await ethCall(KAL,cd(SEL.wdable,account)));
+  if(dripping>0n)throw new Error("ABORT: drip KALSHI masih jalan — sell sekarang menghentikan akru. Tunggu drip habis, withdraw, baru sell.");
+  if(w>0n)throw new Error("ABORT: masih ada withdrawable "+fmtUSD(w)+" — withdraw dulu (langkah 5), baru sell.");
+  if((await allowance(KAL,POOLSWAP))<b)throw new Error("approve KALSHI→PoolSwap dulu (langkah 6)");
+  const q=await quoteSwap(swapData(CASH,KAL,false,b,MAXSQRT-1n));
+  log("Sell KALSHI quote: "+fmtUSD(q.a0)+" untuk "+fmtTok(b)+" tok");
+  if(q.a0<180000n)throw new Error("ABORT: quote sell "+fmtUSD(q.a0)+" terlalu rendah (< $0.18)");
+  const lim=sqrtPrice(b,q.a0*90n/100n); // price c1/c0 maks = bal/minCash
+  await sendTx(POOLSWAP,swapData(CASH,KAL,false,b,lim),"Sell KALSHI");
+  const b2=await balOf(KAL);if(b2>0n)log("⚠️ sisa KALSHI "+fmtTok(b2)+" tok (partial fill?) — sell lagi untuk menghabiskan");else log("KALSHI habis terjual ✅");
+}
+// ===== UI =====
+function bind(id,fn){const b=document.getElementById(id);b.onclick=async()=>{try{await fn();b.classList.add("done");await refresh();}catch(e){log("❌ "+(e.message||e));}};}
+function refreshButtons(){
+  document.querySelectorAll("button").forEach(b=>{b.disabled=busy||!account;});
+  const c=document.getElementById("btnConnect");if(c)c.disabled=busy;
+  // gate buy buttons on pot state
+  if(account&&S.uag){document.getElementById("btnBuyUAG").disabled=busy||(S.uag.held===0n&&S.uag.dripping===0n);}
+  if(account&&S.kal){document.getElementById("btnBuyKAL").disabled=busy||(S.kal.held===0n&&S.kal.dripping===0n);}
+  if(account&&S.uag){document.getElementById("btnSellUAG").disabled=busy||S.uag.dripping>0n||S.uag.wdable>0n||S.uag.bal===0n;}
+  if(account&&S.kal){document.getElementById("btnSellKAL").disabled=busy||S.kal.dripping>0n||S.kal.wdable>0n||S.kal.bal===0n;}
+}
+function dripText(st,now){
+  if(st.dripping>0n){
+    const left=Number(st.dripEnd)-now;
+    const hh=Math.floor(left/3600),mm=Math.floor((left%3600)/60);
+    return "DRIP JALAN: sisa "+fmtUSD(st.dripping)+", habis dalam "+(left>0?hh+"j "+mm+"m":"<1m (refresh)");
+  }
+  if(st.held>0n)return "pot siap di-drip: held "+fmtUSD(st.held);
+  return "pot kosong";
+}
+const EXP_TOK={uag:9448465872376351356703567n,kal:2362133909460435857457538n}; // hasil buy sim (quote live tetap dicek saat buy)
+function panelText(st,now,name,key){
+  let share="—";
+  if(st.elig>0n&&st.bal>0n)share=(Number(st.bal*10000n/st.elig)/100).toFixed(2)+"%";
+  let proj="";
+  if(st.dripping>0n&&st.bal>0n&&st.elig>0n){
+    const rem=st.dripping*st.bal/st.elig;
+    proj=" | proyeksi total capture ≈ "+fmtUSD(st.wdable+rem)+" (withdrawable + sisa drip × share)";
+  }else if(st.dripping>0n&&st.bal===0n){
+    const exp=EXP_TOK[key];const hypo=st.dripping*exp/(st.elig+exp);
+    proj=" | kalau buy sekarang, proyeksi capture sisa drip ≈ "+fmtUSD(hypo);
+  }else if(st.held>0n&&st.bal===0n){
+    const exp=EXP_TOK[key];const hypo=st.held*exp/(st.elig+exp);
+    proj=" | proyeksi capture kalau buy+distribute sekarang ≈ "+fmtUSD(hypo);
+  }
+  return name+" held "+fmtUSD(st.held)+" | "+dripText(st,now)+" | eligible "+fmtTok(st.elig)+" tok | saldo kamu "+fmtTok(st.bal)+" tok | share "+share+" | withdrawable "+fmtUSD(st.wdable)+proj;
+}
+let refreshInFlight=false,refreshFailLogged=false,refreshQueued=false;
+async function refresh(){
+  if(!account)return;
+  if(refreshInFlight){refreshQueued=true;return;}
+  refreshInFlight=true;
+  try{
+    const callC=(to,data)=>({method:"eth_call",params:[{from:account,to,data},"latest"]});
+    const calls=[
+      callC(CASH,cd(SEL.bal,account)),
+      {method:"eth_getBlockByNumber",params:["latest",false]},
+      {method:"eth_gasPrice",params:[]},
+      callC(CASH,cd(SEL.allow,account,POOLSWAP))
+    ];
+    for(const tok of [UAG,KAL]){
+      calls.push(callC(tok,cd(SEL.held)),callC(tok,cd(SEL.dripping)),callC(tok,cd(SEL.drip)),callC(tok,cd(SEL.elig)),callC(tok,cd(SEL.bal,account)),callC(tok,cd(SEL.wdable,account)),callC(tok,cd(SEL.accum,account)));
+    }
+    calls.push(callC(UAG,cd(SEL.wdable,INC)),callC(UAG,cd(SEL.bal,INC)));
+    const res=await rpcBatch(calls);
+    const cash=u256(res[0]);const now=parseInt(res[1].timestamp,16);const gp=BigInt(res[2]);const allowPS=u256(res[3]);
+    document.getElementById("globalPanel").textContent="USDC "+fmtUSD(cash)+" | gas "+(Number(gp)/1e9).toFixed(1)+" gwei | allowance PoolSwap "+fmtUSD(allowPS);
+    const keys=["uag","kal"];const names=["UAGENT","KALSHI"];
+    for(let i=0;i<2;i++){
+      const b=4+i*7;
+      S[keys[i]]={held:u256(res[b]),dripping:u256(res[b+1]),dripAmt:u256(res[b+2],0),dripEnd:u256(res[b+2],1),dripStart:u256(res[b+2],2),elig:u256(res[b+3]),bal:u256(res[b+4]),wdable:u256(res[b+5]),accum:u256(res[b+6])};
+      document.getElementById(keys[i]+"Panel").textContent=panelText(S[keys[i]],now,names[i],keys[i]);
+    }
+    const incWd=u256(res[18]),incBal=u256(res[19]);
+    // banner logic
+    const bn=document.getElementById("banner");let html="";
+    const u=S.uag,k=S.kal;
+    if(u.bal===0n&&k.bal===0n){
+      if(u.held===0n&&u.dripping===0n&&k.held===0n&&k.dripping===0n){
+        html="<div class='banner red'>⛔ Kedua pot kosong — play sudah diambil / tidak ada yang bisa di-capture. JANGAN buy.</div>";
+      }else if(u.dripping>0n||k.dripping>0n){
+        html="<div class='banner amber'>⚠️ Drip sudah jalan sebelum kamu buy (front-run). Kamu hanya menangkap sisa drip setelah buy. Cek proyeksi di panel; kalau total proyeksi &lt; $3, skip.</div>";
+      }else{
+        html="<div class='banner green'>✅ Pot utuh: UAGENT held "+fmtUSD(u.held)+", KALSHI held "+fmtUSD(k.held)+". Gas urutan 1→4 sekarang (buy + distribute back-to-back).</div>";
+      }
+    }else{
+      const others=u.elig-incBal-u.bal;
+      if(others>500000000000000000000000n)html+="<div class='banner amber'>⚠️ Eligible UAGENT di luar incumbent+kamu: "+fmtTok(others)+" tok — ada rival baru? Cek sebelum lanjut.</div>";
+      if(u.dripping>0n||k.dripping>0n)html+="<div class='banner amber'>⏳ Drip berjalan. Tunggu countdown habis → Withdraw (5) → baru Sell (7). Jangan sell sekarang.</div>";
+      if(u.dripping===0n&&k.dripping===0n&&(u.wdable>0n||k.wdable>0n))html+="<div class='banner green'>✅ Drip selesai — Withdraw sekarang (5), lalu Sell (7).</div>";
+    }
+    bn.innerHTML=html;
+    refreshFailLogged=false;
+  }catch(e){
+    if(!refreshFailLogged){log("refresh gagal: "+(e.message||e));refreshFailLogged=true;}
+    if(!rpcBusy)setRpcStatus("sibuk, retry…");
+  }finally{refreshInFlight=false;}
+  refreshButtons();
+  if(refreshQueued){refreshQueued=false;refresh();}
+}
+function pollDelay(){
+  if(rpcStreak>0)return Math.min(15000*Math.pow(2,rpcStreak),120000)+Math.random()*3000;
+  return 15000+Math.random()*5000;
+}
+function schedulePoll(){setTimeout(async()=>{if(account&&!busy)await refresh();schedulePoll();},pollDelay());}
+async function connect(){
+  if(!window.ethereum){log("❌ Rabby tidak terdeteksi");return;}
+  const accs=await req("eth_requestAccounts",[]);account=accs[0];
+  const cid=await req("eth_chainId",[]);
+  if(parseInt(cid,16)!==CHAIN_ID){
+    try{await req("wallet_switchEthereumChain",[{chainId:CHAIN_HEX}]);}
+    catch(e){await req("wallet_addEthereumChain",[{chainId:CHAIN_HEX,chainName:"Arc",rpcUrls:RPCS,nativeCurrency:{name:"USDC",symbol:"USDC",decimals:18},blockExplorerUrls:["https://explorer.arc.io"]}]);}
+  }
+  document.getElementById("walletInfo").textContent="Wallet: "+account+(account.toLowerCase()===W659?" ✅ 659a":" ❌ BUKAN 659a — Send terblokir");
+  if(account.toLowerCase()!==W659)log("❌ Wallet bukan 659a. Ganti akun di Rabby.");
+  await refresh();
+}
+document.getElementById("btnConnect").onclick=()=>connect().catch(e=>log("connect: "+(e.message||e)));
+document.getElementById("btnRefresh").onclick=()=>refresh();
+bind("btnApprovePS",()=>approveExact(CASH,POOLSWAP,1250000n,"Approve USDC→PoolSwap $1.25"));
+bind("btnBuyUAG",buyUAG);
+bind("btnBuyKAL",buyKAL);
+bind("btnApproveDistUAG",()=>approveExact(CASH,UAG,1000n,"Approve USDC→UAGENT"));
+bind("btnApproveDistKAL",()=>approveExact(CASH,KAL,1000n,"Approve USDC→KALSHI"));
+bind("btnDistUAG",()=>distribute(UAG,"UAGENT"));
+bind("btnDistKAL",()=>distribute(KAL,"KALSHI"));
+bind("btnWdUAG",()=>withdraw(UAG,"UAGENT"));
+bind("btnWdKAL",()=>withdraw(KAL,"KALSHI"));
+bind("btnApproveSellUAG",async()=>{const b=await balOf(UAG);if(b===0n)throw new Error("saldo UAGENT 0");await approveExact(UAG,POOLSWAP,b,"Approve UAGENT→PoolSwap");});
+bind("btnApproveSellKAL",async()=>{const b=await balOf(KAL);if(b===0n)throw new Error("saldo KALSHI 0");await approveExact(KAL,POOLSWAP,b,"Approve KALSHI→PoolSwap");});
+bind("btnSellUAG",sellUAG);
+bind("btnSellKAL",sellKAL);
+refreshButtons();schedulePoll();
+if(window.ethereum){req("eth_accounts",[]).then(async a=>{if(a&&a.length){account=a[0];document.getElementById("walletInfo").textContent="Wallet: "+account;await refresh();}}).catch(()=>{});}
+</script></body></html>
