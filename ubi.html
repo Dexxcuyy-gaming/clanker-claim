@@ -303,6 +303,7 @@ function bind(id,fn){const b=document.getElementById(id);b.onclick=async()=>{try
 function refreshButtons(){
   document.querySelectorAll("button").forEach(b=>{b.disabled=busy||!account;});
   const c=document.getElementById("btnConnect");if(c)c.disabled=busy;
+  const r=document.getElementById("btnRefresh");if(r)r.disabled=busy;
   // gate buy buttons on pot state
   if(account&&S.uag){document.getElementById("btnBuyUAG").disabled=busy||(S.uag.held===0n&&S.uag.dripping===0n);}
   if(account&&S.kal){document.getElementById("btnBuyKAL").disabled=busy||(S.kal.held===0n&&S.kal.dripping===0n);}
@@ -392,7 +393,7 @@ function pollDelay(){
   if(rpcStreak>0)return Math.min(15000*Math.pow(2,rpcStreak),120000)+Math.random()*3000;
   return 15000+Math.random()*5000;
 }
-function schedulePoll(){setTimeout(async()=>{if(account&&!busy)await refresh();schedulePoll();},pollDelay());}
+function schedulePoll(){setTimeout(async()=>{if(!busy)await refresh();schedulePoll();},pollDelay());}
 async function connect(){
   if(!window.ethereum){log("❌ Rabby tidak terdeteksi");return;}
   const accs=await req("eth_requestAccounts",[]);account=accs[0];
@@ -420,6 +421,6 @@ bind("btnApproveSellUAG",async()=>{const b=await balOf(UAG);if(b===0n)throw new 
 bind("btnApproveSellKAL",async()=>{const b=await balOf(KAL);if(b===0n)throw new Error("saldo KALSHI 0");await approveExact(KAL,POOLSWAP,b,"Approve KALSHI→PoolSwap");});
 bind("btnSellUAG",sellUAG);
 bind("btnSellKAL",sellKAL);
-refreshButtons();schedulePoll();
+refreshButtons();refresh();schedulePoll();
 if(window.ethereum){req("eth_accounts",[]).then(async a=>{if(a&&a.length){account=a[0];document.getElementById("walletInfo").textContent="Wallet: "+account;await refresh();}}).catch(()=>{});}
 </script></body></html>
