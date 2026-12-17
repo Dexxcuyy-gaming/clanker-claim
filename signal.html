@@ -34,6 +34,7 @@
   <div class="row"><span>Saldo HYPE 659a</span><b id="hypebal">—</b></div>
   <div class="row"><span>Gas price</span><b id="gasprice">—</b></div>
   <div class="row"><span>Block</span><b id="blockno">—</b></div>
+  <div class="row"><span>Status RPC</span><b id="rpcstat">OK</b></div>
   <div id="gatebox" class="gate bad">GATE: membaca gas…</div>
   <button id="btnConnect">Connect 659a (Rabby)</button>
   <div class="note">Urutan disarankan (modal recycle ±0,10 HYPE): SI → RTEST → FROGMAN → FROGMAN2 → BITS. Paralel butuh ±0,29 HYPE. Claim tidak kedaluwarsa — kalau gas spike, claim/sell boleh ditunda. Hold minimal 301 detik setelah buy sebelum Claim #1; Claim #2 setelah 301 detik berikutnya (stream rebate pajak buy).</div>
@@ -51,7 +52,8 @@
 // ===== constants =====
 const W659="0x659a2192f2db507c5ded4a859566699b64846e62";
 const CHAIN_ID=999, CHAIN_HEX="0x3e7";
-const RPC="https://rpc.hyperliquid.xyz/evm";
+const RPCS=["https://rpc.hyperliquid.xyz/evm","https://hyperliquid.drpc.org","https://999.rpc.thirdweb.com"];
+const RPC=RPCS[0];
 const NROUTER="0x537e9c7e0674ee6135e759556f8ddf8726b8bcc1";
 const SR="0xcf9d5f4dc9860060db528bc9722cc3d828fc807c";
 const EXECUTOR="0x1c7bc34257d9da925d0e1e5cd89b0529556765eb";
@@ -100,22 +102,98 @@ function cdWithdraw(amount){return SEL.withdraw+encU256(amount);}
 // ===== rpc =====
 let provider=null, account=null, busy=false, gasWei=null;
 function log(m){const el=document.getElementById("log");el.textContent+=m+"\n";el.scrollTop=el.scrollHeight;}
-async function rpcCall(method,params){
-  for(let i=0;i<8;i++){
+// ===== rpc layer: batch + rotasi endpoint + exponential backoff =====
+let rpcIdx=0, rpcStreak=0, rpcBusy=false;
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+function setRpcStatus(t){const el=document.getElementById("rpcstat");if(el)el.textContent=t;}
+function rpcBusyOn(ep){if(!rpcBusy){rpcBusy=true;log("RPC sibuk, retry… ("+ep+")");}setRpcStatus("RPC sibuk, retry…");}
+function rpcBusyOff(){if(rpcBusy){rpcBusy=false;log("RPC pulih ✓");}setRpcStatus("OK");}
+function isRateErr(e){
+  if(!e)return false;
+  if(e.httpStatus===429||e.httpStatus===502||e.httpStatus===503||e.httpStatus===504)return true;
+  const m=(e.message||"")+" "+(e.code!==undefined?e.code:"");
+  return /rate|too many|limit exceeded|-32005/i.test(m);
+}
+async function rpcPostOnce(url,payload){
+  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),15000);
+  try{
+    const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal:ctl.signal});
+    if(!r.ok){const e=new Error("HTTP "+r.status);e.httpStatus=r.status;throw e;}
+    return await r.json();
+  }finally{clearTimeout(to);}
+}
+// Satu POST (single atau batch array) dengan rotasi endpoint + backoff pada error transport/429.
+async function rpcPost(payload){
+  let lastErr=null;
+  for(let attempt=0;attempt<6;attempt++){
+    const url=RPCS[rpcIdx];
     try{
-      const r=await fetch(RPC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
-      const j=await r.json();
+      const j=await rpcPostOnce(url,payload);
+      if(j&&!Array.isArray(j)&&j.error&&isRateErr(j.error)){const e=rpcErr(j.error);e.httpStatus=429;throw e;}
+      rpcStreak=0;rpcBusyOff();
+      return j;
+    }catch(e){
+      if(e&&e.isRpcError&&!isRateErr(e))throw e; // error JSON-RPC asli (revert dll) — jangan rotasi
+      lastErr=e;rpcStreak++;
+      rpcBusyOn(url.replace("https://",""));
+      rpcIdx=(rpcIdx+1)%RPCS.length;
+      await sleep(Math.min(1000*Math.pow(2,rpcStreak),20000)+Math.random()*1000);
+    }
+  }
+  throw lastErr||new Error("RPC tidak menjawab");
+}
+async function rpcBatch(calls){
+  const out=new Array(calls.length);
+  for(let c0=0;c0<calls.length;c0+=20){
+    const chunk=calls.slice(c0,c0+20);
+    let done=false;
+    for(let attempt=0;attempt<6&&!done;attempt++){
+      const payload=chunk.map((c,i)=>({jsonrpc:"2.0",id:c0+i+1,method:c.method,params:c.params}));
+      let j;
+      try{j=await rpcPost(payload);}
+      catch(e){
+        if(provider){for(let i=0;i<chunk.length;i++)out[c0+i]=await provider.request({method:chunk[i].method,params:chunk[i].params});done=true;continue;}
+        throw e;
+      }
+      if(!Array.isArray(j)){ // endpoint menolak batch → fallback sekuensial
+        for(let i=0;i<chunk.length;i++)out[c0+i]=await rpcCall(chunk[i].method,chunk[i].params);
+        done=true;continue;
+      }
+      const byId={};for(const it of j)byId[it.id]=it;
+      const rateItem=j.find(it=>it.error&&isRateErr(it.error));
+      if(rateItem){ // rate-limit per-item → rotasi endpoint + backoff, retry chunk
+        rpcStreak++;rpcBusyOn(RPCS[rpcIdx].replace("https://",""));rpcIdx=(rpcIdx+1)%RPCS.length;
+        await sleep(Math.min(1000*Math.pow(2,rpcStreak),20000)+Math.random()*1000);
+        continue;
+      }
+      for(let i=0;i<chunk.length;i++){
+        const it=byId[c0+i+1];
+        if(!it)throw new Error("RPC batch: respons hilang id "+(c0+i+1));
+        if(it.error)throw rpcErr(it.error);
+        out[c0+i]=it.result;
+      }
+      done=true;
+    }
+    if(!done)throw new Error("RPC batch: rate limit berulang");
+  }
+  return out;
+}
+async function rpcCall(method,params){
+  for(let i=0;i<4;i++){
+    try{
+      const j=await rpcPost({jsonrpc:"2.0",id:1,method,params});
       if(j.error){
-        if(/invalid block height/i.test(j.error.message||"")){await new Promise(r=>setTimeout(r,1500));continue;}
+        if(/invalid block height/i.test(j.error.message||"")){await sleep(1500);continue;}
         throw rpcErr(j.error);
       }
       return j.result;
     }catch(e){
-      if(e&&e.isRpcError) throw e;
-      if(i===7){ if(provider) return await provider.request({method,params}); throw e; }
-      await new Promise(r=>setTimeout(r,1500));
+      if(e&&e.isRpcError)throw e;
+      if(provider)return await provider.request({method,params});
+      throw e;
     }
   }
+  throw new Error("RPC: invalid block height berulang");
 }
 function rpcErr(err){const e=new Error(err.message||"rpc error");e.isRpcError=true;e.data=err.data;e.code=err.code;return e;}
 function decodeRevert(data){
@@ -132,12 +210,18 @@ async function ethCall(to,data,value=0n){
   catch(e){throw new Error(decodeRevert(e.data));}
 }
 // Quote sims fake a 1 HYPE balance via state override so quotes work before funding.
+let bnCache={n:0,t:0};
+async function cachedBn(){
+  if(Date.now()-bnCache.t<5000&&bnCache.n>0)return bnCache.n;
+  bnCache={n:parseInt(await rpcCall("eth_blockNumber",[]),16),t:Date.now()};
+  return bnCache.n;
+}
 async function ethCallQ(to,data,value=0n){
   const o={from:W659,to,data};
   if(value>0n) o.value="0x"+value.toString(16);
   for(let i=0;i<10;i++){
     try{
-      const bn=parseInt(await rpcCall("eth_blockNumber",[]),16);
+      const bn=await cachedBn();
       return await rpcCall("eth_call",[o,"0x"+Math.max(0,bn-10).toString(16),{[W659]:{balance:"0xde0b6b3a7640000"}}]);
     }catch(e){
       if(e&&/invalid block height/i.test(e.message||"")){await new Promise(r=>setTimeout(r,2000));continue;}
@@ -168,7 +252,7 @@ async function sendTx(label,to,data,value=0n){
     for(let i=0;i<180;i++){
       const rc=await rpcCall("eth_getTransactionReceipt",[hash]).catch(()=>null);
       if(rc){ if(rc.status==="0x1"){log("✅ "+label+" sukses"); return rc;} throw new Error(label+" revert on-chain"); }
-      await new Promise(r=>setTimeout(r,2000));
+      await new Promise(r=>setTimeout(r,3000));
     }
     throw new Error(label+": receipt timeout — cek explorer");
   }finally{busy=false; refreshButtons(); refreshAll();}
@@ -329,9 +413,26 @@ function refreshButtons(){
   });
   document.getElementById("btnConnect").disabled=busy;
 }
+let refreshInFlight=false, refreshFailLogged=false, refreshQueued=false;
 async function refreshAll(){
+  if(refreshInFlight){refreshQueued=true;return;}
+  refreshInFlight=true;
   try{
-    const [bn,gp,hb]=await Promise.all([rpcCall("eth_blockNumber",[]),rpcCall("eth_gasPrice",[]),rpcCall("eth_getBalance",[W659,"latest"])]);
+    const calls=[
+      {method:"eth_blockNumber",params:[]},
+      {method:"eth_gasPrice",params:[]},
+      {method:"eth_getBalance",params:[W659,"latest"]},
+      {method:"eth_getBlockByNumber",params:["latest",false]},
+    ];
+    const legStart=calls.length;
+    for(const leg of LEGS){
+      for(const sel of [SEL.queuedRewards,SEL.eligibleSupply,SEL.streamTotal,SEL.streamReleased,SEL.streamStart])
+        calls.push({method:"eth_call",params:[{from:W659,to:leg.token,data:sel},"latest"]});
+      calls.push({method:"eth_call",params:[{from:W659,to:leg.token,data:SEL.balanceOf+encAddr(W659)},"latest"]});
+      calls.push({method:"eth_call",params:[{from:W659,to:leg.pay,data:SEL.balanceOf+encAddr(W659)},"latest"]});
+    }
+    const res=await rpcBatch(calls);
+    const bn=res[0],gp=res[1],hb=res[2],blk=res[3];
     gasWei=BigInt(gp);
     document.getElementById("blockno").textContent=parseInt(bn,16).toLocaleString("id-ID");
     document.getElementById("gasprice").textContent=(Number(gasWei)/1e9).toFixed(4)+" gwei";
@@ -339,13 +440,12 @@ async function refreshAll(){
     const gb=document.getElementById("gatebox");
     if(gasWei<1000000000n){gb.className="gate ok";gb.textContent="GATE LULUS — gas < 1 gwei, buy boleh jalan";}
     else{gb.className="gate bad";gb.textContent="GATE GAGAL — gas ≥ 1 gwei, buy dikunci (claim/sell tetap boleh)";}
-    const ts=await blockTs();
-    for(const leg of LEGS){
+    const ts=parseInt(blk.timestamp,16);
+    LEGS.forEach((leg,li)=>{
+      const base=legStart+li*7;
+      const w=i=>words(res[base+i])[0];
+      const q=w(0),el=w(1),st=w(2),sr=w(3),ss=w(4),tb=w(5),pb=w(6);
       const card=document.getElementById("card-"+leg.id);
-      const get=async(sel)=>words(await ethCall(leg.token,sel))[0];
-      const [q,el,st,sr,ss,tb,pb]=await Promise.all([
-        get(SEL.queuedRewards),get(SEL.eligibleSupply),get(SEL.streamTotal),get(SEL.streamReleased),get(SEL.streamStart),
-        tokBal(leg.token),tokBal(leg.pay)]);
       card.querySelector('[data-f="queued"]').textContent=fmt(q,leg.payDec)+" "+leg.paySym;
       card.querySelector('[data-f="eligible"]').textContent=fmt(el,18,2);
       card.querySelector('[data-f="stream"]').textContent=st>0n?("total "+fmt(st,leg.payDec)+" · released "+fmt(sr,leg.payDec)):"tidak ada stream aktif";
@@ -354,10 +454,20 @@ async function refreshAll(){
       const tEl=card.querySelector('[data-f="timer"]');
       if(st>0n&&ss>0n){const left=Number(ss)+300-ts;tEl.textContent=left>0?("claim siap dalam "+left+" dtk"):"claim siap sekarang";}
       else tEl.textContent=tb>0n?"stream belum mulai / sudah selesai":"—";
-    }
-  }catch(e){log("refresh gagal: "+(e.message||e));}
+    });
+    refreshFailLogged=false;
+  }catch(e){
+    if(!refreshFailLogged){log("refresh gagal: "+(e.message||e));refreshFailLogged=true;}
+    if(!rpcBusy)setRpcStatus("RPC sibuk, retry…");
+  }finally{refreshInFlight=false;}
   refreshButtons();
+  if(refreshQueued){refreshQueued=false;refreshAll();}
 }
+function pollDelay(){
+  if(rpcStreak>0)return Math.min(15000*Math.pow(2,rpcStreak),120000)+Math.random()*3000;
+  return 15000+Math.random()*5000;
+}
+function schedulePoll(){setTimeout(async()=>{await refreshAll();schedulePoll();},pollDelay());}
 async function connect(){
   if(!window.ethereum){log("❌ Rabby tidak terdeteksi");return;}
   provider=window.ethereum;
@@ -368,7 +478,7 @@ async function connect(){
     if(cid.toLowerCase()!==CHAIN_HEX){
       try{await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN_HEX}]});}
       catch(e){
-        if(e.code===4902){await provider.request({method:"wallet_addEthereumChain",params:[{chainId:CHAIN_HEX,chainName:"HyperEVM",nativeCurrency:{name:"HYPE",symbol:"HYPE",decimals:18},rpcUrls:[RPC],blockExplorerUrls:["https://hyperevmscan.io"]}]});}
+        if(e.code===4902){await provider.request({method:"wallet_addEthereumChain",params:[{chainId:CHAIN_HEX,chainName:"HyperEVM",nativeCurrency:{name:"HYPE",symbol:"HYPE",decimals:18},rpcUrls:RPCS,blockExplorerUrls:["https://hyperevmscan.io"]}]});}
         else throw e;
       }
     }
@@ -382,7 +492,7 @@ document.getElementById("btnConnect").onclick=connect;
 if(window.ethereum){provider=window.ethereum;provider.on&&provider.on("accountsChanged",a=>{account=a[0]||null;document.getElementById("wstat").textContent=account?(account.toLowerCase()===W659?"659a terhubung ✓":"SALAH WALLET: "+account):"belum connect";refreshButtons();});}
 buildPanels();
 refreshAll();
-setInterval(refreshAll,15000);
+schedulePoll();
 log("Halaman siap. Connect 659a dulu.");
 </script>
 </body>

@@ -22,6 +22,7 @@ button.warn{background:#b8860b}
 <button id="btnConnect">Connect 659a (Rabby)</button>
 <button id="btnRefresh">Refresh angka live</button>
 <div id="globalPanel" class="small num"></div>
+<div id="rpcstat" class="small">RPC: OK</div>
 </div>
 <div class="card">
 <h2>0. Deploy helper V3 (sekali saja)</h2>
@@ -35,7 +36,9 @@ button.warn{background:#b8860b}
 "use strict";
 // ===== constants =====
 const W659="0x659a2192f2db507c5ded4a859566699b64846e62";
-const CHAIN_ID=5042, CHAIN_HEX="0x13b2", RPC="https://rpc.mainnet.arc.io";
+const CHAIN_ID=5042, CHAIN_HEX="0x13b2";
+const RPCS=["https://rpc.mainnet.arc.io","https://arc.drpc.org","https://5042.rpc.thirdweb.com"];
+const RPC=RPCS[0];
 const USDC="0x3600000000000000000000000000000000000000";
 const NVDA="0x6505506540dc99f7366316b10e9cf1a584cbd42a";
 const CRCL="0x2ba0f44bdfc17fba30eda9cdbecb908ca45b043b";
@@ -91,18 +94,100 @@ function expiry(){return Math.floor(Date.now()/1000)+3600;}
 let account=null,busy=false;
 function log(m){const el=document.getElementById("log");el.textContent+=m+"\n";el.scrollTop=el.scrollHeight;}
 async function req(method,params){return window.ethereum.request({method,params});}
-async function ethCall(to,data){return req("eth_call",[{from:account||W659,to,data},"latest"]);}
+async function ethCall(to,data){return rpcCall("eth_call",[{from:account||W659,to,data},"latest"]); }
 function u256(hex,i){i=i||0;if(!hex||hex==="0x")return 0n;const s=hex.slice(2);if(s.length<64*(i+1))return 0n;return BigInt("0x"+s.substr(64*i,64));}
 async function balOf(tok,who){return u256(await ethCall(tok,cd(SEL.bal,who||account)));}
 // ===== preflight: eth_simulateV1 bila RPC mendukung, fallback eth_call =====
 let simV1Ok=null; // null=belum dicoba
+// ===== rpc layer: batch + rotasi endpoint + exponential backoff =====
+let rpcIdx=0,rpcStreak=0,rpcBusy=false;
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+function setRpcStatus(t){const el=document.getElementById("rpcstat");if(el)el.textContent="RPC: "+t;}
+function rpcBusyOn(ep){if(!rpcBusy){rpcBusy=true;log("RPC sibuk, retry… ("+ep+")");}setRpcStatus("sibuk, retry…");}
+function rpcBusyOff(){if(rpcBusy){rpcBusy=false;log("RPC pulih ✓");}setRpcStatus("OK");}
+function isRateErr(e){
+  if(!e)return false;
+  if(e.httpStatus===429||e.httpStatus===502||e.httpStatus===503||e.httpStatus===504)return true;
+  const m=(e.message||"")+" "+(e.code!==undefined?e.code:"");
+  return /rate|too many|limit exceeded|-32005/i.test(m);
+}
+async function rpcPostOnce(url,payload){
+  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),15000);
+  try{
+    const r=await fetch(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal:ctl.signal});
+    if(!r.ok){const e=new Error("HTTP "+r.status);e.httpStatus=r.status;throw e;}
+    return await r.json();
+  }finally{clearTimeout(to);}
+}
+// Satu POST (single/batch) dengan rotasi endpoint + backoff pada error transport/429.
+// Error JSON-RPC asli (revert, -32601, dll) diteruskan apa adanya.
+async function rpcPost(payload){
+  let lastErr=null;
+  for(let attempt=0;attempt<6;attempt++){
+    const url=RPCS[rpcIdx];
+    try{
+      const j=await rpcPostOnce(url,payload);
+      if(j&&!Array.isArray(j)&&j.error&&isRateErr(j.error)){const e=new Error(j.error.message||"rate limited");e.httpStatus=429;e.code=j.error.code;throw e;}
+      rpcStreak=0;rpcBusyOff();
+      return j;
+    }catch(e){
+      if(e&&typeof e.code==="number"&&!isRateErr(e))throw e;
+      lastErr=e;rpcStreak++;
+      rpcBusyOn(url.replace("https://",""));
+      rpcIdx=(rpcIdx+1)%RPCS.length;
+      await sleep(Math.min(1000*Math.pow(2,rpcStreak),20000)+Math.random()*1000);
+    }
+  }
+  throw lastErr||new Error("RPC tidak menjawab");
+}
 async function rpcFetch(method,params){
-  const r=await fetch(RPC,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
-  return await r.json();
+  try{return await rpcPost({jsonrpc:"2.0",id:1,method,params});}
+  catch(e){
+    if(e&&typeof e.code==="number")return {error:e};
+    // transport habis → provider Rabby, bentuk respons disamakan {result}
+    return {result:await req(method,params)};
+  }
 }
 async function rpcCall(method,params){
-  try{const j=await rpcFetch(method,params);if(j.error)throw j.error;return j.result;}
-  catch(e){if(e&&typeof e.code==="number")throw e;return await req(method,params);} // CORS/network gagal → provider Rabby
+  const j=await rpcFetch(method,params);
+  if(j.error)throw j.error;
+  return j.result;
+}
+async function rpcBatch(calls){
+  const out=new Array(calls.length);
+  for(let c0=0;c0<calls.length;c0+=10){
+    const chunk=calls.slice(c0,c0+10);
+    let done=false;
+    for(let attempt=0;attempt<6&&!done;attempt++){
+      const payload=chunk.map((c,i)=>({jsonrpc:"2.0",id:c0+i+1,method:c.method,params:c.params}));
+      let j;
+      try{j=await rpcPost(payload);}
+      catch(e){
+        for(let i=0;i<chunk.length;i++)out[c0+i]=await req(chunk[i].method,chunk[i].params);
+        done=true;continue;
+      }
+      if(!Array.isArray(j)){ // endpoint menolak batch → sekuensial
+        for(let i=0;i<chunk.length;i++)out[c0+i]=await rpcCall(chunk[i].method,chunk[i].params);
+        done=true;continue;
+      }
+      const byId={};for(const it of j)byId[it.id]=it;
+      const rateItem=j.find(it=>it.error&&isRateErr(it.error));
+      if(rateItem){ // rate-limit per-item (-32005 dll) → rotasi endpoint + backoff, retry chunk
+        rpcStreak++;rpcBusyOn(RPCS[rpcIdx].replace("https://",""));rpcIdx=(rpcIdx+1)%RPCS.length;
+        await sleep(Math.min(1000*Math.pow(2,rpcStreak),20000)+Math.random()*1000);
+        continue;
+      }
+      for(let i=0;i<chunk.length;i++){
+        const it=byId[c0+i+1];
+        if(!it)throw new Error("RPC batch: respons hilang id "+(c0+i+1));
+        if(it.error)throw it.error;
+        out[c0+i]=it.result;
+      }
+      done=true;
+    }
+    if(!done)throw new Error("RPC batch: rate limit berulang");
+  }
+  return out;
 }
 function revertMsg(err){
   const d=(err&&err.data)||"";
@@ -159,7 +244,7 @@ async function sendTx(to,data,label){
     log("Kirim "+label+" — konfirmasi di Rabby");
     const hash=await req("eth_sendTransaction",[{from:account,to,data}]);
     log("Tx: "+hash);
-    for(let i=0;i<120;i++){await new Promise(r=>setTimeout(r,2000));const rc=await req("eth_getTransactionReceipt",[hash]);if(rc){if(rc.status==="0x1"){log("✅ "+label+" sukses");return hash;}throw new Error(label+" revert on-chain");}}
+    for(let i=0;i<120;i++){await new Promise(r=>setTimeout(r,2500));const rc=await rpcCall("eth_getTransactionReceipt",[hash]).catch(()=>null);if(rc){if(rc.status==="0x1"){log("✅ "+label+" sukses");return hash;}throw new Error(label+" revert on-chain");}}
     throw new Error("receipt timeout: "+hash);
   }finally{busy=false;refreshButtons();}
 }
@@ -261,38 +346,55 @@ function refreshButtons(){
   document.querySelectorAll("button").forEach(b=>{b.disabled=busy||!account;});
   const c=document.getElementById("btnConnect");if(c)c.disabled=busy;
 }
+let refreshInFlight=false,refreshFailLogged=false,refreshQueued=false;
 async function refresh(){
   if(!account)return;
+  if(refreshInFlight){refreshQueued=true;return;}
+  refreshInFlight=true;
   try{
-    const usdc=await balOf(USDC),nvda=await balOf(NVDA),crcl=await balOf(CRCL);
+    const balC=tok=>({method:"eth_call",params:[{from:account,to:tok,data:cd(SEL.bal,account)},"latest"]});
+    const callC=(to,data)=>({method:"eth_call",params:[{from:account,to,data},"latest"]});
+    const calls=[balC(USDC),balC(NVDA),balC(CRCL),{method:"eth_getCode",params:[HELPER,"latest"]}];
+    const shStart=calls.length;
+    for(const sh of SHARC){calls.push(callC(sh.tok,cd(SEL.pending)),callC(sh.tok,cd(SEL.elig)),balC(sh.tok),callC(sh.tok,cd(SEL.wd,account)));}
+    const aspStart=calls.length;
+    for(const a of ASP){calls.push(callC(HOOK,cd(SEL.fees,a.pool)),callC(a.tok,cd(SEL.divSupply)),balC(a.tok),callC(a.tok,cd(SEL.withdrawn,account)),callC(a.tok,cd(SEL.wdReward,account)));}
+    const res=await rpcBatch(calls);
+    const usdc=u256(res[0]),nvda=u256(res[1]),crcl=u256(res[2]),code=res[3];
     document.getElementById("globalPanel").textContent="USDC $"+fmt(usdc,6)+" | NVDA "+fmtTok(nvda)+" | CRCL "+fmtTok(crcl);
-    const code=await req("eth_getCode",[HELPER,"latest"]);
     const deployed=code&&code!=="0x";
     document.getElementById("helperInfo").textContent=deployed?"Helper sudah ter-deploy ✅":"Helper belum ter-deploy";
     document.getElementById("btnDeploy").disabled=busy||deployed;
-    for(let i=0;i<SHARC.length;i++){const s=SHARC[i];
-      const pend=u256(await ethCall(s.tok,cd(SEL.pending))),elig=u256(await ethCall(s.tok,cd(SEL.elig)));
-      const bal=await balOf(s.tok),wd=u256(await ethCall(s.tok,cd(SEL.wd,account)));
+    SHARC.forEach((sh,i)=>{
+      const b=shStart+i*4,pend=u256(res[b]),elig=u256(res[b+1]),bal=u256(res[b+2]),wd=u256(res[b+3]);
       let st=pend>0n&&elig===0n?"READY ✅":(bal>0n?"sudah buy":"ABORT — pot kosong / eligible≠0");
       document.getElementById("sharcPanel"+i).textContent="Pot pending $"+fmt(pend,6)+" | eligible "+elig.toString()+" | saldo token "+fmtTok(bal)+" | claimable $"+fmt(wd,6)+" | "+st;
-    }
-    for(let i=0;i<ASP.length;i++){const a=ASP[i];
-      const fees=await ethCall(HOOK,cd(SEL.fees,a.pool));const pot=u256(fees,2);
-      const ds=u256(await ethCall(a.tok,cd(SEL.divSupply))),bal=await balOf(a.tok);
-      const wr=u256(await ethCall(a.tok,cd(SEL.withdrawn,account))),wd=u256(await ethCall(a.tok,cd(SEL.wdReward,account)));
+    });
+    ASP.forEach((a,i)=>{
+      const b=aspStart+i*5,pot=u256(res[b],2),ds=u256(res[b+1]),bal=u256(res[b+2]),wr=u256(res[b+3]),wd=u256(res[b+4]);
       let st=ds===0n&&pot>0n?"READY ✅":(bal>0n?"sudah buy — trigger sekarang":"ABORT — divSupply≠0 / pot 0");
       document.getElementById("aspPanel"+i).textContent="Pot "+fmt(pot,a.pairDec)+" "+a.pairName+" | divSupply "+ds.toString()+" | saldo "+fmtTok(bal)+" | sudah dibayar "+fmt(wr,a.pairDec)+" | claimable "+fmt(wd,a.pairDec)+" | "+st;
-    }
-  }catch(e){log("refresh gagal: "+(e.message||e));}
+    });
+    refreshFailLogged=false;
+  }catch(e){
+    if(!refreshFailLogged){log("refresh gagal: "+(e.message||e));refreshFailLogged=true;}
+    if(!rpcBusy)setRpcStatus("sibuk, retry…");
+  }finally{refreshInFlight=false;}
   refreshButtons();
+  if(refreshQueued){refreshQueued=false;refresh();}
 }
+function pollDelay(){
+  if(rpcStreak>0)return Math.min(15000*Math.pow(2,rpcStreak),120000)+Math.random()*3000;
+  return 15000+Math.random()*5000;
+}
+function schedulePoll(){setTimeout(async()=>{if(account&&!busy)await refresh();schedulePoll();},pollDelay());}
 async function connect(){
   if(!window.ethereum){log("❌ Rabby tidak terdeteksi");return;}
   const accs=await req("eth_requestAccounts",[]);account=accs[0];
   const cid=await req("eth_chainId",[]);
   if(parseInt(cid,16)!==CHAIN_ID){
     try{await req("wallet_switchEthereumChain",[{chainId:CHAIN_HEX}]);}
-    catch(e){await req("wallet_addEthereumChain",[{chainId:CHAIN_HEX,chainName:"Arc",rpcUrls:[RPC],nativeCurrency:{name:"USDC",symbol:"USDC",decimals:18},blockExplorerUrls:["https://explorer.arc.io"]}]);}
+    catch(e){await req("wallet_addEthereumChain",[{chainId:CHAIN_HEX,chainName:"Arc",rpcUrls:RPCS,nativeCurrency:{name:"USDC",symbol:"USDC",decimals:18},blockExplorerUrls:["https://explorer.arc.io"]}]);}
   }
   document.getElementById("walletInfo").textContent="Wallet: "+account+(account.toLowerCase()===W659?" ✅ 659a":" ❌ BUKAN 659a — Send terblokir");
   if(account.toLowerCase()!==W659)log("❌ Wallet bukan 659a. Ganti akun di Rabby.");
@@ -304,6 +406,6 @@ document.getElementById("btnDeploy").onclick=async()=>{
   try{await sendTx(DEPLOYER,"0x"+"00".repeat(32)+INITCODE,"Deploy helper");await refresh();}
   catch(e){log("❌ deploy: "+(e.message||e));}
 };
-buildUI();refreshButtons();
+buildUI();refreshButtons();schedulePoll();
 if(window.ethereum){req("eth_accounts",[]).then(async a=>{if(a&&a.length){account=a[0];document.getElementById("walletInfo").textContent="Wallet: "+account;await refresh();}}).catch(()=>{});}
 </script></body></html>
