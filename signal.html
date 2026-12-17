@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signal Package — SI + RTEST + FROGMAN×2 + BITS (659a)</title>
+<style>
+  body{background:#0b1220;color:#e8eef7;font-family:system-ui,-apple-system,sans-serif;margin:0;padding:14px;max-width:760px;margin-inline:auto}
+  h1{font-size:20px;margin:4px 0 2px}
+  .sub{color:#9fb0c3;font-size:13px;margin-bottom:12px}
+  .card{background:#131e33;border:1px solid #22345a;border-radius:14px;padding:14px;margin-bottom:14px}
+  .card h2{font-size:16px;margin:0 0 8px}
+  .row{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0;border-bottom:1px solid #1c2c4d}
+  .row b{font-variant-numeric:tabular-nums;text-align:right}
+  button{display:block;width:100%;min-height:56px;margin:8px 0;border:0;border-radius:12px;background:#2b5cff;color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+  button:disabled{background:#33415e;color:#8fa3c0;cursor:not-allowed}
+  button.alt{background:#1d7a4f}
+  button.warn{background:#8a5a12}
+  .gate{padding:10px;border-radius:10px;font-size:14px;font-weight:600;text-align:center;margin:8px 0}
+  .gate.ok{background:#123d28;color:#7be2a8}
+  .gate.bad{background:#4d1717;color:#ff9c9c}
+  #log{background:#060b16;border:1px solid #22345a;border-radius:10px;padding:10px;font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap;word-break:break-all;max-height:320px;overflow:auto}
+  .note{font-size:12px;color:#9fb0c3;line-height:1.5}
+  .timer{font-size:13px;color:#ffd479;font-weight:600}
+</style>
+</head>
+<body>
+<h1>Signal Package — 5 leg (HyperEVM)</h1>
+<div class="sub">Wallet wajib: 659a (Rabby) · Chain 999 · Net sim ±+$4,78 @gas live · <b>Gate: buy hanya kalau gas &lt; 1 gwei</b></div>
+
+<div class="card">
+  <h2>Wallet &amp; Gate</h2>
+  <div class="row"><span>Status wallet</span><b id="wstat">belum connect</b></div>
+  <div class="row"><span>Saldo HYPE 659a</span><b id="hypebal">—</b></div>
+  <div class="row"><span>Gas price</span><b id="gasprice">—</b></div>
+  <div class="row"><span>Block</span><b id="blockno">—</b></div>
+  <div id="gatebox" class="gate bad">GATE: membaca gas…</div>
+  <button id="btnConnect">Connect 659a (Rabby)</button>
+  <div class="note">Urutan disarankan (modal recycle ±0,10 HYPE): SI → RTEST → FROGMAN → FROGMAN2 → BITS. Paralel butuh ±0,29 HYPE. Claim tidak kedaluwarsa — kalau gas spike, claim/sell boleh ditunda. Hold minimal 301 detik setelah buy sebelum Claim #1; Claim #2 setelah 301 detik berikutnya (stream rebate pajak buy).</div>
+</div>
+
+<div id="panels"></div>
+
+<div class="card">
+  <h2>Log</h2>
+  <div id="log"></div>
+</div>
+
+<script>
+"use strict";
+// ===== constants =====
+const W659="0x659a2192f2db507c5ded4a859566699b64846e62";
+const CHAIN_ID=999, CHAIN_HEX="0x3e7";
+const RPC="https://rpc.hyperliquid.xyz/evm";
+const NROUTER="0x537e9c7e0674ee6135e759556f8ddf8726b8bcc1";
+const SR="0xcf9d5f4dc9860060db528bc9722cc3d828fc807c";
+const EXECUTOR="0x1c7bc34257d9da925d0e1e5cd89b0529556765eb";
+const WHYPE="0x5555555555555555555555555555555555555555";
+const WNVDA="0xa8ddb5cd96b5222afe198316e9a57caa642850d5";
+const USDT0="0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb";
+const POOL_WNVDA="0x4bc0c3c0947d968043762149eaa51abbf35c2687";
+const USDT_POOL="0xbd19e19e4b70eb7f248695a42208bc1edbbfb57d";
+const HOOK="0xf201641ea2985f079791c6a28c0d3ebfdebdeaec";
+const ZERO="0x0000000000000000000000000000000000000000";
+const E18=10n**18n;
+const TARGET=1010000n*E18, MINT=1000000n*E18;
+const SEL={buyHype:"0xfab78088",sellHype:"0x7554d562",claim:"0x4e71d92d",approve:"0x095ea7b3",execSwap:"0xafbc07e0",buyNative:"0x31561a35",srSwap:"0x38aad789",flush:"0x4841c832",collect:"0x06ec16f8",distribute:"0xe4fc6b6d",withdraw:"0x2e1a7d4d",balanceOf:"0x70a08231",allowance:"0xdd62ed3e",eligibleSupply:"0x6ade07b0",queuedRewards:"0x63d38c3b",streamTotal:"0xa919855b",streamReleased:"0x3c06a7ab",streamStart:"0xdc9db7f1",totalCredited:"0x067b23c3",totalWithdrawn:"0x4b319713"};
+const LEGS=[
+ {id:"SI",kind:"curve",token:"0xa6e926d65da43e31b0281439939e1a1f833cf40f",curve:"0x24d0e9e3872275c0472adaa5c680cc0f92af43c9",pay:WNVDA,paySym:"wNVDAx",payDec:18,note:"Pot 0,0257775 wNVDAx (±$3,23) · eligible 0 · net sim +$3,06"},
+ {id:"RTEST",kind:"curve",token:"0x7d0686c7195e769150ea77bcf74cc0b0bfffdf95",curve:"0xcaf3931e5f8462342fdaa5923d2d205adf209239",pay:WNVDA,paySym:"wNVDAx",payDec:18,note:"Pot 0,0050288 wNVDAx (±$0,63) · eligible 0 · net sim +$0,41"},
+ {id:"FROGMAN",kind:"v4",token:"0xd05689c45719301464c9c8a8bc680ae44d2f4f9f",poolKey:[WHYPE,"0xd05689c45719301464c9c8a8bc680ae44d2f4f9f",0,200,HOOK],poolId:"0xfc0a19548040e95f39475e22a0dcda49ad0d49a6602132f1b499d796d889da02",sellZfo:false,pay:WHYPE,paySym:"WHYPE",payDec:18,note:"Pot 0,0168 HYPE (±$1,12) · eligible 37.215 · net sim +$0,59"},
+ {id:"FROGMAN2",kind:"v4",token:"0x393bef5ce49a5736152e197d9e838ea2e43eb9ef",poolKey:["0x393bef5ce49a5736152e197d9e838ea2e43eb9ef",WHYPE,0,200,HOOK],poolId:"0x37115a9f7dc82f6477d1274c9efa39d023c3a6e93d093496c6e73b672c12b8b4",sellZfo:true,pay:WHYPE,paySym:"WHYPE",payDec:18,note:"Pot 0,0160 HYPE (±$1,06) · eligible 37.215 · net sim +$0,24"},
+ {id:"BITS",kind:"bits",token:"0x965a66bd40b3abb323c792efaaf40d51f187027f",pool:"0xe683efa5a50f3ec158691af8870b5a0c591d3e89",locker:"0x31748ff4de2c7c4283d160596971688bd0b18bf6",pay:USDT0,paySym:"USDT0",payDec:6,note:"Pot 0,612944 USDT0 (±$0,61) · eligible 19.525 · net sim +$0,48"},
+];
+
+// ===== encoding helpers =====
+function encAddr(a){return a.toLowerCase().replace("0x","").padStart(64,"0");}
+function encU256(n){return BigInt(n).toString(16).padStart(64,"0");}
+function encBool(b){return (b?1n:0n).toString(16).padStart(64,"0");}
+function encI24(v){return (BigInt(v)&((1n<<256n)-1n)).toString(16).padStart(64,"0");}
+function words(hex){const b=hex.replace("0x","");const out=[];for(let i=0;i+64<=b.length;i+=64)out.push(BigInt("0x"+b.slice(i,i+64)));return out;}
+function fmt(n,dec=18,dp=6){const s=BigInt(n).toString().padStart(dec+1,"0");const i=s.slice(0,s.length-dec)||"0";const f=s.slice(s.length-dec).slice(0,dp).replace(/0+$/,"");return f?i+"."+f:i;}
+
+// ===== calldata builders (byte-checked vs Python sims) =====
+function cdBuyHype(curve,minQuote,minToken,deadline){return SEL.buyHype+encAddr(curve)+encU256(minQuote)+encU256(minToken)+encAddr(W659)+encU256(deadline)+encBool(false);}
+function cdSellHype(curve,amount,minQuote,minHype,deadline){return SEL.sellHype+encAddr(curve)+encU256(amount)+encU256(minQuote)+encU256(minHype)+encAddr(W659)+encU256(deadline)+encBool(false);}
+function cdApprove(spender,amount){return SEL.approve+encAddr(spender)+encU256(amount);}
+function cdExecSwap(tokenIn,amount,legs,minOut,deadline,unwrap){
+  let head=encAddr(tokenIn)+encU256(amount)+encU256(32*7)+encU256(minOut)+encU256(deadline)+encAddr(W659)+encBool(unwrap);
+  let tail=encU256(legs.length);
+  for(const [vid,pool,tout,dep] of legs) tail+=encU256(vid)+encAddr(pool)+encAddr(tout)+encAddr(dep);
+  return SEL.execSwap+head+tail;
+}
+function cdBuyNative(poolKey,minOut,token,deadline){const [c0,c1,fee,ts,hooks]=poolKey;return SEL.buyNative+encAddr(c0)+encAddr(c1)+encU256(fee)+encI24(ts)+encAddr(hooks)+encU256(minOut)+encAddr(W659)+encAddr(token)+encU256(deadline);}
+function cdSrSwap(poolKey,zfo,amountIn,minOut,unwrap,deadline){const [c0,c1,fee,ts,hooks]=poolKey;return SEL.srSwap+encAddr(c0)+encAddr(c1)+encU256(fee)+encI24(ts)+encAddr(hooks)+encBool(zfo)+encU256(amountIn)+encU256(minOut)+encAddr(W659)+encBool(unwrap)+encU256(deadline);}
+function cdFlush(poolId){return SEL.flush+poolId.replace("0x","");}
+function cdCollect(token){return SEL.collect+encAddr(token);}
+function cdWithdraw(amount){return SEL.withdraw+encU256(amount);}
+
+// ===== rpc =====
+let provider=null, account=null, busy=false, gasWei=null;
+function log(m){const el=document.getElementById("log");el.textContent+=m+"\n";el.scrollTop=el.scrollHeight;}
+async function rpcCall(method,params){
+  for(let i=0;i<8;i++){
+    try{
+      const r=await fetch(RPC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+      const j=await r.json();
+      if(j.error){
+        if(/invalid block height/i.test(j.error.message||"")){await new Promise(r=>setTimeout(r,1500));continue;}
+        throw rpcErr(j.error);
+      }
+      return j.result;
+    }catch(e){
+      if(e&&e.isRpcError) throw e;
+      if(i===7){ if(provider) return await provider.request({method,params}); throw e; }
+      await new Promise(r=>setTimeout(r,1500));
+    }
+  }
+}
+function rpcErr(err){const e=new Error(err.message||"rpc error");e.isRpcError=true;e.data=err.data;e.code=err.code;return e;}
+function decodeRevert(data){
+  if(!data||typeof data!=="string") return "revert tanpa data";
+  const d=data.replace("0x","");
+  if(d.startsWith("08c379a0")){try{const len=parseInt(d.slice(8+64,8+128),16);const bytes=d.slice(8+128,8+128+len*2);return "revert: "+decodeURIComponent(bytes.replace(/../g,"%$&"));}catch(_){}}
+  if(d.startsWith("4e487b71")) return "revert: panic 0x"+d.slice(8+56,8+64);
+  return "revert selector 0x"+d.slice(0,8);
+}
+async function ethCall(to,data,value=0n){
+  const o={from:W659,to,data};
+  if(value>0n) o.value="0x"+value.toString(16);
+  try{return await rpcCall("eth_call",[o,"latest"]);}
+  catch(e){throw new Error(decodeRevert(e.data));}
+}
+// Quote sims fake a 1 HYPE balance via state override so quotes work before funding.
+async function ethCallQ(to,data,value=0n){
+  const o={from:W659,to,data};
+  if(value>0n) o.value="0x"+value.toString(16);
+  for(let i=0;i<10;i++){
+    try{
+      const bn=parseInt(await rpcCall("eth_blockNumber",[]),16);
+      return await rpcCall("eth_call",[o,"0x"+Math.max(0,bn-10).toString(16),{[W659]:{balance:"0xde0b6b3a7640000"}}]);
+    }catch(e){
+      if(e&&/invalid block height/i.test(e.message||"")){await new Promise(r=>setTimeout(r,2000));continue;}
+      if(e&&e.isRpcError&&e.data) throw new Error(decodeRevert(e.data));
+      return ethCall(to,data,value);
+    }
+  }
+  return ethCall(to,data,value);
+}
+async function blockTs(){const b=await rpcCall("eth_getBlockByNumber",["latest",false]);return parseInt(b.timestamp,16);}
+async function deadline(){return (await blockTs())+290;}
+async function tokBal(token,who=W659){return words(await ethCall(token,SEL.balanceOf+encAddr(who)))[0];}
+async function allowance(token,spender){return words(await ethCall(token,SEL.allowance+encAddr(W659)+encAddr(spender)))[0];}
+
+// ===== send with preflight =====
+async function sendTx(label,to,data,value=0n){
+  if(busy) throw new Error("tx lain masih jalan");
+  if(!account||account.toLowerCase()!==W659) throw new Error("wallet bukan 659a");
+  busy=true; refreshButtons();
+  try{
+    log("Preflight "+label+" …");
+    await ethCall(to,data,value);
+    log("Kirim "+label+" — konfirmasi di Rabby");
+    const tx={from:W659,to,data};
+    if(value>0n) tx.value="0x"+value.toString(16);
+    const hash=await provider.request({method:"eth_sendTransaction",params:[tx]});
+    log("Tx: "+hash);
+    for(let i=0;i<180;i++){
+      const rc=await rpcCall("eth_getTransactionReceipt",[hash]).catch(()=>null);
+      if(rc){ if(rc.status==="0x1"){log("✅ "+label+" sukses"); return rc;} throw new Error(label+" revert on-chain"); }
+      await new Promise(r=>setTimeout(r,2000));
+    }
+    throw new Error(label+": receipt timeout — cek explorer");
+  }finally{busy=false; refreshButtons(); refreshAll();}
+}
+async function step(label,fn){try{await fn();}catch(e){log("❌ "+label+": "+(e.message||e));}}
+
+// ===== sims / quotes =====
+async function simBuyHype(curve,hypeIn){const dl=(await blockTs())+240;return words(await ethCallQ(NROUTER,cdBuyHype(curve,1n,1n,dl),hypeIn));}
+async function findCurveBuy(curve){
+  let lo=10n**15n, hi=5n*10n**17n;
+  for(let i=0;i<22;i++){const mid=(lo+hi)/2n;const w=await simBuyHype(curve,mid);if(w[1]>=TARGET)hi=mid;else lo=mid;}
+  return hi;
+}
+async function simExecSwap(tokenIn,amount,legs,unwrap,value=0n){const dl=(await blockTs())+240;return words(await ethCallQ(EXECUTOR,cdExecSwap(tokenIn,amount,legs,1n,dl,unwrap),value))[0];}
+async function simBuyNative(leg,hypeIn){const dl=(await blockTs())+240;return words(await ethCallQ(SR,cdBuyNative(leg.poolKey,1n,leg.token,dl),hypeIn))[0];}
+async function findV4Buy(leg){
+  let lo=10n**15n, hi=2n*10n**17n;
+  for(let i=0;i<20;i++){const mid=(lo+hi)/2n;if(await simBuyNative(leg,mid)>=TARGET)hi=mid;else lo=mid;}
+  return hi;
+}
+function pct95(x){return x*95n/100n;}
+
+// ===== steps =====
+async function doCurveBuy(leg){
+  const hypeIn=await findCurveBuy(leg.curve);
+  const w=await simBuyHype(leg.curve,hypeIn);
+  log(leg.id+" buy quote: "+fmt(hypeIn)+" HYPE → "+fmt(w[1],18,2)+" token");
+  await sendTx(leg.id+" Buy (sole holder)",NROUTER,cdBuyHype(leg.curve,1n,MINT,await deadline()),hypeIn);
+}
+async function doCurveSell(leg){
+  const bal=await tokBal(leg.token); if(bal===0n) throw new Error("saldo token 0");
+  const al=await allowance(leg.token,NROUTER);
+  if(al<bal) await sendTx(leg.id+" approve token → router",leg.token,cdApprove(NROUTER,bal));
+  const dl=(await blockTs())+240;
+  const sw=words(await ethCall(NROUTER,cdSellHype(leg.curve,bal,1n,1n,dl)));
+  log(leg.id+" sell sim: quote "+fmt(sw[0])+" wNVDAx, hype "+fmt(sw[1]));
+  await sendTx(leg.id+" Sell balik token",NROUTER,cdSellHype(leg.curve,bal,pct95(sw[0]),pct95(sw[1]),await deadline()));
+}
+async function doConvertWnvda(leg){
+  const bal=await tokBal(WNVDA); if(bal===0n) throw new Error("saldo wNVDAx 0");
+  const al=await allowance(WNVDA,EXECUTOR);
+  if(al<bal) await sendTx(leg.id+" approve wNVDAx → executor",WNVDA,cdApprove(EXECUTOR,bal));
+  const legs=[[1,POOL_WNVDA,WHYPE,ZERO]];
+  const out=await simExecSwap(WNVDA,bal,legs,true);
+  log(leg.id+" convert sim: "+fmt(bal)+" wNVDAx → "+fmt(out)+" HYPE");
+  await sendTx(leg.id+" Convert wNVDAx → HYPE",EXECUTOR,cdExecSwap(WNVDA,bal,legs,pct95(out),await deadline(),true));
+}
+async function doV4Buy(leg){
+  const hypeIn=await findV4Buy(leg);
+  const out=await simBuyNative(leg,hypeIn);
+  log(leg.id+" buy quote: "+fmt(hypeIn)+" HYPE → "+fmt(out,18,2)+" token");
+  await sendTx(leg.id+" Buy (sole holder)",SR,cdBuyNative(leg.poolKey,MINT,leg.token,await deadline()),hypeIn);
+}
+async function doV4Sell(leg){
+  const bal=await tokBal(leg.token); if(bal===0n) throw new Error("saldo token 0");
+  const al=await allowance(leg.token,SR);
+  if(al<bal) await sendTx(leg.id+" approve token → SignalRouter",leg.token,cdApprove(SR,bal));
+  const dl=(await blockTs())+240;
+  const out=words(await ethCall(SR,cdSrSwap(leg.poolKey,leg.sellZfo,bal,1n,true,dl)))[0];
+  log(leg.id+" sell sim: "+fmt(bal,18,2)+" → "+fmt(out)+" HYPE");
+  await sendTx(leg.id+" Sell balik token",SR,cdSrSwap(leg.poolKey,leg.sellZfo,bal,pct95(out),true,await deadline()));
+}
+async function doUnwrap(leg){
+  const bal=await tokBal(WHYPE); if(bal===0n) throw new Error("saldo WHYPE 0");
+  await sendTx(leg.id+" Unwrap WHYPE → HYPE",WHYPE,cdWithdraw(bal));
+}
+async function doBitsSwapIn(leg){
+  const hypeIn=9n*10n**16n; // 0.09 HYPE
+  const legs=[[1,USDT_POOL,USDT0,ZERO]];
+  const out=await simExecSwap(WHYPE,hypeIn,legs,false,hypeIn);
+  log("BITS swap sim: 0.09 HYPE → "+fmt(out,6,6)+" USDT0");
+  await sendTx("BITS Swap HYPE → USDT0",EXECUTOR,cdExecSwap(WHYPE,hypeIn,legs,pct95(out),await deadline(),false),hypeIn);
+}
+async function doBitsBuy(leg){
+  const ub=await tokBal(USDT0); if(ub===0n) throw new Error("saldo USDT0 0 — swap dulu");
+  const al=await allowance(USDT0,EXECUTOR);
+  if(al<ub) await sendTx("BITS approve USDT0 → executor",USDT0,cdApprove(EXECUTOR,ub));
+  const legs=[[7,leg.pool,leg.token,ZERO]];
+  let lo=100000n, hi=ub;
+  for(let i=0;i<20;i++){const mid=(lo+hi)/2n;if(await simExecSwap(USDT0,mid,legs,false)>=TARGET)hi=mid;else lo=mid;}
+  const out=await simExecSwap(USDT0,hi,legs,false);
+  log("BITS buy quote: "+fmt(hi,6,6)+" USDT0 → "+fmt(out,18,2)+" token");
+  await sendTx("BITS Buy (sole holder)",EXECUTOR,cdExecSwap(USDT0,hi,legs,pct95(out),await deadline(),false));
+}
+async function doBitsSell(leg){
+  const bal=await tokBal(leg.token); if(bal===0n) throw new Error("saldo token 0");
+  const al=await allowance(leg.token,EXECUTOR);
+  if(al<bal) await sendTx("BITS approve token → executor",leg.token,cdApprove(EXECUTOR,bal));
+  const legs=[[7,leg.pool,USDT0,ZERO]];
+  const out=await simExecSwap(leg.token,bal,legs,false);
+  log("BITS sell sim: "+fmt(bal,18,2)+" → "+fmt(out,6,6)+" USDT0");
+  await sendTx("BITS Sell balik token",EXECUTOR,cdExecSwap(leg.token,bal,legs,pct95(out),await deadline(),false));
+}
+async function doBitsConvert(leg){
+  const bal=await tokBal(USDT0); if(bal===0n) throw new Error("saldo USDT0 0");
+  const al=await allowance(USDT0,EXECUTOR);
+  if(al<bal) await sendTx("BITS approve USDT0 → executor",USDT0,cdApprove(EXECUTOR,bal));
+  const legs=[[1,USDT_POOL,WHYPE,ZERO]];
+  const out=await simExecSwap(USDT0,bal,legs,true);
+  log("BITS convert sim: "+fmt(bal,6,6)+" USDT0 → "+fmt(out)+" HYPE");
+  await sendTx("BITS Convert USDT0 → HYPE",EXECUTOR,cdExecSwap(USDT0,bal,legs,pct95(out),await deadline(),true));
+}
+
+// ===== UI =====
+function legButtons(leg){
+  const b=[];
+  const buy=(label,fn)=>b.push({label,fn,cls:"",buy:true});
+  const act=(label,fn,cls="alt")=>b.push({label,fn,cls});
+  if(leg.kind==="curve"){
+    buy("1. Buy (sole holder)",()=>doCurveBuy(leg));
+    act("2. Claim #1 (setelah 301 dtk)",()=>sendTx(leg.id+" Claim #1",leg.token,SEL.claim));
+    act("3. Claim #2 (301 dtk lagi)",()=>sendTx(leg.id+" Claim #2",leg.token,SEL.claim));
+    act("4. Sell balik token",()=>doCurveSell(leg));
+    act("5. Convert wNVDAx → HYPE",()=>doConvertWnvda(leg));
+  }else if(leg.kind==="v4"){
+    buy("1. Buy (sole holder)",()=>doV4Buy(leg));
+    act("2. Flush hook",()=>sendTx(leg.id+" Flush",HOOK,cdFlush(leg.poolId)));
+    act("3. Claim (setelah 301 dtk)",()=>sendTx(leg.id+" Claim",leg.token,SEL.claim));
+    act("4. Sell balik token",()=>doV4Sell(leg));
+    act("5. Unwrap WHYPE → HYPE",()=>doUnwrap(leg));
+  }else{
+    buy("1. Swap HYPE → USDT0 (0,09)",()=>doBitsSwapIn(leg));
+    buy("2. Buy (sole holder)",()=>doBitsBuy(leg));
+    act("3. Collect locker",()=>sendTx("BITS Collect",leg.locker,cdCollect(leg.token)));
+    act("4. Distribute",()=>sendTx("BITS Distribute",leg.token,SEL.distribute));
+    act("5. Claim #1 (setelah 301 dtk)",()=>sendTx("BITS Claim #1",leg.token,SEL.claim));
+    act("6. Claim #2 (301 dtk lagi)",()=>sendTx("BITS Claim #2",leg.token,SEL.claim));
+    act("7. Sell balik token",()=>doBitsSell(leg));
+    act("8. Convert USDT0 → HYPE",()=>doBitsConvert(leg));
+  }
+  return b;
+}
+function buildPanels(){
+  const wrap=document.getElementById("panels");
+  for(const leg of LEGS){
+    const card=document.createElement("div"); card.className="card"; card.id="card-"+leg.id;
+    card.innerHTML=`<h2>${leg.id}</h2><div class="note">${leg.note}</div>
+      <div class="row"><span>Pot queued</span><b data-f="queued">—</b></div>
+      <div class="row"><span>Eligible supply</span><b data-f="eligible">—</b></div>
+      <div class="row"><span>Stream</span><b data-f="stream">—</b></div>
+      <div class="row"><span>Saldo token lu</span><b data-f="bal">—</b></div>
+      <div class="row"><span>Saldo ${leg.paySym} lu</span><b data-f="paybal">—</b></div>
+      <div class="row"><span>Timer claim</span><b class="timer" data-f="timer">—</b></div>`;
+    for(const btn of legButtons(leg)){
+      const el=document.createElement("button");
+      el.textContent=btn.label; el.className=btn.cls; el.dataset.leg=leg.id; if(btn.buy) el.dataset.buy="1";
+      el.onclick=()=>step(btn.label,btn.fn);
+      card.appendChild(el);
+    }
+    wrap.appendChild(card);
+  }
+}
+function refreshButtons(){
+  const okWallet=account&&account.toLowerCase()===W659;
+  const gateOk=gasWei!==null&&gasWei<1000000000n;
+  document.querySelectorAll("#panels button").forEach(el=>{
+    el.disabled=busy||!okWallet||(el.dataset.buy==="1"&&!gateOk);
+  });
+  document.getElementById("btnConnect").disabled=busy;
+}
+async function refreshAll(){
+  try{
+    const [bn,gp,hb]=await Promise.all([rpcCall("eth_blockNumber",[]),rpcCall("eth_gasPrice",[]),rpcCall("eth_getBalance",[W659,"latest"])]);
+    gasWei=BigInt(gp);
+    document.getElementById("blockno").textContent=parseInt(bn,16).toLocaleString("id-ID");
+    document.getElementById("gasprice").textContent=(Number(gasWei)/1e9).toFixed(4)+" gwei";
+    document.getElementById("hypebal").textContent=fmt(BigInt(hb))+" HYPE";
+    const gb=document.getElementById("gatebox");
+    if(gasWei<1000000000n){gb.className="gate ok";gb.textContent="GATE LULUS — gas < 1 gwei, buy boleh jalan";}
+    else{gb.className="gate bad";gb.textContent="GATE GAGAL — gas ≥ 1 gwei, buy dikunci (claim/sell tetap boleh)";}
+    const ts=await blockTs();
+    for(const leg of LEGS){
+      const card=document.getElementById("card-"+leg.id);
+      const get=async(sel)=>words(await ethCall(leg.token,sel))[0];
+      const [q,el,st,sr,ss,tb,pb]=await Promise.all([
+        get(SEL.queuedRewards),get(SEL.eligibleSupply),get(SEL.streamTotal),get(SEL.streamReleased),get(SEL.streamStart),
+        tokBal(leg.token),tokBal(leg.pay)]);
+      card.querySelector('[data-f="queued"]').textContent=fmt(q,leg.payDec)+" "+leg.paySym;
+      card.querySelector('[data-f="eligible"]').textContent=fmt(el,18,2);
+      card.querySelector('[data-f="stream"]').textContent=st>0n?("total "+fmt(st,leg.payDec)+" · released "+fmt(sr,leg.payDec)):"tidak ada stream aktif";
+      card.querySelector('[data-f="bal"]').textContent=fmt(tb,18,2);
+      card.querySelector('[data-f="paybal"]').textContent=fmt(pb,leg.payDec)+" "+leg.paySym;
+      const tEl=card.querySelector('[data-f="timer"]');
+      if(st>0n&&ss>0n){const left=Number(ss)+300-ts;tEl.textContent=left>0?("claim siap dalam "+left+" dtk"):"claim siap sekarang";}
+      else tEl.textContent=tb>0n?"stream belum mulai / sudah selesai":"—";
+    }
+  }catch(e){log("refresh gagal: "+(e.message||e));}
+  refreshButtons();
+}
+async function connect(){
+  if(!window.ethereum){log("❌ Rabby tidak terdeteksi");return;}
+  provider=window.ethereum;
+  try{
+    const accs=await provider.request({method:"eth_requestAccounts"});
+    account=accs[0];
+    const cid=await provider.request({method:"eth_chainId"});
+    if(cid.toLowerCase()!==CHAIN_HEX){
+      try{await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN_HEX}]});}
+      catch(e){
+        if(e.code===4902){await provider.request({method:"wallet_addEthereumChain",params:[{chainId:CHAIN_HEX,chainName:"HyperEVM",nativeCurrency:{name:"HYPE",symbol:"HYPE",decimals:18},rpcUrls:[RPC],blockExplorerUrls:["https://hyperevmscan.io"]}]});}
+        else throw e;
+      }
+    }
+    document.getElementById("wstat").textContent=account.toLowerCase()===W659?"659a terhubung ✓":"SALAH WALLET: "+account;
+    log("Wallet: "+account);
+    if(account.toLowerCase()!==W659) log("❌ Bukan 659a — semua tombol dikunci");
+  }catch(e){log("❌ connect: "+(e.message||e));}
+  refreshButtons(); refreshAll();
+}
+document.getElementById("btnConnect").onclick=connect;
+if(window.ethereum){provider=window.ethereum;provider.on&&provider.on("accountsChanged",a=>{account=a[0]||null;document.getElementById("wstat").textContent=account?(account.toLowerCase()===W659?"659a terhubung ✓":"SALAH WALLET: "+account):"belum connect";refreshButtons();});}
+buildPanels();
+refreshAll();
+setInterval(refreshAll,15000);
+log("Halaman siap. Connect 659a dulu.");
+</script>
+</body>
+</html>
