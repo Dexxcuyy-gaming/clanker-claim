@@ -94,18 +94,59 @@ async function req(method,params){return window.ethereum.request({method,params}
 async function ethCall(to,data){return req("eth_call",[{from:account||W659,to,data},"latest"]);}
 function u256(hex,i){i=i||0;if(!hex||hex==="0x")return 0n;const s=hex.slice(2);if(s.length<64*(i+1))return 0n;return BigInt("0x"+s.substr(64*i,64));}
 async function balOf(tok,who){return u256(await ethCall(tok,cd(SEL.bal,who||account)));}
+// ===== preflight: eth_simulateV1 bila RPC mendukung, fallback eth_call =====
+let simV1Ok=null; // null=belum dicoba
+async function rpcFetch(method,params){
+  const r=await fetch(RPC,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+  return await r.json();
+}
+async function rpcCall(method,params){
+  try{const j=await rpcFetch(method,params);if(j.error)throw j.error;return j.result;}
+  catch(e){if(e&&typeof e.code==="number")throw e;return await req(method,params);} // CORS/network gagal → provider Rabby
+}
+function revertMsg(err){
+  const d=(err&&err.data)||"";
+  if(typeof d==="string"&&d.startsWith("0x08c379a0")){
+    try{const s=d.slice(10);const len=parseInt(s.substr(64,64),16);return "revert: "+new TextDecoder().decode(new Uint8Array(hexBytes(s.substr(128,len*2))));}catch(_){}
+  }
+  if(typeof d==="string"&&d.startsWith("0x4e487b71"))return "revert: panic "+d.slice(0,74);
+  const m=(err&&err.message)||JSON.stringify(err);
+  return "revert: "+String(m).slice(0,160)+(typeof d==="string"&&d.length>10?" ["+d.slice(0,42)+"…]":"");
+}
+async function callCheck(to,data){
+  try{return {ok:true,res:await rpcCall("eth_call",[{from:account||W659,to,data},"latest"])};}
+  catch(e){return {ok:false,err:e};}
+}
 async function simulate(calls){
   const cs=calls.map(c=>({from:W659,to:c[0],data:c[1]}));
-  const r=await fetch(RPC,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_simulateV1",params:[{blockStateCalls:[{calls:cs}],traceTransfers:false,validation:false},"latest"]})});
-  const j=await r.json();if(j.error)throw new Error("simulate: "+JSON.stringify(j.error).slice(0,200));
+  const j=await rpcFetch("eth_simulateV1",[{blockStateCalls:[{calls:cs}],traceTransfers:false,validation:false},"latest"]);
+  if(j.error)throw j.error;
   return j.result[0].calls;
 }
-async function simSwapOut(preCalls,swapCall,outTok){
-  const calls=[[outTok,cd(SEL.bal,W659)]].concat(preCalls).concat([swapCall]).concat([[outTok,cd(SEL.bal,W659)]]);
-  const res=await simulate(calls);
-  const last=res[res.length-1];
-  if(last.status!=="0x1")throw new Error("sim swap gagal");
-  return u256(last.returnData)-u256(res[0].returnData);
+async function simSwapOut(preCalls,makeSwap,outTok){
+  if(simV1Ok!==false){
+    try{
+      const calls=[[outTok,cd(SEL.bal,W659)]].concat(preCalls).concat([makeSwap(0n)]).concat([[outTok,cd(SEL.bal,W659)]]);
+      const res=await simulate(calls);
+      simV1Ok=true;
+      const last=res[res.length-1];
+      if(last.status!=="0x1")throw new Error("sim swap gagal");
+      return u256(last.returnData)-u256(res[0].returnData);
+    }catch(e){
+      simV1Ok=false;
+      log(e&&e.code===-32601?"eth_simulateV1 tidak didukung RPC — preflight pindah ke eth_call":"simulateV1 gagal ("+revertMsg(e)+") — preflight pindah ke eth_call");
+    }
+  }
+  // eth_call per langkah terhadap state sekarang (approve harus sudah on-chain), output via binary search minOut
+  const zero=makeSwap(0n);
+  const z=await callCheck(zero[0],zero[1]);
+  if(!z.ok)throw new Error("preflight swap gagal — "+revertMsg(z.err)+" (cek langkah approve sudah jalan)");
+  let lo=0n,hi=1n,guard=0;
+  while(guard++<60){const c=makeSwap(hi);const r=await callCheck(c[0],c[1]);if(r.ok){lo=hi;hi*=16n;}else break;}
+  guard=0;
+  while(hi-lo>(lo/200n>0n?lo/200n:1n)&&guard++<40){const mid=(lo+hi)/2n;const c=makeSwap(mid);const r=await callCheck(c[0],c[1]);if(r.ok)lo=mid;else hi=mid;}
+  if(lo===0n)throw new Error("preflight: output swap 0");
+  return lo;
 }
 async function sendTx(to,data,label){
   if(busy)throw new Error("tx lain masih jalan");
@@ -113,7 +154,8 @@ async function sendTx(to,data,label){
   busy=true;refreshButtons();
   try{
     log("Preflight "+label+" ...");
-    await ethCall(to,data);
+    const pf=await callCheck(to,data);
+    if(!pf.ok)throw new Error("preflight "+label+" gagal — "+revertMsg(pf.err));
     log("Kirim "+label+" — konfirmasi di Rabby");
     const hash=await req("eth_sendTransaction",[{from:account,to,data}]);
     log("Tx: "+hash);
@@ -147,27 +189,27 @@ async function sharcSell(s){
 }
 async function aspBuy(a,amt,label){
   const pre=[[a.pair,cd(SEL.approve,PERMIT2,a.approveAmt)],[PERMIT2,cd(SEL.p2approve,a.pair,UR,a.approveAmt,expiry())]];
-  const out=await simSwapOut(pre,[UR,v4Swap(a.c0,a.c1,a.zfo,amt,0n,deadline())],a.tok);
+  const out=await simSwapOut(pre,m=>[UR,v4Swap(a.c0,a.c1,a.zfo,amt,m,deadline())],a.tok);
   log(label+" sim out="+out.toString());
   await sendTx(UR,v4Swap(a.c0,a.c1,a.zfo,amt,out*95n/100n,deadline()),label);
 }
 async function aspSell(a){
   const bal=await balOf(a.tok);if(bal===0n)throw new Error("saldo token 0");
   const pre=[[a.tok,cd(SEL.approve,PERMIT2,bal)],[PERMIT2,cd(SEL.p2approve,a.tok,UR,bal,expiry())]];
-  const out=await simSwapOut(pre,[UR,v4Swap(a.c0,a.c1,!a.zfo,bal,0n,deadline())],a.pair);
+  const out=await simSwapOut(pre,m=>[UR,v4Swap(a.c0,a.c1,!a.zfo,bal,m,deadline())],a.pair);
   log(a.name+" sell sim out="+out.toString());
   await sendTx(UR,v4Swap(a.c0,a.c1,!a.zfo,bal,out*95n/100n,deadline()),a.name+" sell");
 }
 async function helperSwap(a,dir){
   if(dir==="buy"){
     const pre=[[USDC,cd(SEL.approve,HELPER,a.usdcIn)]];
-    const out=await simSwapOut(pre,[HELPER,cd(SEL.hswap,a.pool3,USDC,a.usdcIn,a.buyZfo3?1:0,0n)],a.pair);
+    const out=await simSwapOut(pre,m=>[HELPER,cd(SEL.hswap,a.pool3,USDC,a.usdcIn,a.buyZfo3?1:0,m)],a.pair);
     log(a.name+" helper buy sim out="+out.toString());
     await sendTx(HELPER,cd(SEL.hswap,a.pool3,USDC,a.usdcIn,a.buyZfo3?1:0,out*95n/100n),a.name+" beli "+a.pairName);
   }else{
     const bal=await balOf(a.pair);if(bal===0n)throw new Error("saldo "+a.pairName+" 0");
     const pre=[[a.pair,cd(SEL.approve,HELPER,bal)]];
-    const out=await simSwapOut(pre,[HELPER,cd(SEL.hswap,a.pool3,a.pair,bal,a.buyZfo3?0:1,0n)],USDC);
+    const out=await simSwapOut(pre,m=>[HELPER,cd(SEL.hswap,a.pool3,a.pair,bal,a.buyZfo3?0:1,m)],USDC);
     log(a.name+" helper sell sim out="+out.toString());
     await sendTx(HELPER,cd(SEL.hswap,a.pool3,a.pair,bal,a.buyZfo3?0:1,out*95n/100n),a.name+" jual "+a.pairName+"→USDC");
   }
