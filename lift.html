@@ -356,7 +356,7 @@ document.getElementById("btnRoll0").onclick=guard(()=>rollOver(0),"rollOver0");
 document.getElementById("btnRoll2").onclick=guard(()=>rollOver(2),"rollOver2");
 document.getElementById("btnRoll3").onclick=guard(()=>rollOver(3),"rollOver3");
 document.getElementById("btnRoll4").onclick=guard(()=>rollOver(4),"rollOver4");
-document.getElementById("btnSettle").onclick=guard(async()=>{await sendTx(HOOK,cd(SEL.settle,POOL),"settle(pool)");await refresh();},"settle");
+document.getElementById("btnSettle").onclick=guard(async()=>{await sendTx(HOOK,"0x"+SEL.settle+POOL,"settle(pool)");await refresh();},"settle");
 document.getElementById("btnBuildProof").onclick=guard(buildProof,"build proof");
 document.getElementById("btnClaim").onclick=guard(claim,"claim");
 document.getElementById("btnApproveSell").onclick=guard(async()=>{const b=await balOf(TOKEN,account);await p2Approve(TOKEN,b,"approve LIFT sell");},"approve sell");
