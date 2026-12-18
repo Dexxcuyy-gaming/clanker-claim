@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rebate REDOG — Pancing Buy $5</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:16px;max-width:560px;margin:auto}
+h1{font-size:20px} .sub{color:#8b949e;font-size:13px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:14px;margin:12px 0}
+.row{display:flex;justify-content:space-between;padding:4px 0;font-size:14px}
+.k{color:#8b949e}.v{font-weight:600;text-align:right}
+button{width:100%;padding:20px;font-size:18px;font-weight:700;border:0;border-radius:12px;margin:8px 0;cursor:pointer}
+button:disabled{opacity:.35}
+#btnConnect{background:#1f6feb;color:#fff}
+#btnDeploy{background:#8957e5;color:#fff}
+#btnBuy{background:#238636;color:#fff}
+#btnClaim{background:#d29922;color:#000}
+#btnSell{background:#da3633;color:#fff}
+#log{white-space:pre-wrap;font-size:12px;color:#8b949e;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:10px;min-height:60px}
+.warn{color:#d29922}.ok{color:#3fb950}.bad{color:#f85149}
+input{width:100%;padding:12px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;box-sizing:border-box}
+</style></head><body>
+<h1>Rebate REDOG — Pancing Buy $5</h1>
+<div class="sub">Robinhood Chain (4663) · wallet 659a · buy sekarang jadi sole eligible, pot ±$8,7 menunggu publisher publish epoch</div>
+
+<div class="card">
+<div class="row"><span class="k">Pot payoutAvailable</span><span class="v" id="pot">…</span></div>
+<div class="row"><span class="k">Harga REDOG</span><span class="v" id="price">…</span></div>
+<div class="row"><span class="k">Gate min TWAB $1</span><span class="v" id="gate">…</span></div>
+<div class="row"><span class="k">Holder eksternal terbesar</span><span class="v" id="rival">…</span></div>
+<div class="row"><span class="k">Eligible rival</span><span class="v" id="elig">…</span></div>
+<div class="row"><span class="k">Quote buy $5</span><span class="v" id="quote">…</span></div>
+<div class="row"><span class="k">Saldo ETH 659a (RH)</span><span class="v" id="ethbal">…</span></div>
+<div class="row"><span class="k">Saldo REDOG 659a</span><span class="v" id="redogbal">…</span></div>
+</div>
+
+<div class="card">
+<div class="row"><span class="k">Publisher nonce (baseline 503)</span><span class="v" id="pubnonce">…</span></div>
+<div class="row"><span class="k">Keeper nonce (baseline 1774)</span><span class="v" id="keepnonce">…</span></div>
+<div class="row"><span class="k">keeperSeenAt (baseline 1796620752)</span><span class="v" id="keepseen">…</span></div>
+<div class="row"><span class="k">Epoch REDOG terpublish</span><span class="v" id="epoch">…</span></div>
+<div class="row"><span class="k">Status publisher</span><span class="v" id="pubstatus">…</span></div>
+</div>
+
+<button id="btnConnect">CONNECT WALLET 659a</button>
+<button id="btnDeploy" disabled>1 · DEPLOY HELPER SWAP (sekali saja)</button>
+<div class="card">
+<div style="font-size:13px;color:#8b949e">Alamat helper (otomatis sesudah deploy; tempel manual bila reload):</div>
+<input id="helperAddr" placeholder="0x…">
+</div>
+<button id="btnBuy" disabled>2 · BUY REDOG ±$5</button>
+
+<div class="card" id="holdCard" style="display:none">
+<div class="row"><span class="k">Posisi REDOG</span><span class="v" id="pos">…</span></div>
+<div class="row"><span class="k">Estimasi share eligible</span><span class="v" id="share">…</span></div>
+<div class="row"><span class="k">Tanggal abort (buy + 3 hari)</span><span class="v" id="abortdate">…</span></div>
+<p class="warn"><b>PEGANG — JANGAN SELL.</b> Tunggu publisher publish epoch (job ≤12 jam sesudah backend hidup). Sell hanya lewat tombol abort di bawah bila publisher tetap beku sesudah tanggal abort.</p>
+</div>
+
+<button id="btnClaim" disabled>3 · CLAIM (bila epoch publish)</button>
+<div class="row"><span class="k">Pending withdrawable</span><span class="v" id="pending">…</span></div>
+<button id="btnSell" disabled>ABORT · SELL-BACK REDOG (approve + sell)</button>
+<p class="sub">Abort hanya bila publisher tetap beku sesudah tanggal abort. Roundtrip terukur ±2,03% (±$0,10) + gas.</p>
+
+<div id="log"></div>
+
+<script>
+const RPC="https://rpc.mainnet.chain.robinhood.com";
+const CHAIN_HEX="0x1237";
+const HOOK="0x97240e95756c7b70db1ffaeee85a6c091c33a4ce";
+const DIST="0xb55b43975809e18146ccfee2ecbc4137a2d97542";
+const REDOG="0xa2d04c0579c2f54060ccc691f7a040296717fbbd";
+const POOLID="d0db9de91453bc2b0b052f623a84498f51778d5e023249e3a464ac7a538b1caf";
+const STATEVIEW="0xf3334192d15450cdd385c8b70e03f9a6bd9e673b";
+const QUOTER="0x8dc178efb8111bb0973dd9d722ebeff267c98f94";
+const EXPECTED="0x659a2192f2db507c5ded4a859566699b64846e62";
+const PUB="0x2f7377dd306f5c2ce0bab9431b34e0a5181a4367";
+const KEEPER="0xf77f172297d3e36b09880e01f84025895e8e36db";
+const RIVAL="0x7ae7ff1d0e9bcc7bca9e7b59793f62c67285c42a";
+const BASE_PUB_NONCE=503, BASE_KEEP_NONCE=1774, BASE_KEEP_SEEN=1796620752, BASE_BLOCK=140847633;
+const PUB_TOPIC="0x87555f522a5cce18549a17f179655c62477b4978bbfa7b472a7e0d84d6caf7f7";
+const CREATION="0x610cd880600a5f395ff3608060405260043610610036575f3560e01c80638970cdff1461004157806391dd734614610085578063db739216146100b1575f80fd5b3661003d57005b5f80fd5b34801561004c575f80fd5b50610068738366a39cc670b4001a1121b8f6a443a643e4095181565b6040516001600160a01b0390911681526020015b60405180910390f35b348015610090575f80fd5b506100a461009f3660046107cf565b6100d2565b60405161007c919061083d565b6100c46100bf3660046109ae565b610589565b60405190815260200161007c565b606033738366a39cc670b4001a1121b8f6a443a643e40951146101245760405162461bcd60e51b81526020600482015260056024820152646e6f74706d60d81b60448201526064015b60405180910390fd5b5f610131838501856109f1565b90505f81604001516101575773fffd8963efd1fc6a506488495d951d5263988d2561015e565b6401000276a45b90505f738366a39cc670b4001a1121b8f6a443a643e409516001600160a01b031663f3cd914c8460200151604051806060016040528087604001511515815260200187606001516101ae90610a90565b8152602001866001600160a01b03168152506040518363ffffffff1660e01b81526004016101dd929190610aed565b6020604051808303815f875af11580156101f9573d5f803e3d5ffd5b505050506040513d601f19601f8201168201806040525081019061021d9190610b37565b6040840151909150608082901d9082905f90819061023c57828461023f565b83835b915091505f8261024e90610b4e565b600f0b90505f82600f0b90508860800151811015801561026d57505f81115b6102a25760405162461bcd60e51b815260040161011b906020808252600490820152630736c69760e41b604082015260600190565b60a08901516001600160a01b031661033157738366a39cc670b4001a1121b8f6a443a643e409516001600160a01b03166311da60b4836040518263ffffffff1660e01b815260040160206040518083038185885af1158015610306573d5f803e3d5ffd5b50505050506040513d601f19601f8201168201806040525081019061032b9190610b37565b506104d8565b60a0890151604051632961046560e21b81526001600160a01b039091166004820152738366a39cc670b4001a1121b8f6a443a643e409519063a5841194906024015f604051808303815f87803b158015610389575f80fd5b505af115801561039b573d5f803e3d5ffd5b5050505060a089015189516040516323b872dd60e01b81526001600160a01b039182166004820152738366a39cc670b4001a1121b8f6a443a643e409516024820152604481018590529116906323b872dd906064016020604051808303815f875af115801561040c573d5f803e3d5ffd5b505050506040513d601f19601f820116820180604052508101906104309190610b7b565b6104615760405162461bcd60e51b81526020600482015260026024820152613a3360f11b604482015260640161011b565b738366a39cc670b4001a1121b8f6a443a643e409516001600160a01b03166311da60b46040518163ffffffff1660e01b81526004016020604051808303815f875af11580156104b2573d5f803e3d5ffd5b505050506040513d601f19601f820116820180604052508101906104d69190610b37565b505b60c08901518951604051630b0d9c0960e01b81526001600160a01b0392831660048201529116602482015260448101829052738366a39cc670b4001a1121b8f6a443a643e4095190630b0d9c09906064015f604051808303815f87803b158015610540575f80fd5b505af1158015610552573d5f803e3d5ffd5b505050508060405160200161056991815260200190565b604051602081830303815290604052995050505050505050505092915050565b5f808461059a57856020015161059d565b85515b9050835f03610625576001600160a01b03811615610620576040516370a0823160e01b81523360048201526001600160a01b038216906370a0823190602401602060405180830381865afa1580156105f7573d5f803e3d5ffd5b505050506040513d601f19601f8201168201806040525081019061061b9190610b37565b610622565b345b93505b5f85610632578651610638565b86602001515b6040805160e08101825233815260208082018b90528915158284015260608201899052608082018890526001600160a01b0386811660a0840152841660c0830152915192935091738366a39cc670b4001a1121b8f6a443a643e40951916348c89491916106a791859101610b9d565b6040516020818303038152906040526040518263ffffffff1660e01b81526004016106d2919061083d565b5f604051808303815f875af11580156106ed573d5f803e3d5ffd5b505050506040513d5f823e601f3d908101601f191682016040526107149190810190610c0e565b8060200190518101906107279190610b37565b93506001600160a01b03831615801561073f57505f47115b156107c4576040515f90339047908381818185875af1925050503d805f8114610783576040519150601f19603f3d011682016040523d82523d5f602084013e610788565b606091505b50509050806107c25760405162461bcd60e51b81526020600482015260066024820152651c99599d5b9960d21b604482015260640161011b565b505b505050949350505050565b5f80602083850312156107e0575f80fd5b823567ffffffffffffffff8111156107f6575f80fd5b8301601f81018513610806575f80fd5b803567ffffffffffffffff81111561081c575f80fd5b85602082840101111561082d575f80fd5b6020919091019590945092505050565b602081525f82518060208401528060208501604085015e5f604082850101526040601f19601f83011684010191505092915050565b634e487b7160e01b5f52604160045260245ffd5b60405160a0810167ffffffffffffffff811182821017156108a9576108a9610872565b60405290565b60405160e0810167ffffffffffffffff811182821017156108a9576108a9610872565b604051601f8201601f1916810167ffffffffffffffff811182821017156108fb576108fb610872565b604052919050565b80356001600160a01b0381168114610919575f80fd5b919050565b5f60a0828403121561092e575f80fd5b610936610886565b905061094182610903565b815261094f60208301610903565b6020820152604082013562ffffff81168114610969575f80fd5b60408201526060820135600281900b8114610982575f80fd5b606082015261099360808301610903565b608082015292915050565b80151581146109ab575f80fd5b50565b5f805f8061010085870312156109c2575f80fd5b6109cc868661091e565b935060a08501356109dc8161099e565b939693955050505060c08201359160e0013590565b5f610160828403128015610a03575f80fd5b50610a0c6108af565b610a1583610903565b8152610a24846020850161091e565b602082015260c0830135610a378161099e565b604082015260e083013560608201526101008301356080820152610a5e6101208401610903565b60a0820152610a706101408401610903565b60c08201529392505050565b634e487b7160e01b5f52601160045260245ffd5b5f600160ff1b8201610aa457610aa4610a7c565b505f0390565b80516001600160a01b03908116835260208083015182169084015260408083015162ffffff169084015260608083015160020b9084015260809182015116910152565b610af78184610aaa565b8151151560a0820152602082015160c08201526040909101516001600160a01b031660e082015261012061010082018190525f9082015261014001919050565b5f60208284031215610b47575f80fd5b5051919050565b5f81600f0b6f7fffffffffffffffffffffffffffffff198103610b7357610b73610a7c565b5f0392915050565b5f60208284031215610b8b575f80fd5b8151610b968161099e565b9392505050565b81516001600160a01b03168152602080830151610160830191610bc290840182610aaa565b506040830151151560c083810191909152606084015160e0840152608084015161010084015260a08401516001600160a01b039081166101208501529301519092166101409091015290565b5f60208284031215610c1e575f80fd5b815167ffffffffffffffff811115610c34575f80fd5b8201601f81018413610c44575f80fd5b805167ffffffffffffffff811115610c5e57610c5e610872565b610c71601f8201601f19166020016108d2565b818152856020838501011115610c85575f80fd5b8160208401602083015e5f9181016020019190915294935050505056fea26469706673582212206fa5a26555d71e074e2bc40e7f4a545642eb5f1207ad5af411475a4028e0e8a664736f6c634300081a0033";
+const SEL={payoutAvailable:"0xd9ec1ca4",keeperSeenAt:"0xfdd58db5",epochs:"0xeba76a35",pending:"0x19bc9ae8",withdrawPending:"0xc7589dd3",push:"0x09e9f2d3",quote:"0xaa9d21cb",getSlot0:"0xc815641c",swap:"0xdb739216",balanceOf:"0x70a08231",approve:"0x095ea7b3",allowance:"0xdd62ed3e"};
+let account=null, ethPx=1426.36, state={}, busy=false;
+function log(m){document.getElementById("log").textContent+=m+"\n";}
+function pad(a){return a.toLowerCase().replace("0x","").padStart(64,"0");}
+function u256(n){return BigInt(n).toString(16).padStart(64,"0");}
+function words(hex){if(!hex||hex==="0x")return[];const b=hex.slice(2);let o=[];for(let i=0;i+64<=b.length;i+=64)o.push(BigInt("0x"+b.slice(i,i+64)));return o;}
+async function rpc(method,params){const r=await fetch(RPC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});const d=await r.json();if(d.error)throw new Error(JSON.stringify(d.error));return d.result;}
+async function call(to,data){return rpc("eth_call",[{to,data},"latest"]);}
+function pkEnc(){return pad("0x0000000000000000000000000000000000000000")+pad(REDOG)+u256(0)+u256(60)+pad(HOOK);}
+function fmtTok(w){return (Number(w)/1e18).toLocaleString("id-ID",{maximumFractionDigits:2});}
+async function fetchEthPx(){try{const r=await fetch("https://coins.llama.fi/prices/current/coingecko:ethereum");const d=await r.json();ethPx=d.coins["coingecko:ethereum"].price;}catch(e){log("ETH px fallback "+ethPx);}}
+async function quote(zfo,amt){const d=SEL.quote+u256(32)+pkEnc()+u256(zfo?1:0)+u256(amt)+u256(256)+u256(0);const w=words(await call(QUOTER,d));return w.length?w[0]:0n;}
+async function refresh(){
+  await fetchEthPx();
+  const potW=words(await call(HOOK,SEL.payoutAvailable+POOLID)); state.pot=potW[0]||0n;
+  const potUsd=Number(state.pot)/1e18*ethPx;
+  document.getElementById("pot").textContent=(Number(state.pot)/1e18).toFixed(7)+" ETH ($"+potUsd.toFixed(2)+")";
+  const s0=words(await call(STATEVIEW,SEL.getSlot0+POOLID));
+  const sqrtp=Number(s0[0]||0n); const perEth=Math.pow(sqrtp/Math.pow(2,96),2); state.priceUsd=ethPx/perEth;
+  document.getElementById("price").textContent="$"+state.priceUsd.toExponential(3)+" ("+perEth.toFixed(0)+" REDOG/ETH)";
+  state.gateTok=1/state.priceUsd;
+  document.getElementById("gate").textContent=state.gateTok.toLocaleString("id-ID",{maximumFractionDigits:0})+" tok";
+  const rv=words(await call(REDOG,SEL.balanceOf+pad(RIVAL))); state.rival=rv[0]||0n;
+  document.getElementById("rival").textContent=fmtTok(state.rival)+" tok ($"+(Number(state.rival)/1e18*state.priceUsd).toFixed(2)+")";
+  const rivalElig=Number(state.rival)/1e18>=state.gateTok;
+  document.getElementById("elig").innerHTML=rivalElig?'<span class="bad">RIVAL ELIGIBLE — jangan buy</span>':'<span class="ok">0 — buy = sole eligible</span>';
+  state.ethIn=BigInt(Math.floor(5/ethPx*1e18));
+  state.quoteOut=await quote(true,state.ethIn);
+  document.getElementById("quote").textContent=fmtTok(state.quoteOut)+" tok ("+(Number(state.quoteOut)/1e18/state.gateTok).toFixed(2)+"× gate)";
+  const eb=await rpc("eth_getBalance",[EXPECTED,"latest"]); state.ethBal=BigInt(eb);
+  document.getElementById("ethbal").textContent=(Number(state.ethBal)/1e18).toFixed(6)+" ETH ($"+(Number(state.ethBal)/1e18*ethPx).toFixed(2)+")";
+  const rb=words(await call(REDOG,SEL.balanceOf+pad(EXPECTED))); state.redogBal=rb[0]||0n;
+  document.getElementById("redogbal").textContent=fmtTok(state.redogBal)+" tok";
+  const pn=parseInt(await rpc("eth_getTransactionCount",[PUB,"latest"]),16);
+  const kn=parseInt(await rpc("eth_getTransactionCount",[KEEPER,"latest"]),16);
+  const ks=words(await call(HOOK,SEL.keeperSeenAt)); state.keepSeen=Number(ks[0]||0n);
+  document.getElementById("pubnonce").textContent=pn; document.getElementById("keepnonce").textContent=kn; document.getElementById("keepseen").textContent=state.keepSeen;
+  // epoch probe 0..3
+  state.epoch=null;
+  for(let i=0;i<=3;i++){const w=words(await call(DIST,SEL.epochs+POOLID+u256(i)));if(w.length&&w[0]!==0n){state.epoch={id:i,root:w[0],total:w[1]};}}
+  document.getElementById("epoch").textContent=state.epoch?("#"+state.epoch.id+" total "+(Number(state.epoch.total)/1e18).toFixed(7)+" ETH"):"belum ada";
+  const alive=pn>BASE_PUB_NONCE||kn>BASE_KEEP_NONCE||state.keepSeen>BASE_KEEP_SEEN||!!state.epoch;
+  document.getElementById("pubstatus").innerHTML=alive?'<span class="ok">HIDUP — sinyal terdeteksi</span>':'<span class="warn">beku sejak 7 Des (baseline)</span>';
+  const pend=words(await call(DIST,SEL.pending+pad(EXPECTED)+pad("0x0000000000000000000000000000000000000000"))); state.pending=pend[0]||0n;
+  document.getElementById("pending").textContent=(Number(state.pending)/1e18).toFixed(7)+" ETH";
+  const buyOk=account&&potUsd>=5&&!rivalElig&&state.ethBal>state.ethIn+100000000000000n&&state.quoteOut>0n;
+  document.getElementById("btnBuy").disabled=!buyOk||busy;
+  document.getElementById("btnDeploy").disabled=!account||busy;
+  document.getElementById("btnClaim").disabled=!(account&&(state.epoch||state.pending>0n))||busy;
+  document.getElementById("btnSell").disabled=!(account&&state.redogBal>0n)||busy;
+  if(state.redogBal>0n){
+    document.getElementById("holdCard").style.display="block";
+    document.getElementById("pos").textContent=fmtTok(state.redogBal)+" tok ($"+(Number(state.redogBal)/1e18*state.priceUsd).toFixed(2)+")";
+    document.getElementById("share").textContent=rivalElig?"rival eligible — share terbagi":"±100% (sole eligible, TWAB tier 1x fresh; 1,5x ≥3 hari; 2x ≥7 hari)";
+    const bt=localStorage.getItem("redog_buy_ts");
+    if(bt){const ab=new Date(Number(bt)*1000+3*86400*1000);document.getElementById("abortdate").textContent=ab.toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})+" WIB";}
+  }
+  state.potUsd=potUsd; state.rivalElig=rivalElig;
+}
+async function ensureChain(){const cid=await window.ethereum.request({method:"eth_chainId"});if(cid!==CHAIN_HEX){await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN_HEX}]});}}
+async function sendTx(tx){const h=await window.ethereum.request({method:"eth_sendTransaction",params:[tx]});log("tx "+h);let rc=null;while(!rc){await new Promise(r=>setTimeout(r,2000));rc=await rpc("eth_getTransactionReceipt",[h]);}if(rc.status!=="0x1")throw new Error("tx revert "+h);return rc;}
+function lock(on){busy=on;refresh().catch(e=>log("refresh err "+e.message));}
+document.getElementById("btnConnect").onclick=async()=>{try{const accs=await window.ethereum.request({method:"eth_requestAccounts"});account=accs[0].toLowerCase();await ensureChain();log("connected "+account);if(account!==EXPECTED)log("PERINGATAN: wallet bukan 659a!");const saved=localStorage.getItem("redog_helper");if(saved)document.getElementById("helperAddr").value=saved;await refresh();}catch(e){log("connect err "+e.message);}};
+document.getElementById("btnDeploy").onclick=async()=>{if(busy)return;lock(true);try{await ensureChain();const rc=await sendTx({from:account,data:CREATION,gas:"0xC3500"});const h=rc.contractAddress;document.getElementById("helperAddr").value=h;localStorage.setItem("redog_helper",h);log("helper ter-deploy: "+h);}catch(e){log("deploy err "+e.message);}lock(false);};
+document.getElementById("btnBuy").onclick=async()=>{if(busy)return;lock(true);try{await ensureChain();const helper=document.getElementById("helperAddr").value.trim();if(!helper)throw new Error("helper belum ada — deploy dulu");await refresh();if(state.potUsd<5)throw new Error("pot <$5");if(state.rivalElig)throw new Error("rival eligible");const minOut=state.quoteOut*95n/100n;const data=SEL.swap+pkEnc()+u256(1)+u256(state.ethIn)+u256(minOut);log("BUY "+(Number(state.ethIn)/1e18).toFixed(6)+" ETH minOut "+fmtTok(minOut));const rc=await sendTx({from:account,to:helper,data,value:"0x"+state.ethIn.toString(16),gas:"0x493E0"});const blk=await rpc("eth_getBlockByNumber",[rc.blockNumber,false]);localStorage.setItem("redog_buy_ts",parseInt(blk.timestamp,16));log("BUY landed. PEGANG — jangan sell.");}catch(e){log("buy err "+e.message);}lock(false);};
+document.getElementById("btnClaim").onclick=async()=>{if(busy)return;lock(true);try{await ensureChain();await refresh();
+  if(state.pending>0n){log("withdrawPending…");await sendTx({from:account,to:DIST,data:SEL.withdrawPending+pad(EXPECTED)+pad("0x0000000000000000000000000000000000000000"),gas:"0x30D40"});log("withdraw selesai");lock(false);return;}
+  if(!state.epoch)throw new Error("epoch belum publish");
+  const total=state.epoch.total; const cands=[total,total-2000000000000n];
+  let done=false;
+  for(const amt of cands){ if(amt<=0n)continue;
+    // push(poolId, epochId, [(0, 659a, amt, [])]) — preflight eth_call
+    const leaf=u256(0)+pad(EXPECTED)+u256(amt)+u256(128)+u256(0);
+    const arr=u256(1)+u256(32)+leaf;
+    const data=SEL.push+POOLID+u256(state.epoch.id)+u256(96)+arr;
+    try{await rpc("eth_call",[{from:account,to:DIST,data},"latest"]);log("preflight push OK amt="+(Number(amt)/1e18).toFixed(7)+" ETH — kirim…");await sendTx({from:account,to:DIST,data,gas:"0x493E0"});log("CLAIM/push landed");done=true;break;}catch(e){log("preflight gagal amt "+amt+": "+e.message.slice(0,120));}
+  }
+  if(!done)log("Self-push gagal preflight — leaf/proof mungkin multi-leaf; tunggu keeper push atau cek pending lagi.");
+}catch(e){log("claim err "+e.message);}lock(false);};
+document.getElementById("btnSell").onclick=async()=>{if(busy)return;if(!confirm("SELL-BACK ABORT? Hanya bila publisher tetap beku sesudah tanggal abort."))return;lock(true);try{await ensureChain();const helper=document.getElementById("helperAddr").value.trim();if(!helper)throw new Error("helper belum ada");await refresh();const bal=state.redogBal;if(bal<=0n)throw new Error("saldo REDOG 0");const al=words(await call(REDOG,SEL.allowance+pad(EXPECTED)+pad(helper)));if(!al.length||al[0]<bal){log("approve helper…");await sendTx({from:account,to:REDOG,data:SEL.approve+pad(helper)+u256((1n<<256n)-1n),gas:"0x186A0"});}const q=await quote(false,bal);const minOut=q*95n/100n;log("SELL quote "+(Number(q)/1e18).toFixed(6)+" ETH minOut "+(Number(minOut)/1e18).toFixed(6));const data=SEL.swap+pkEnc()+u256(0)+u256(bal)+u256(minOut);await sendTx({from:account,to:helper,data,gas:"0x493E0"});log("SELL-BACK landed");}catch(e){log("sell err "+e.message);}lock(false);};
+refresh().catch(e=>log("init err "+e.message));
+setInterval(()=>{if(!busy)refresh().catch(()=>{});},60000);
+</script></body></html>

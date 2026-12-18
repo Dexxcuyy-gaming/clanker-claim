@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Sentry Basket — Ink</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#0b0f14;color:#e8eef4;padding:12px 12px 90px}
+h1{font-size:20px;margin:4px 0 2px}.sub{color:#9fb0c0;font-size:13px;margin-bottom:10px}
+.card{background:#131a22;border:1px solid #243140;border-radius:14px;padding:14px;margin:12px 0}
+.card h2{font-size:16px;margin:0 0 6px}.small{font-size:12.5px;color:#9fb0c0;line-height:1.5}
+.warn{background:#2a1d12;border-color:#5a3d1e}.ok{color:#5fd68a}.bad{color:#ff7b72}.mid{color:#f2c14e}
+button{display:block;width:100%;min-height:62px;font-size:17px;font-weight:700;border:0;border-radius:12px;background:#2f7cf6;color:#fff;margin:8px 0;padding:12px;cursor:pointer}
+button:disabled{background:#33404f;color:#8fa3b5;cursor:not-allowed}
+button.ghost{background:#1d2835;color:#cfe0ef;border:1px solid #33465c}
+button.danger{background:#b3382e}
+.row{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;padding:3px 0}
+.row b{text-align:right;word-break:break-all}
+#bar{position:fixed;left:0;right:0;bottom:0;background:#0e141c;border-top:1px solid #243140;padding:8px 12px;font-size:12.5px;color:#cfe0ef;max-height:32vh;overflow:auto}
+#bar a{color:#7db4ff}
+.tag{display:inline-block;padding:1px 7px;border-radius:8px;background:#1d2835;font-size:11px;margin-left:6px}
+</style></head><body>
+<h1>Sentry basket — Ink</h1>
+<div class="sub">Modal $4,80 · sim end-to-end net <b class="ok">+$3,34</b> jika keeper convert · max loss ±$0,20 jika abort<br>
+Catatan jujur: net di bawah gate standar $5 — jalan atas GO cutia. Convert = diskresi keeper (keeper-only), cair tidak terjamin. Wallet target: 659a (Rabby).</div>
+
+<div class="card"><h2>Wallet</h2>
+<div class="row"><span>Akun</span><b id="acct">belum connect</b></div>
+<div class="row"><span>Chain</span><b id="chainSt">-</b></div>
+<div class="row"><span>Saldo Ink ETH</span><b id="inkBal">-</b></div>
+<button id="btnConnect">Connect wallet</button>
+<button id="btnChain" class="ghost">Switch ke Ink (0xdef1)</button>
+</div>
+
+<div class="card"><h2>Step 0 — Top-up Ink ETH</h2>
+<div class="small">Butuh ≥0,0039 ETH di Ink (modal 0,003364 + gas). Rute termurah terverifikasi: Relay Robinhood ETH 659a → Ink ETH (quote live di bawah). Alternatif: Arc USDC sesudah ubi withdraw malam ini.</div>
+<div class="row"><span>Quote Relay (live)</span><b id="relayQ">-</b></div>
+<button id="btnTopup">Top-up via Relay (RH → Ink)</button>
+<button id="btnTopupCheck" class="ghost">Cek saldo Ink</button>
+</div>
+
+<div class="card"><h2>Step 1 — Buy 4 token</h2>
+<div class="small">Tiap buy re-cek pending + tracked + quote live. Buy <b>terblokir</b> jika share live turun &gt;10% dari sim (rival masuk / pending berubah). Urutan bebas; kerjakan berurutan biar rapi.</div>
+<div id="buyCards"></div>
+<button id="btnRefresh1" class="ghost">Refresh data live</button>
+</div>
+
+<div class="card warn"><h2>Step 2 — Tunggu convert keeper</h2>
+<div class="small">Convert hanya bisa keeper Sentry (wallet kita revert NotKeeper — terbukti). Keeper tercatat convert token aktif ≥$3,7 tiap ±4–13 jam; token dormant &lt;$3 belum pernah di-sweep. Jadi step ini bisa lama / tidak kejadian. Claimable dicek langsung via <code>claim()</code> eth_call. Abort kapan saja lewat Step 4 (sell-back token) — max loss ±$0,20.</div>
+<div id="waitCards"></div>
+<button id="btnRefresh2" class="ghost">Cek convert + claimable</button>
+</div>
+
+<div class="card"><h2>Step 3 — Claim reward</h2>
+<div class="small">Claim membayar stock token (RFISH/QPRIME → wTSLAx, SLOW/WW3 → wSPYx) ke wallet. Aktif hanya jika claimable &gt; 0.</div>
+<div id="claimCards"></div>
+</div>
+
+<div class="card"><h2>Step 4 — Sell-back + jual reward</h2>
+<div class="small">4a approve (sekali per token) · 4b sell token basket → WETH · 4c sell stock → USDG · 4d Relay USDG → ETH · 4e unwrap WETH → ETH. Min-out dihitung dari quote live ×0,97 (stock: lantai 95% dari harga buy-quote).</div>
+<button id="btnApprove">4a Approve semua (Permit2)</button>
+<div id="sellCards"></div>
+<button id="btnRelayUsdg">4d Relay USDG → ETH</button>
+<button id="btnUnwrap" class="ghost">4e Unwrap WETH → ETH</button>
+</div>
+
+<div class="card"><h2>Ringkasan posisi</h2><div id="summary" class="small">-</div>
+<button id="btnSummary" class="ghost">Refresh ringkasan</button></div>
+
+<div id="bar">Siap. Connect wallet dulu.</div>
+
+<script>
+const C = {"RPC": "https://rpc-gel.inkonchain.com", "BASE_RPC": "https://base-rpc.publicnode.com", "CHAIN_HEX": "0xdef1", "CHAIN_ID": 57073, "RH_CHAIN_HEX": "0x1237", "RH_RPC": "https://rpc.mainnet.chain.robinhood.com", "HOOK": "0x18d155d3A8D65Ab32793926392a11671C78038cc", "UR": "0x112908dac86e20e7241b0927479ea3bf935d1fa0", "QUOTER": "0x3972C00f7ed4885e145823eb7C655375d275A1C5", "PERMIT2": "0x000000000022D473030F116dDEE9F6B43aC78BA3", "WETH": "0x4200000000000000000000000000000000000006", "USDG": "0xe343167631d89b6ffc58b88d6b7fb0228795491d", "CONV_TOPIC": "0xecba9465f76fb3d7a25126f1750f58dbfbe90aceef0338d496a5f6dcef0fbd0c", "EXPLORER": "https://explorer.inkonchain.com", "ETH_USD_SIM": 1426.9207670316175, "TOPUP_WEI": "3900000000000000", "SEL": {"pendingWeth": "07e152b4", "trackedSupply": "15a906d4", "balanceOf": "70a08231", "claim": "4e71d92d", "approve": "095ea7b3", "allowance": "dd62ed3e", "p2allowance": "927da105", "p2approve": "87517c45", "withdraw": "2e1a7d4d", "quote": "aa9d21cb", "slot0": "3850c7bd", "execute": "3593564c"}, "TOKENS": {"RFISH": {"addr": "0xB7cAfe95634F67A023CdeB0Eb45dD8EFB9c24323", "pool": {"poolId": "0x392fb156f04af315afcfd96952f4c0a38b13d4ac87e028e4bf33f03eeb54f907", "currency0": "0x4200000000000000000000000000000000000006", "currency1": "0xb7cafe95634f67a023cdeb0eb45dd8efb9c24323", "fee": 8388608, "tickSpacing": 200, "hooks": "0x18d155d3a8d65ab32793926392a11671c78038cc", "poolIdMatch": true}, "buyUsd": 0.25, "buyWei": "175202439950515", "simShare": 0.9854123865653203, "simPendingUsd": 1.0747527349954855, "simOutRaw": "324106408540943580520598", "simMinOut": "314383216284715288887296", "stock": "0xc3fdbe3a68ee5de461d30415a8165cf9aefe1171", "stockSym": "wTSLAx"}, "SLOW": {"addr": "0x0b9e4Af4c5e73198d362663d5E8bB996f1d0B2FE", "pool": {"poolId": "0xf0fe2c90062625cbeb92625b9299411611c570d6d6caa9c77d7fd1237f2267d3", "currency0": "0x0b9e4af4c5e73198d362663d5e8bb996f1d0b2fe", "currency1": "0x4200000000000000000000000000000000000006", "fee": 8388608, "tickSpacing": 200, "hooks": "0x18d155d3a8d65ab32793926392a11671c78038cc", "poolIdMatch": true}, "buyUsd": 0.05, "buyWei": "35040487990103", "simShare": 1.0, "simPendingUsd": 0.7540313270564875, "simOutRaw": "67484519741847901476155", "simMinOut": "65459984149592462589952", "stock": "0xe7e553cd128f0011777323a0b44a7b96ea1cb540", "stockSym": "wSPYx"}, "WW3": {"addr": "0x1cCd0a5885Fe5D6c8fD03Af985CF01Df6c5Da32e", "pool": {"poolId": "0x01ad45f3b8b2446b69b25bf1ac6d5a3e8b832546bade45c8eae802ab3c468f74", "currency0": "0x1ccd0a5885fe5d6c8fd03af985cf01df6c5da32e", "currency1": "0x4200000000000000000000000000000000000006", "fee": 8388608, "tickSpacing": 200, "hooks": "0x18d155d3a8d65ab32793926392a11671c78038cc", "poolIdMatch": true}, "buyUsd": 1.5, "buyWei": "1051214639703091", "simShare": 0.9408783652870341, "simPendingUsd": 1.0044186176218535, "simOutRaw": "2020068900551513445802774", "simMinOut": "1959466833534967833690112", "stock": "0xe7e553cd128f0011777323a0b44a7b96ea1cb540", "stockSym": "wSPYx"}, "QPRIME": {"addr": "0x0Ba9892343e4f1a1BBd9F6f5180458eec197f67B", "pool": {"poolId": "0xa9c8ae5acde492f2d8666591b4f484c0797ad9750be551e8feef008a729a61ca", "currency0": "0x0ba9892343e4f1a1bbd9f6f5180458eec197f67b", "currency1": "0x4200000000000000000000000000000000000006", "fee": 8388608, "tickSpacing": 200, "hooks": "0x18d155d3a8d65ab32793926392a11671c78038cc", "poolIdMatch": true}, "buyUsd": 3, "buyWei": "2102429279406182", "simShare": 0.8469552553092833, "simPendingUsd": 0.9363116825640712, "simOutRaw": "4027158133727445262751120", "simMinOut": "3906343389715621849595904", "stock": "0xc3fdbe3a68ee5de461d30415a8165cf9aefe1171", "stockSym": "wTSLAx"}}, "STOCKS": {"wTSLAx": {"addr": "0xc3fdbe3a68ee5de461d30415a8165cf9aefe1171", "pool": {"currency0": "0xc3fdbe3a68ee5de461d30415a8165cf9aefe1171", "currency1": "0xe343167631d89b6ffc58b88d6b7fb0228795491d", "fee": 8388608, "tickSpacing": 60, "hooks": "0x8bb4516059f9149bc3b89018fc7537f1f14a30cc", "poolId": "0x131ebb0eb148451d7225a52e94a8257b69976e780ebce1615aadf47d8e2aaf19", "other": "0xe343167631d89b6ffc58b88d6b7fb0228795491d"}}, "wSPYx": {"addr": "0xe7e553cd128f0011777323a0b44a7b96ea1cb540", "pool": {"currency0": "0xe343167631d89b6ffc58b88d6b7fb0228795491d", "currency1": "0xe7e553cd128f0011777323a0b44a7b96ea1cb540", "fee": 8388608, "tickSpacing": 60, "hooks": "0x8bb4516059f9149bc3b89018fc7537f1f14a30cc", "poolId": "0x84b421dc355c6c003fcf4f8100691eddaa0319deb894acb7e9bbf633621694a7", "other": "0xe343167631d89b6ffc58b88d6b7fb0228795491d"}}}};
+/*BUILDERS_START*/
+function encUint(x){return BigInt(x).toString(16).padStart(64,"0");}
+function aw(a){return a.toLowerCase().replace("0x","").padStart(64,"0");}
+function encBytesHex(hex){const b=hex.replace("0x","");const len=b.length/2;const pad=Math.ceil(len/32)*64;return encUint(len)+b.padEnd(pad,"0");}
+function poolkeyWords(pk){return aw(pk.currency0)+aw(pk.currency1)+encUint(pk.fee)+encUint(BigInt(pk.tickSpacing)<0n?BigInt(pk.tickSpacing)+(1n<<256n):BigInt(pk.tickSpacing))+aw(pk.hooks);}
+function swapSingle(pk,zfo,amtIn,minOut){const head=poolkeyWords(pk)+encUint(zfo?1:0)+encUint(amtIn)+encUint(minOut);return encUint(32)+head+encUint(288)+encUint(0);}
+function settleInput(cur,amt,payer){return aw(cur)+encUint(amt)+encUint(payer?1:0);}
+function settleAllInput(cur,amt){return aw(cur)+encUint(amt);}
+function takeAllInput(cur,minAmt){return aw(cur)+encUint(minAmt);}
+function v4swapCommand(actions){let acts="";for(const a of actions)acts+=a[0].toString(16).padStart(2,"0");const actsEnc=encBytesHex(acts);let offs="",body="",cur=32*actions.length;for(const a of actions){const pe=encBytesHex(a[1]);offs+=encUint(cur);body+=pe;cur+=pe.length/2;}const arr=encUint(actions.length)+offs+body;return encUint(64)+encUint(64+actsEnc.length/2)+actsEnc+arr;}
+function urExecute(commandsHex,inputs,deadline){const cmdEnc=encBytesHex(commandsHex);let offs="",body="",cur=32*inputs.length;for(const p of inputs){const pe=encBytesHex(p);offs+=encUint(cur);body+=pe;cur+=pe.length/2;}const arr=encUint(inputs.length)+offs+body;return "0x"+C.SEL.execute+encUint(96)+encUint(96+cmdEnc.length/2)+encUint(deadline)+cmdEnc+arr;}
+function wrapInput(recipient,amt){return aw(recipient)+encUint(amt);}
+const MSG_SENDER="0x0000000000000000000000000000000000000001",ROUTER_ADDR="0x0000000000000000000000000000000000000002";
+function buildBuy(pk,tok,amtWei,minOut,deadline){const zfo=pk.currency0.toLowerCase()===C.WETH.toLowerCase();const actions=[[0x0b,settleInput(C.WETH,amtWei,false)],[0x06,swapSingle(pk,zfo,amtWei,minOut)],[0x0f,takeAllInput(tok,minOut)]];return urExecute("0b10",[wrapInput(ROUTER_ADDR,amtWei),v4swapCommand(actions)],deadline);}
+function buildSellToken(pk,tok,amtIn,minOut,deadline){const zfo=pk.currency0.toLowerCase()===tok.toLowerCase();const actions=[[0x06,swapSingle(pk,zfo,amtIn,minOut)],[0x0c,settleAllInput(tok,amtIn)],[0x0f,takeAllInput(C.WETH,minOut)]];return urExecute("10",[v4swapCommand(actions)],deadline);}
+function buildSellStock(pk,stock,amtIn,minUsdg,deadline){const zfo=pk.currency0.toLowerCase()===stock.toLowerCase();const actions=[[0x06,swapSingle(pk,zfo,amtIn,minUsdg)],[0x0c,settleAllInput(stock,amtIn)],[0x0f,takeAllInput(C.USDG,minUsdg)]];return urExecute("10",[v4swapCommand(actions)],deadline);}
+function buildApprove(spender){return "0x"+C.SEL.approve+aw(spender)+encUint((1n<<256n)-1n);}
+function buildP2Approve(token,spender){return "0x"+C.SEL.p2approve+aw(token)+aw(spender)+encUint((1n<<160n)-1n)+encUint(4102444800);}
+function buildClaim(){return "0x"+C.SEL.claim;}
+function buildWithdraw(amt){return "0x"+C.SEL.withdraw+encUint(amt);}
+/*BUILDERS_END*/
+
+let account=null,busy=false,ethUsd=C.ETH_USD_SIM;
+const $=id=>document.getElementById(id);
+const SYMS=["RFISH","SLOW","WW3","QPRIME"];
+function log(m){$("bar").innerHTML=m+"<br>"+$("bar").innerHTML;}
+function fmt(x,d=4){return Number(x).toLocaleString("en-US",{maximumFractionDigits:d});}
+function u256(hex,i=0){if(!hex||hex==="0x")return 0n;const x=hex.slice(2);return BigInt("0x"+(x.slice(i*64,(i+1)*64)||"0"));}
+async function rpc(method,params,url){const r=await fetch(url||C.RPC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});const d=await r.json();if(d.error)throw new Error(JSON.stringify(d.error).slice(0,200));return d.result;}
+async function rpcBatch(calls,url){const body=calls.map((c,i)=>({jsonrpc:"2.0",id:i,method:c[0],params:c[1]}));const r=await fetch(url||C.RPC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const d=await r.json();const out=new Array(calls.length);for(const it of d)out[it.id]=it.error?{error:it.error}:it.result;return out;}
+function call(to,data,from){const o={to,data};if(from)o.from=from;return ["eth_call",[o,"latest"]];}
+async function fetchEthUsd(){try{const r=await rpc("eth_call",[{to:"0xD0b53D9277642d899DF5C87A3966A349A798F224",data:"0x"+C.SEL.slot0},"latest"],C.BASE_RPC);const sp=Number(u256(r,0));ethUsd=(sp*sp/2**192)*1e12;}catch(e){}}
+async function quote(pk,zfo,amt){const head=poolkeyWords(pk);const body=encUint(32)+head+encUint(zfo?1:0)+encUint(amt)+encUint(256)+encUint(0);const r=await rpc("eth_call",[{to:C.QUOTER,data:"0x"+C.SEL.quote+body},"latest"]);return u256(r,0);}
+async function tokenLive(sym){const t=C.TOKENS[sym];const calls=[call(C.HOOK,"0x"+C.SEL.pendingWeth+aw(t.addr)),call(t.addr,"0x"+C.SEL.trackedSupply)];if(account){calls.push(call(t.addr,"0x"+C.SEL.balanceOf+aw(account)));calls.push(call(t.addr,"0x"+C.SEL.claim,account));}const r=await rpcBatch(calls);const pendWei=u256(r[0]),tracked=u256(r[1]);let out=null;try{out=await quote(t.pool,t.pool.currency0.toLowerCase()===C.WETH.toLowerCase(),BigInt(t.buyWei));}catch(e){}const share=out!==null&&tracked+out>0n?Number(out)/Number(tracked+out):null;return{pendWei,tracked,out,share,bal:account?u256(r[2]):0n,claimable:account?u256(r[3]):0n,pendUsd:Number(pendWei)/1e18*ethUsd};}
+
+function setBusy(b){busy=b;document.querySelectorAll("button").forEach(x=>{if(!x.dataset.keep)x.disabled=b;});}
+async function sendTx(tx,label){if(busy)throw new Error("tx lain masih jalan");setBusy(true);try{log(label+": minta sign di wallet…");const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[tx]});log(label+": terkirim <a target='_blank' href='"+C.EXPLORER+"/tx/"+hash+"'>"+hash.slice(0,18)+"…</a> tunggu receipt…");for(let i=0;i<120;i++){await new Promise(r=>setTimeout(r,2500));const rc=await rpc("eth_getTransactionReceipt",[hash]);if(rc){if(rc.status==="0x1"){log(label+": <b class='ok'>sukses</b> blok "+parseInt(rc.blockNumber,16));return rc;}throw new Error(label+" revert di chain");}}throw new Error(label+" receipt timeout — cek explorer");}finally{setBusy(false);}}
+async function ensureInk(){const cid=await window.ethereum.request({method:"eth_chainId"});if(cid.toLowerCase()!==C.CHAIN_HEX){try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:C.CHAIN_HEX}]});}catch(e){if(e.code===4902){await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:C.CHAIN_HEX,chainName:"Ink",nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},rpcUrls:[C.RPC],blockExplorerUrls:[C.EXPLORER]}]});}else throw e;}}}
+async function refreshWallet(){if(!window.ethereum){$("acct").textContent="wallet tidak terdeteksi";return;}const accs=await window.ethereum.request({method:"eth_accounts"});account=accs[0]||null;$("acct").textContent=account?account.slice(0,10)+"…"+account.slice(-4):"belum connect";const cid=await window.ethereum.request({method:"eth_chainId"});$("chainSt").textContent=cid.toLowerCase()===C.CHAIN_HEX?"Ink ✓":cid+" (bukan Ink)";if(account){const b=await rpc("eth_getBalance",[account,"latest"]);$("inkBal").textContent=fmt(Number(BigInt(b))/1e18,6)+" ETH ($"+fmt(Number(BigInt(b))/1e18*ethUsd,2)+")";}}
+$("btnConnect").onclick=async()=>{try{await window.ethereum.request({method:"eth_requestAccounts"});await ensureInk();await refreshWallet();await refreshAll();}catch(e){log("Connect gagal: "+e.message);}};
+$("btnChain").onclick=async()=>{try{await ensureInk();await refreshWallet();}catch(e){log("Switch gagal: "+e.message);}};
+$("btnTopupCheck").onclick=()=>refreshWallet();
+
+async function relayQuote(payload){const r=await fetch("https://api.relay.link/quote",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});const d=await r.json();if(!d.steps)throw new Error("Relay: "+(d.message||JSON.stringify(d).slice(0,160)));return d;}
+async function relayExecute(quote,label){for(const step of quote.steps){for(const item of step.items){if(item.status==="complete")continue;const d=item.data;if(d&&d.to&&d.data){await sendTx({from:account,to:d.to,data:d.data,value:d.value||"0x0"},label+" ("+step.id+")");}else if(step.kind==="signature"){throw new Error("Relay minta signature step — pakai approve manual / coba lagi");}}}}
+$("btnTopup").onclick=async()=>{try{if(!account)throw new Error("connect dulu");const q=await relayQuote({user:account,recipient:account,originChainId:4663,destinationChainId:57073,originCurrency:"0x0000000000000000000000000000000000000000",destinationCurrency:"0x0000000000000000000000000000000000000000",amount:C.TOPUP_WEI,tradeType:"EXACT_OUTPUT",usePermit:false});$("relayQ").textContent="in "+q.details.currencyIn.amountFormatted+" ETH RH → out "+q.details.currencyOut.amountFormatted+" ETH Ink";log("Top-up: switch ke Robinhood Chain buat sign…");try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:C.RH_CHAIN_HEX}]});}catch(e){if(e.code===4902)await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:C.RH_CHAIN_HEX,chainName:"Robinhood Chain",nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},rpcUrls:[C.RH_RPC]}]});else throw e;}await relayExecute(q,"Top-up Relay");await ensureInk();log("Top-up terkirim, nunggu saldo Ink masuk…");for(let i=0;i<36;i++){await new Promise(r=>setTimeout(r,5000));const b=await rpc("eth_getBalance",[account,"latest"]);if(BigInt(b)>=BigInt(C.TOPUP_WEI)){log("<b class='ok'>Top-up masuk</b>: "+fmt(Number(BigInt(b))/1e18,6)+" ETH");break;}if(i===35)log("Saldo belum masuk 3 menit — cek Relay/explorer, jangan tap ulang dulu");}await refreshWallet();}catch(e){log("Top-up gagal: "+e.message);try{await ensureInk();}catch(_){}}};
+
+function buyCard(sym){const t=C.TOKENS[sym];return `<div class="card" style="margin:8px 0"><div class="row"><span><b>${sym}</b><span class="tag">buy $${t.buyUsd}</span></span><b id="st-${sym}">-</b></div><div class="row"><span>pending live</span><b id="pend-${sym}">-</b></div><div class="row"><span>share live vs sim ${(t.simShare*100).toFixed(2)}%</span><b id="share-${sym}">-</b></div><div class="row"><span>saldo token</span><b id="bal-${sym}">-</b></div><button id="buy-${sym}">Buy ${sym} ($${t.buyUsd})</button></div>`;}
+$("buyCards").innerHTML=SYMS.map(buyCard).join("");
+$("waitCards").innerHTML=SYMS.map(s=>`<div class="row"><span>${s} claimable</span><b id="cl-${s}">-</b></div><div class="row"><span>${s} Converted terakhir</span><b id="cv-${s}">-</b></div>`).join("");
+$("claimCards").innerHTML=SYMS.map(s=>`<button id="claim-${s}" disabled>Claim ${s}</button>`).join("");
+$("sellCards").innerHTML=SYMS.map(s=>`<button id="sell-${s}" class="ghost">4b Sell ${s} → WETH</button>`).join("")+`<button id="sell-wTSLAx" class="ghost">4c Sell wTSLAx → USDG</button><button id="sell-wSPYx" class="ghost">4c Sell wSPYx → USDG</button>`;
+
+async function refreshBuys(){for(const sym of SYMS){try{const L=await tokenLive(sym);const t=C.TOKENS[sym];$("pend-"+sym).textContent="$"+fmt(L.pendUsd,3)+" (sim $"+fmt(t.simPendingUsd,3)+")";$("bal-"+sym).textContent=fmt(Number(L.bal)/1e18,2);const btn=$("buy-"+sym);if(L.share===null){$("share-"+sym).textContent="quote gagal";btn.disabled=true;continue;}const drop=(t.simShare-L.share)/t.simShare;$("share-"+sym).textContent=(L.share*100).toFixed(2)+"%";if(L.bal>0n){$("st-"+sym).innerHTML="<span class='ok'>sudah buy</span>";btn.disabled=true;btn.textContent=sym+" sudah dibeli";}else if(drop>0.10){$("st-"+sym).innerHTML="<span class='bad'>BLOKIR share turun "+(drop*100).toFixed(1)+"%</span>";btn.disabled=true;}else{$("st-"+sym).innerHTML="<span class='ok'>siap</span>";btn.disabled=false;}$("cl-"+sym).textContent=fmt(Number(L.claimable)/1e18,6)+" "+t.stockSym;const cb=$("claim-"+sym);cb.disabled=!(L.claimable>0n);cb.textContent="Claim "+sym+" ("+fmt(Number(L.claimable)/1e18,6)+" "+t.stockSym+")";}catch(e){$("st-"+sym).textContent="error: "+e.message.slice(0,60);}}}
+async function refreshConverted(){try{const bn=parseInt(await rpc("eth_blockNumber",[]),16);const from=Math.max(0,bn-20000);for(const sym of SYMS){const t=C.TOKENS[sym];const topic="0x"+t.addr.slice(2).toLowerCase().padStart(64,"0");let last="belum ada (20rb blok)";for(let s=from;s<=bn;s+=1000){const e=Math.min(s+999,bn);const logs=await rpc("eth_getLogs",[{address:C.HOOK,topics:[C.CONV_TOPIC,topic],fromBlock:"0x"+s.toString(16),toBlock:"0x"+e.toString(16)}]);if(logs.length)last="blok "+parseInt(logs[logs.length-1].blockNumber,16);}$("cv-"+sym).textContent=last;}}catch(e){}}
+async function refreshAll(){await fetchEthUsd();await refreshBuys();}
+$("btnRefresh1").onclick=refreshAll;
+$("btnRefresh2").onclick=async()=>{await refreshBuys();await refreshConverted();};
+
+for(const sym of SYMS){$("buy-"+sym).onclick=async()=>{try{if(!account)throw new Error("connect dulu");await ensureInk();const t=C.TOKENS[sym];const L=await tokenLive(sym);if(L.share===null)throw new Error("quote gagal");const drop=(t.simShare-L.share)/t.simShare;if(drop>0.10)throw new Error("BLOKIR: share turun "+(drop*100).toFixed(1)+"% dari sim");const bal=await rpc("eth_getBalance",[account,"latest"]);if(BigInt(bal)<BigInt(t.buyWei))throw new Error("saldo Ink kurang — top-up dulu");const minOut=L.out*97n/100n;const dl=Math.floor(Date.now()/1000)+3600;await sendTx({from:account,to:C.UR,data:buildBuy(t.pool,t.addr,BigInt(t.buyWei),minOut,dl),value:"0x"+BigInt(t.buyWei).toString(16)},"Buy "+sym);await refreshBuys();await refreshWallet();}catch(e){log("Buy "+sym+" gagal: "+e.message);}};}
+for(const sym of SYMS){$("claim-"+sym).onclick=async()=>{try{await ensureInk();await sendTx({from:account,to:C.TOKENS[sym].addr,data:buildClaim()},"Claim "+sym);await refreshBuys();}catch(e){log("Claim "+sym+" gagal: "+e.message);}};}
+
+async function allowanceOk(token){const r=await rpcBatch([call(token,"0x"+C.SEL.allowance+aw(account)+aw(C.PERMIT2)),call(C.PERMIT2,"0x"+C.SEL.p2allowance+aw(account)+aw(token)+aw(C.UR))]);return u256(r[0])>0n&&u256(r[1],0)>0n;}
+$("btnApprove").onclick=async()=>{try{await ensureInk();const toks=[...SYMS.map(s=>C.TOKENS[s].addr),C.STOCKS.wTSLAx.addr,C.STOCKS.wSPYx.addr];for(const tk of toks){if(await allowanceOk(tk)){log("Approve "+tk.slice(0,10)+"… sudah ok");continue;}await sendTx({from:account,to:tk,data:buildApprove(C.PERMIT2)},"Approve Permit2 "+tk.slice(0,10));await sendTx({from:account,to:C.PERMIT2,data:buildP2Approve(tk,C.UR)},"Permit2→UR "+tk.slice(0,10));}log("<b class='ok'>Approve selesai</b>");}catch(e){log("Approve gagal: "+e.message);}};
+for(const sym of SYMS){$("sell-"+sym).onclick=async()=>{try{await ensureInk();const t=C.TOKENS[sym];const bal=u256(await rpc("eth_call",[{to:t.addr,data:"0x"+C.SEL.balanceOf+aw(account)},"latest"]));if(bal===0n)throw new Error("saldo 0");if(!(await allowanceOk(t.addr)))throw new Error("approve dulu (4a)");const zfo=t.pool.currency0.toLowerCase()===t.addr.toLowerCase();const q=await quote(t.pool,zfo,bal);const minOut=q*97n/100n;const dl=Math.floor(Date.now()/1000)+3600;await sendTx({from:account,to:C.UR,data:buildSellToken(t.pool,t.addr,bal,minOut,dl)},"Sell "+sym);await refreshBuys();}catch(e){log("Sell "+sym+" gagal: "+e.message);}};}
+async function sellStock(sym){try{await ensureInk();const st=C.STOCKS[sym];const bal=u256(await rpc("eth_call",[{to:st.addr,data:"0x"+C.SEL.balanceOf+aw(account)},"latest"]));if(bal===0n)throw new Error("saldo 0");if(!(await allowanceOk(st.addr)))throw new Error("approve dulu (4a)");let minUsdg=0n;try{const q=await quote(st.pool,st.pool.currency0.toLowerCase()===st.addr.toLowerCase(),bal);minUsdg=q*97n/100n;}catch(e){const buyOut=await quote(st.pool,st.pool.currency0.toLowerCase()===C.USDG.toLowerCase(),1000000n);minUsdg=bal*1000000n*95n/(buyOut*100n);log(sym+": quoter sell nolak (hook), pakai lantai 95% harga buy-quote — swap asli lolos di sim");}const dl=Math.floor(Date.now()/1000)+3600;await sendTx({from:account,to:C.UR,data:buildSellStock(st.pool,st.addr,bal,minUsdg,dl)},"Sell "+sym);}catch(e){log("Sell "+sym+" gagal: "+e.message);}}
+$("sell-wTSLAx").onclick=()=>sellStock("wTSLAx");
+$("sell-wSPYx").onclick=()=>sellStock("wSPYx");
+$("btnRelayUsdg").onclick=async()=>{try{await ensureInk();const bal=u256(await rpc("eth_call",[{to:C.USDG,data:"0x"+C.SEL.balanceOf+aw(account)},"latest"]));if(bal===0n)throw new Error("saldo USDG 0");const q=await relayQuote({user:account,recipient:account,originChainId:57073,destinationChainId:57073,originCurrency:C.USDG,destinationCurrency:"0x0000000000000000000000000000000000000000",amount:bal.toString(),tradeType:"EXACT_INPUT",usePermit:false});log("Relay USDG→ETH: "+q.details.currencyIn.amountFormatted+" USDG → "+q.details.currencyOut.amountFormatted+" ETH");await relayExecute(q,"Relay USDG→ETH");await refreshWallet();}catch(e){log("Relay USDG gagal: "+e.message);}};
+$("btnUnwrap").onclick=async()=>{try{await ensureInk();const bal=u256(await rpc("eth_call",[{to:C.WETH,data:"0x"+C.SEL.balanceOf+aw(account)},"latest"]));if(bal===0n)throw new Error("saldo WETH 0");await sendTx({from:account,to:C.WETH,data:buildWithdraw(bal)},"Unwrap WETH");await refreshWallet();}catch(e){log("Unwrap gagal: "+e.message);}};
+$("btnSummary").onclick=async()=>{try{let h="";const eb=await rpc("eth_getBalance",[account,"latest"]);h+="ETH: "+fmt(Number(BigInt(eb))/1e18,6)+"<br>";const toks=[...SYMS.map(s=>[s,C.TOKENS[s].addr]),["wTSLAx",C.STOCKS.wTSLAx.addr],["wSPYx",C.STOCKS.wSPYx.addr],["USDG",C.USDG],["WETH",C.WETH]];const r=await rpcBatch(toks.map(([n,a])=>call(a,"0x"+C.SEL.balanceOf+aw(account))));toks.forEach(([n],i)=>{const dec=n==="USDG"?6:18;h+=n+": "+fmt(Number(u256(r[i]))/10**dec,6)+"<br>";});$("summary").innerHTML=h;}catch(e){$("summary").textContent="error: "+e.message;}};
+(async()=>{await fetchEthUsd();await refreshWallet();if(account)await refreshAll();try{const q=await relayQuote({user:account||"0x659a2192F2DB507C5dEd4a859566699b64846E62",recipient:account||"0x659a2192F2DB507C5dEd4a859566699b64846E62",originChainId:4663,destinationChainId:57073,originCurrency:"0x0000000000000000000000000000000000000000",destinationCurrency:"0x0000000000000000000000000000000000000000",amount:C.TOPUP_WEI,tradeType:"EXACT_OUTPUT",usePermit:false});$("relayQ").textContent="in "+q.details.currencyIn.amountFormatted+" ETH RH ($"+fmt(Number(q.details.currencyIn.amountUsd),3)+") → out 0,0039 ETH Ink";}catch(e){$("relayQ").textContent="quote gagal: "+e.message.slice(0,80);}})();
+</script></body></html>
