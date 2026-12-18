@@ -75,7 +75,7 @@ const BUY_USDC=25000000n;
 const SIM_TOKENS_OUT=14031809346566200527223572n; // sim live 2026-12-18
 const MIN_HOLDER=10000n*10n**18n;
 const EXCL=new Set([PM,HOOK,DIST,"0x1ca37b3c40e89aad48b5ad3352269c2293cfd3da","0x0000000000000000000000000000000000000000","0x000000000000000000000000000000000000dead"]);
-const CANDIDATES=["0x301ec2c39758b27685be3b532afb66e73757f780","0x183c4996ab134931be172b2a95fd33897dede737","0xfa655d890976edd559bcd9169be5df8699278113"];
+const CANDIDATES=["0x301ec2c39758b27685be3b532afb66e73757f780","0x183c4996ab134931be172b2a95fd33897dede737","0xfa655d890976edd559bcd9169be5df8699278113","0xec9db389ba9b0f9e293d2e01f19277eff54f3572","0xc264386f3487d462916ac9f8ca7f76907287e368","0xa85cb5f693a4c09c57b9b13c936c392e8edefafc","0xf1c3385b03a135ee96183543e6d09299513cfdc7","0x205102042e40ba9690fbf3572a5d4eb431d241c4","0x33241f37e9ff4aee17fba1deaa709da10a4061f3","0x8c31b4f89d48ebf73c6a162b01dbdc9563eb832d"];
 const SEL={bal:"70a08231",approve:"095ea7b3",allow:"dd62ed3e",p2approve:"87517c45",p2allow:"927da105",execute:"3593564c",epochCount:"829965cc",getEpoch:"bc0bc6ba",rollOver:"d27411ce",unalloc:"2a29f60e",claim:"5d4df3bf",settle:"",minBal:"2b4a22c8"};
 SEL.settle=""; // diisi dari keccak settle(bytes32) di bawah
 // keccak256 murni JS (untuk selector settle + merkle)
@@ -305,10 +305,14 @@ async function buildProof(){
   const total=holders.reduce((s,h)=>s+h.b,0n);
   // urutan index: urut saldo menurun (pola historis: index 0 = holder dominan)
   holders.sort((x,y)=>x.b>y.b?-1:1);
+  // amount signer = largest-remainder: floor lalu sisa raw dibagi +1 ke fraksi terbesar
+  holders.forEach(h=>{const num=ep.funded*h.b;h.amount=num/total;h.frac=num%total;});
+  let rem=ep.funded-holders.reduce((s,h)=>s+h.amount,0n);
+  const byFrac=[...holders].sort((x,y)=>x.frac>y.frac?-1:x.frac<y.frac?1:(x.b>y.b?-1:1));
+  for(const h of byFrac){if(rem<=0n)break;h.amount+=1n;rem-=1n;}
   const leaves=holders.map((h,i)=>{
-    const amt=ep.funded*h.b/total;
-    h.index=i;h.amount=amt;
-    return leafHash(i,h.a,amt);
+    h.index=i;
+    return leafHash(i,h.a,h.amount);
   });
   const {root,layers}=buildTree(leaves);
   log("Root rekonstruksi: 0x"+root);
