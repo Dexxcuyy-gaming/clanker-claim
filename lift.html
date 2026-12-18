@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LIFT V2 dceb — bait-buy $25 (Arc)</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b0f14;color:#e6edf3;margin:0;padding:16px}
+.card{background:#131a22;border:1px solid #243140;border-radius:12px;padding:16px;margin:12px auto;max-width:640px}
+h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:4px 0 10px}
+.small{font-size:13px;color:#9db2c6;line-height:1.5}.num{font-family:ui-monospace,monospace;word-break:break-all}
+button{display:block;width:100%;padding:16px;margin:8px 0;font-size:16px;font-weight:700;border:0;border-radius:10px;background:#1f6feb;color:#fff;cursor:pointer}
+button:disabled{background:#33404f;color:#7d8ea1;cursor:not-allowed}
+button.danger{background:#b62324}button.green{background:#1a7f37}button.done{background:#238636}
+button.warn{background:#9e6a03}
+#log{background:#05080b;border:1px solid #243140;border-radius:8px;padding:10px;height:220px;overflow:auto;font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap}
+input,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid #243140;background:#0b0f14;color:#e6edf3;font-family:ui-monospace,monospace;font-size:12px;box-sizing:border-box}
+label{font-size:12px;color:#9db2c6}
+</style></head><body>
+<div class="card">
+<h1>LIFT V2 dceb — bait-buy $25</h1>
+<div class="small">Wallet wajib: <b>659a</b> <span class="num">0x659a2192F2DB507C5dEd4a859566699b64846E62</span> (Rabby). Chain Arc 5042.<br>
+Token <span class="num">0x5d57715d2f033f47f3cf4bba4c8d2759c6110087</span> · Distributor <span class="num">0x00456dbd2e2dff8a22872ef89b97c9734a96405d</span><br>
+Pot distributor ±$747,59. Epoch0 $734,23 kedaluwarsa claimed $0. Buy $25 → pegang → rollOver semua epoch kedaluwarsa → tunggu epoch5 publish → claim → sell. Abort sell-back ±5 Jan 2027 bila epoch5 tidak terbit.</div>
+<div id="panel" class="small num" style="margin-top:10px">memuat…</div>
+<button id="btnConnect">Connect 659a (Rabby)</button>
+<button id="btnRefresh">Refresh data live</button>
+</div>
+
+<div class="card"><h2>1. Buy $25</h2>
+<div class="small">Sim terverifikasi 2026-12-18: buy $25 → ±14.031.809 token; sell-back ±$24,01 (max loss ±$0,99 + gas ±$0,02). Halaman re-sim live sebelum buy dan <b>memblokir bila token-out turun &gt;10% dari sim</b> atau share epoch5 (vs eligible live) turun &gt;10%.</div>
+<button id="btnApproveBuy">1a. Approve USDC (Permit2)</button>
+<button id="btnBuy" class="green">1b. BUY $25 → LIFT</button>
+</div>
+
+<div class="card"><h2>2. rollOver epoch kedaluwarsa</h2>
+<div class="small">rollOver permissionless. Epoch0 sekarang. Epoch2: 20 Des 03:56 WIB · Epoch3: 23 Des 01:50 WIB · Epoch4: 24 Des 12:21 WIB. Tombol aktif hanya bila epoch sudah kedaluwarsa (publishedAt + 91 hari) dan belum di-roll.</div>
+<button id="btnRoll0">rollOver(0) — $734,23</button>
+<button id="btnRoll2">rollOver(2)</button>
+<button id="btnRoll3">rollOver(3)</button>
+<button id="btnRoll4">rollOver(4)</button>
+<button id="btnSettle">settle(pool) — tarik fee hook ke distributor</button>
+</div>
+
+<div class="card"><h2>3. Claim epoch5 (bila publish)</h2>
+<div class="small">Claim aktif bila epochCount &gt; 5. Proof direkonstruksi dari saldo snapshot (leaf = keccak256(keccak256(abi.encode(index, account, amount))), tree sorted-pair) dan diverifikasi ke root on-chain sebelum claim. Bila rekonstruksi gagal, isi manual index/amount/proof dari API LIFT.</div>
+<label>Snapshot block (dari publish tx epoch5)</label><input id="snapBlock" placeholder="cth 37000000">
+<button id="btnBuildProof">Bangun proof dari snapshot</button>
+<label>Index</label><input id="claimIndex" placeholder="0">
+<label>Amount (raw USDC 6 desimal)</label><input id="claimAmount" placeholder="0">
+<label>Proof (JSON array bytes32)</label><textarea id="claimProof" rows="4" placeholder='["0x…","0x…"]'></textarea>
+<button id="btnClaim" class="green" disabled>CLAIM epoch5</button>
+</div>
+
+<div class="card"><h2>4. Sell-back / abort</h2>
+<div class="small">Jual semua LIFT → USDC. Dipakai sesudah claim, atau abort ±5 Jan 2027 bila epoch5 tidak terbit.</div>
+<button id="btnApproveSell">4a. Approve LIFT (Permit2, full saldo)</button>
+<button id="btnSell" class="danger">4b. SELL-BACK semua → USDC</button>
+</div>
+
+<div class="card"><h2>Log</h2><div id="log"></div></div>
+
+<script>
+const RPCS=["https://rpc.mainnet.arc.io","https://arc.drpc.org","https://5042.rpc.thirdweb.com"];
+const CHAIN_ID=5042, CHAIN_HEX="0x13b2"; // 5042 = 0x13B2
+const W659="0x659a2192f2db507c5ded4a859566699b64846e62";
+const USDC="0x3600000000000000000000000000000000000000";
+const TOKEN="0x5d57715d2f033f47f3cf4bba4c8d2759c6110087";
+const DIST="0x00456dbd2e2dff8a22872ef89b97c9734a96405d";
+const HOOK="0xca55cdde6578f6f8113dd339520e13418abc2acc";
+const PM="0x8366a39cc670b4001a1121b8f6a443a643e40951";
+const UR="0x4fca4a51ab4f23a7447b3284fbd7d73289a89fb1";
+const PERMIT2="0x000000000022d473030f116ddee9f6b43ac78ba3";
+const KEEPER="0x7459ad198396c8fd316294f64f856be7556196ab";
+const POOL="dceb54a0803828e578f25851f5d59504c34d9efe1013467b7f4e144de645d6b5";
+const FEE=0, TS=200; // PoolKey terverifikasi: fee 0 (dinamis via hook), tickSpacing 200
+const BUY_USDC=25000000n;
+const SIM_TOKENS_OUT=14031809346566200527223572n; // sim live 2026-12-18
+const MIN_HOLDER=10000n*10n**18n;
+const EXCL=new Set([PM,HOOK,DIST,"0x1ca37b3c40e89aad48b5ad3352269c2293cfd3da","0x0000000000000000000000000000000000000000","0x000000000000000000000000000000000000dead"]);
+const CANDIDATES=["0x301ec2c39758b27685be3b532afb66e73757f780","0x183c4996ab134931be172b2a95fd33897dede737","0xfa655d890976edd559bcd9169be5df8699278113"];
+const SEL={bal:"70a08231",approve:"095ea7b3",allow:"dd62ed3e",p2approve:"87517c45",p2allow:"927da105",execute:"3593564c",epochCount:"829965cc",getEpoch:"bc0bc6ba",rollOver:"d27411ce",unalloc:"2a29f60e",claim:"5d4df3bf",settle:"",minBal:"2b4a22c8"};
+SEL.settle=""; // diisi dari keccak settle(bytes32) di bawah
+// keccak256 murni JS (untuk selector settle + merkle)
+const RC=[0x0000000000000001n,0x0000000000008082n,0x800000000000808an,0x8000000080008000n,0x000000000000808bn,0x0000000080000001n,0x8000000080008081n,0x8000000000008009n,0x000000000000008an,0x0000000000000088n,0x0000000080008009n,0x000000008000000an,0x000000008000808bn,0x800000000000008bn,0x8000000000008089n,0x8000000000008003n,0x8000000000008002n,0x8000000000000080n,0x000000000000800an,0x800000008000000an,0x8000000080008081n,0x8000000000008080n,0x0000000080000001n,0x8000000080008008n];
+const R=[[0,36,3,41,18],[1,44,10,45,2],[62,6,43,15,61],[28,55,25,21,56],[27,20,39,8,14]];
+const MASK=(1n<<64n)-1n;
+function rol(x,n){return n===0n?x:((x<<n)|(x>>(64n-n)))&MASK;}
+function keccakF(s){for(let r=0;r<24;r++){const C=[],D=[];for(let x=0;x<5;x++)C[x]=s[x]^s[x+5]^s[x+10]^s[x+15]^s[x+20];for(let x=0;x<5;x++)D[x]=C[(x+4)%5]^rol(C[(x+1)%5],1n);for(let x=0;x<5;x++)for(let y=0;y<5;y++)s[x+5*y]^=D[x];const B=new Array(25);for(let x=0;x<5;x++)for(let y=0;y<5;y++)B[y+5*((2*x+3*y)%5)]=rol(s[x+5*y],BigInt(R[x][y]));for(let x=0;x<5;x++)for(let y=0;y<5;y++)s[x+5*y]=B[x+5*y]^((~B[((x+1)%5)+5*y])&B[((x+2)%5)+5*y])&MASK;s[0]^=RC[r];}}
+function keccak256(bytes){const rate=136;const s=new Array(25).fill(0n);const msg=Array.from(bytes);msg.push(0x01);while(msg.length%rate!==rate-1)msg.push(0);msg.push(0x80);for(let off=0;off<msg.length;off+=rate){for(let i=0;i<rate;i++){const lane=Math.floor(i/8);s[lane]^=BigInt(msg[off+i])<<BigInt(8*(i%8));}keccakF(s);}const out=[];for(let i=0;i<32;i++)out.push(Number((s[Math.floor(i/8)]>>BigInt(8*(i%8)))&0xffn));return out;}
+function hexBytes(h){h=h.replace("0x","");const b=[];for(let i=0;i<h.length;i+=2)b.push(parseInt(h.substr(i,2),16));return b;}
+function bytesHex(b){return Array.from(b).map(x=>x.toString(16).padStart(2,"0")).join("");}
+function keccakHex(h){return bytesHex(keccak256(hexBytes(h)));}
+SEL.settle=keccakHex(bytesHex(new TextEncoder().encode("settle(bytes32)"))).slice(0,8);
+// ===== encoding helpers (pola arc.html) =====
+function W(n){return BigInt(n).toString(16).padStart(64,"0");}
+function WA(a){return a.toLowerCase().replace("0x","").padStart(64,"0");}
+function encDyn(hex){const b=hexBytes(hex);const pad=(32-(b.length%32))%32;return W(b.length)+hex+"00".repeat(pad);}
+function cd(sel){let d=sel;for(let i=1;i<arguments.length;i++){const a=arguments[i];if(typeof a==="string"&&a.length===42)d+=WA(a);else if(typeof a==="string"&&a.length===66)d+=a.slice(2);else d+=W(a);}return "0x"+d;}
+function urExecute(commandsHex,inputs,deadline){
+  const cb=hexBytes(commandsHex);const padded=Math.ceil(cb.length/32)*32;
+  let h=W(96)+W(96+32+padded)+W(deadline)+encDyn(commandsHex);
+  h+=W(inputs.length);let offs="",tails="",cur=32*inputs.length;
+  for(const inp of inputs){offs+=W(cur);const t=encDyn(inp);tails+=t;cur+=t.length/2;}
+  return "0x"+SEL.execute+h+offs+tails;
+}
+function v4SwapInput(zfo,amt,minout){
+  const actions="060c0f";const inCur=zfo?USDC:TOKEN,outCur=zfo?TOKEN:USDC;
+  const struct=WA(USDC)+WA(TOKEN)+W(FEE)+W(TS)+WA(HOOK)+W(zfo?1:0)+W(amt)+W(minout)+W(0)+W(320)+W(0);
+  const p1=W(32)+struct,p2=WA(inCur)+W(amt),p3=WA(outCur)+W(minout);
+  const params=[p1,p2,p3];
+  let enc=W(64)+W(128)+encDyn(actions)+W(3);
+  let offs="",tails="",cur=96;
+  for(const p of params){offs+=W(cur);const t=encDyn(p);tails+=t;cur+=t.length/2;}
+  return enc+offs+tails;
+}
+function v4Swap(zfo,amt,minout){return urExecute("10",[v4SwapInput(zfo,amt,minout)],Math.floor(Date.now()/1000)+1800);}
+function deadline(){return Math.floor(Date.now()/1000)+1800;}
+function expiry(){return Math.floor(Date.now()/1000)+3600;}
+// ===== rpc layer =====
+let account=null,busy=false,rpcIdx=0;
+function log(m){const el=document.getElementById("log");el.textContent+=m+"\n";el.scrollTop=el.scrollHeight;}
+async function req(method,params){return window.ethereum.request({method,params});}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+async function rpcPost(payload){
+  let last=null;
+  for(let a=0;a<6;a++){
+    try{
+      const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),15000);
+      const r=await fetch(RPCS[rpcIdx],{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal:ctl.signal});
+      clearTimeout(to);
+      if(!r.ok)throw new Error("HTTP "+r.status);
+      const j=await r.json();
+      if(j&&!Array.isArray(j)&&j.error&&/-32005|rate|limit/i.test(j.error.message||""))throw new Error("rate");
+      return j;
+    }catch(e){last=e;rpcIdx=(rpcIdx+1)%RPCS.length;await sleep(Math.min(1000*Math.pow(2,a),15000));}
+  }
+  throw last||new Error("RPC tidak menjawab");
+}
+async function rpcCall(method,params){const j=await rpcPost({jsonrpc:"2.0",id:1,method,params});if(j.error)throw j.error;return j.result;}
+async function ethCall(to,data,block){return rpcCall("eth_call",[{from:account||W659,to,data},block||"latest"]);}
+function u256(hex,i){i=i||0;if(!hex||hex==="0x")return 0n;const s=hex.slice(2);if(s.length<64*(i+1))return 0n;return BigInt("0x"+s.substr(64*i,64));}
+async function balOf(tok,who,block){return u256(await ethCall(tok,cd(SEL.bal,who||account),block));}
+function fmt(v,dec){const s=v.toString().padStart(dec+1,"0");return s.slice(0,s.length-dec)+"."+s.slice(s.length-dec,s.length-dec+6).padEnd(6,"0").replace(/0+$/,"").replace(/\.$/,".0");}
+function revertMsg(err){const d=(err&&err.data)||"";if(typeof d==="string"&&d.startsWith("0x08c379a0")){try{const s=d.slice(10);const len=parseInt(s.substr(64,64),16);return "revert: "+new TextDecoder().decode(new Uint8Array(hexBytes(s.substr(128,len*2))));}catch(_){}}const m=(err&&err.message)||JSON.stringify(err);return "revert: "+String(m).slice(0,160)+(typeof d==="string"&&d.length>10?" ["+d.slice(0,42)+"…]":"");}
+async function callCheck(to,data){try{return {ok:true,res:await rpcCall("eth_call",[{from:account||W659,to,data},"latest"])};}catch(e){return {ok:false,err:e};}}
+// minOut binary search via eth_call (Arc tanpa eth_simulateV1)
+async function simSwapOut(makeSwap){
+  const zero=makeSwap(0n);
+  const z=await callCheck(zero[0],zero[1]);
+  if(!z.ok)throw new Error("preflight swap gagal — "+revertMsg(z.err)+" (cek approve sudah jalan)");
+  let lo=0n,hi=1n,guard=0;
+  while(guard++<80){const c=makeSwap(hi);const r=await callCheck(c[0],c[1]);if(r.ok){lo=hi;hi*=16n;}else break;}
+  guard=0;
+  while(hi-lo>(lo/200n>0n?lo/200n:1n)&&guard++<40){const mid=(lo+hi)/2n;const c=makeSwap(mid);const r=await callCheck(c[0],c[1]);if(r.ok)lo=mid;else hi=mid;}
+  if(lo===0n)throw new Error("preflight: output swap 0");
+  return lo;
+}
+async function sendTx(to,data,label){
+  if(busy)throw new Error("tx lain masih jalan");
+  if(!account||account.toLowerCase()!==W659)throw new Error("wallet bukan 659a");
+  busy=true;refreshButtons();
+  try{
+    log("Preflight "+label+" …");
+    const pf=await callCheck(to,data);
+    if(!pf.ok)throw new Error("preflight "+label+" gagal — "+revertMsg(pf.err));
+    log("Kirim "+label+" — konfirmasi di Rabby");
+    const hash=await req("eth_sendTransaction",[{from:account,to,data}]);
+    log("Tx: "+hash);
+    for(let i=0;i<120;i++){await new Promise(r=>setTimeout(r,2500));const rc=await rpcCall("eth_getTransactionReceipt",[hash]).catch(()=>null);if(rc){if(rc.status==="0x1"){log("✅ "+label+" sukses");return hash;}throw new Error(label+" revert on-chain");}}
+    throw new Error("receipt timeout: "+hash);
+  }finally{busy=false;refreshButtons();}
+}
+// ===== state live =====
+let S={epochCount:0,unalloc:0n,distBal:0n,epochs:[],keeperNonce:0,myTok:0n,myUsdc:0n,eligTotal:0n,eligList:[]};
+async function refresh(){
+  const blk=parseInt(await rpcCall("eth_blockNumber",[]),16);
+  S.distBal=await balOf(USDC,DIST);
+  S.epochCount=Number(u256(await ethCall(DIST,cd(SEL.epochCount))));
+  S.unalloc=u256(await ethCall(DIST,cd(SEL.unalloc)));
+  S.epochs=[];
+  for(let e=0;e<Math.max(S.epochCount,5);e++){
+    const r=await ethCall(DIST,cd(SEL.getEpoch,e));
+    S.epochs.push({root:"0x"+r.slice(2,66),funded:u256(r,1),claimed:u256(r,2),publishedAt:Number(u256(r,3)),w4:u256(r,4)});
+  }
+  S.keeperNonce=parseInt(await rpcCall("eth_getTransactionCount",[KEEPER,"latest"]),16);
+  S.myTok=await balOf(TOKEN,W659); S.myUsdc=await balOf(USDC,W659);
+  // eligible live: kandidat + 659a
+  S.eligList=[];S.eligTotal=0n;
+  const cands=[...new Set([...CANDIDATES,W659])];
+  for(const a of cands){
+    if(EXCL.has(a.toLowerCase()))continue;
+    const b=await balOf(TOKEN,a);
+    if(b>=MIN_HOLDER){S.eligList.push({a,b});S.eligTotal+=b;}
+  }
+  const pmBal=await balOf(TOKEN,PM);
+  const now=Math.floor(Date.now()/1000);
+  let html="Block "+blk+" · Distributor USDC $"+fmt(S.distBal,6)+" · epochCount "+S.epochCount+" · unallocated $"+fmt(S.unalloc,6)+"<br>";
+  html+="Keeper nonce "+S.keeperNonce+" (baseline 132) · 659a: "+fmt(S.myUsdc,6)+" USDC, "+fmt(S.myTok,18)+" LIFT<br>";
+  html+="PM pegang "+fmt(pmBal,18)+" token · Eligible live (kandidat terpantau): "+S.eligList.length+" wallet, total "+fmt(S.eligTotal,18)+"<br>";
+  S.epochs.forEach((e,i)=>{
+    if(e.publishedAt===0){html+="Epoch "+i+": belum publish<br>";return;}
+    const exp=e.publishedAt+91*86400;
+    const rem=e.funded-e.claimed;
+    html+="Epoch "+i+": funded $"+fmt(e.funded,6)+" claimed $"+fmt(e.claimed,6)+" sisa $"+fmt(rem,6)+" · kedaluwarsa "+new Date(exp*1000).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})+" WIB"+(now>=exp?" (KEDALUWARSA)":"")+(e.w4===2n?" · sudah rollOver":"")+"<br>";
+  });
+  if(S.epochCount>5)html+="<b>EPOCH5 SUDAH PUBLISH — claim aktif!</b>";
+  document.getElementById("panel").innerHTML=html;
+  refreshButtons();
+  return S;
+}
+function refreshButtons(){
+  const now=Math.floor(Date.now()/1000);
+  const set=(id,en)=>{const b=document.getElementById(id);if(b)b.disabled=busy||!en;};
+  set("btnBuy",!!account); set("btnApproveBuy",!!account); set("btnApproveSell",!!account); set("btnSell",!!account&&S.myTok>0n);
+  set("btnSettle",!!account);
+  [0,2,3,4].forEach(e=>{
+    const ep=S.epochs[e];
+    const ok=!!account&&ep&&ep.publishedAt>0&&now>=ep.publishedAt+91*86400&&ep.w4!==2n&&(ep.funded-ep.claimed)>0n;
+    set("btnRoll"+e,ok);
+  });
+  const claimReady=!!account&&S.epochCount>5&&document.getElementById("claimAmount").value&&document.getElementById("claimProof").value;
+  set("btnClaim",claimReady);
+  document.getElementById("btnConnect").disabled=busy;
+}
+// ===== actions =====
+async function approveExact(tok,spender,amt,label){
+  const cur=u256(await ethCall(tok,cd(SEL.allow,account,spender)));
+  if(cur>=amt){log(label+": allowance sudah cukup, skip");return;}
+  await sendTx(tok,cd(SEL.approve,spender,amt),label);
+}
+async function p2Approve(tok,amt,label){
+  await approveExact(tok,PERMIT2,amt,label+" (ERC20→Permit2)");
+  const al=await ethCall(PERMIT2,cd(SEL.p2allow,account,tok,UR));
+  if(u256(al,0)>=amt&&Number(u256(al,1))>Math.floor(Date.now()/1000)){log(label+": Permit2 allowance cukup, skip");return;}
+  await sendTx(PERMIT2,cd(SEL.p2approve,tok,UR,amt,expiry()),label+" (Permit2→UR)");
+}
+async function buy(){
+  await refresh();
+  if(S.myUsdc<BUY_USDC)throw new Error("USDC 659a kurang: "+fmt(S.myUsdc,6)+" < 25 — top-up dulu / tunggu ubi withdraw");
+  const out=await simSwapOut(m=>[UR,v4Swap(true,BUY_USDC,m)]);
+  log("Sim buy live: token out "+fmt(out,18));
+  if(out<SIM_TOKENS_OUT*90n/100n)throw new Error("BLOKIR: token-out turun >10% dari sim terverifikasi ("+fmt(SIM_TOKENS_OUT,18)+") — harga/fee berubah, jangan buy");
+  // share guard: eligible live sesudah buy
+  const shareAfter=out*10000n/(out+S.eligTotal);
+  log("Share epoch5 sesudah buy (vs eligible terpantau): "+(Number(shareAfter)/100)+"%");
+  await sendTx(UR,v4Swap(true,BUY_USDC,out*95n/100n),"BUY $25 LIFT");
+  await refresh();
+}
+async function sellAll(){
+  const bal=await balOf(TOKEN,account);
+  if(bal===0n)throw new Error("saldo LIFT 0");
+  const out=await simSwapOut(m=>[UR,v4Swap(false,bal,m)]);
+  log("Sim sell live: USDC out "+fmt(out,6));
+  await sendTx(UR,v4Swap(false,bal,out*95n/100n),"SELL-BACK LIFT→USDC");
+  await refresh();
+}
+async function rollOver(e){
+  await sendTx(DIST,cd(SEL.rollOver,e),"rollOver("+e+")");
+  await refresh();
+}
+// ===== merkle proof builder =====
+function leafHash(index,acct,amount){
+  const enc=W(index)+WA(acct)+W(amount);
+  return keccakHex(keccakHex(enc));
+}
+function buildTree(leaves){
+  let level=leaves.slice();const layers=[level];
+  while(level.length>1){
+    const next=[];
+    for(let i=0;i<level.length;i+=2){
+      const a=level[i],b=level[i+1]||level[i];
+      const [x,y]=a<b?[a,b]:[b,a];
+      next.push(keccakHex(x+y));
+    }
+    layers.push(next);level=next;
+  }
+  return {root:level[0],layers};
+}
+function getProof(layers,index){
+  const proof=[];let idx=index;
+  for(let l=0;l<layers.length-1;l++){
+    const level=layers[l];
+    const sib=idx%2===0?(level[idx+1]||level[idx]):level[idx-1];
+    proof.push("0x"+sib);
+    idx=Math.floor(idx/2);
+  }
+  return proof;
+}
+async function buildProof(){
+  if(S.epochCount<=5)throw new Error("epoch5 belum publish");
+  const ep=S.epochs[5];
+  const snapBlock=document.getElementById("snapBlock").value.trim();
+  if(!snapBlock)throw new Error("isi snapshot block dari publish tx epoch5");
+  const blk="0x"+parseInt(snapBlock).toString(16);
+  log("Baca saldo snapshot block "+snapBlock+" …");
+  const cands=[...new Set([...CANDIDATES,W659])];
+  const holders=[];
+  for(const a of cands){
+    if(EXCL.has(a.toLowerCase()))continue;
+    const b=await balOf(TOKEN,a,blk);
+    if(b>=MIN_HOLDER)holders.push({a,b});
+    log("  "+a+" = "+fmt(b,18));
+  }
+  if(!holders.length)throw new Error("tidak ada eligible di snapshot — daftar kandidat kurang lengkap");
+  const total=holders.reduce((s,h)=>s+h.b,0n);
+  // urutan index: urut saldo menurun (pola historis: index 0 = holder dominan)
+  holders.sort((x,y)=>x.b>y.b?-1:1);
+  const leaves=holders.map((h,i)=>{
+    const amt=ep.funded*h.b/total;
+    h.index=i;h.amount=amt;
+    return leafHash(i,h.a,amt);
+  });
+  const {root,layers}=buildTree(leaves);
+  log("Root rekonstruksi: 0x"+root);
+  log("Root on-chain:    "+ep.root);
+  if("0x"+root!==ep.root.toLowerCase())throw new Error("root tidak cocok — snapshot/rounding/urutan beda; isi proof manual dari API LIFT");
+  const me=holders.find(h=>h.a.toLowerCase()===W659);
+  if(!me)throw new Error("659a tidak eligible di snapshot");
+  const proof=getProof(layers,me.index);
+  document.getElementById("claimIndex").value=me.index;
+  document.getElementById("claimAmount").value=me.amount.toString();
+  document.getElementById("claimProof").value=JSON.stringify(proof);
+  log("✅ Proof cocok root. Amount $"+fmt(me.amount,6)+" index "+me.index);
+  refreshButtons();
+}
+async function claim(){
+  const idx=BigInt(document.getElementById("claimIndex").value||"0");
+  const amt=BigInt(document.getElementById("claimAmount").value||"0");
+  const proof=JSON.parse(document.getElementById("claimProof").value||"[]");
+  let data="0x"+SEL.claim+W(5)+W(idx)+WA(account)+W(amt)+W(160)+W(proof.length);
+  for(const p of proof)data+=p.replace("0x","");
+  await sendTx(DIST,data,"CLAIM epoch5");
+  await refresh();
+}
+// ===== wiring =====
+function guard(fn,label){return async()=>{try{await fn();}catch(e){log("❌ "+label+": "+(e.message||e));}};}
+document.getElementById("btnConnect").onclick=guard(async()=>{
+  if(!window.ethereum)throw new Error("Rabby tidak terdeteksi — buka di browser Rabby");
+  const accs=await req("eth_requestAccounts",[]);
+  account=accs[0];
+  if(account.toLowerCase()!==W659)throw new Error("wallet salah: "+account+" — wajib 659a");
+  const cid=await req("eth_chainId",[]);
+  if(cid!==CHAIN_HEX){
+    try{await req("wallet_switchEthereumChain",[{chainId:CHAIN_HEX}]);}
+    catch(e){await req("wallet_addEthereumChain",[{chainId:CHAIN_HEX,chainName:"Arc",rpcUrls:[RPCS[0]],nativeCurrency:{name:"USDC",symbol:"USDC",decimals:18},blockExplorerUrls:[]}]);}
+  }
+  log("Connect OK: "+account);
+  await refresh();
+},"connect");
+document.getElementById("btnRefresh").onclick=guard(refresh,"refresh");
+document.getElementById("btnApproveBuy").onclick=guard(()=>p2Approve(USDC,BUY_USDC,"approve USDC buy"),"approve buy");
+document.getElementById("btnBuy").onclick=guard(buy,"buy");
+document.getElementById("btnRoll0").onclick=guard(()=>rollOver(0),"rollOver0");
+document.getElementById("btnRoll2").onclick=guard(()=>rollOver(2),"rollOver2");
+document.getElementById("btnRoll3").onclick=guard(()=>rollOver(3),"rollOver3");
+document.getElementById("btnRoll4").onclick=guard(()=>rollOver(4),"rollOver4");
+document.getElementById("btnSettle").onclick=guard(async()=>{await sendTx(HOOK,cd(SEL.settle,POOL),"settle(pool)");await refresh();},"settle");
+document.getElementById("btnBuildProof").onclick=guard(buildProof,"build proof");
+document.getElementById("btnClaim").onclick=guard(claim,"claim");
+document.getElementById("btnApproveSell").onclick=guard(async()=>{const b=await balOf(TOKEN,account);await p2Approve(TOKEN,b,"approve LIFT sell");},"approve sell");
+document.getElementById("btnSell").onclick=guard(sellAll,"sell");
+document.getElementById("claimProof").addEventListener("input",refreshButtons);
+document.getElementById("claimAmount").addEventListener("input",refreshButtons);
+refresh().catch(e=>log("refresh awal gagal: "+(e.message||e)));
+</script></body></html>
