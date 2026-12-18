@@ -206,6 +206,8 @@ async function refresh(){
   refreshButtons();
   return S;
 }
+// pastikan tombol selalu sinkron walau refresh RPC gagal di tengah
+setInterval(()=>{try{refreshButtons();}catch(e){}},3000);
 function refreshButtons(){
   const now=Math.floor(Date.now()/1000);
   const set=(id,en)=>{const b=document.getElementById(id);if(b)b.disabled=busy||!en;};
@@ -337,13 +339,15 @@ document.getElementById("btnConnect").onclick=guard(async()=>{
   const accs=await req("eth_requestAccounts",[]);
   account=accs[0];
   if(account.toLowerCase()!==W659)throw new Error("wallet salah: "+account+" — wajib 659a");
+  refreshButtons();
   const cid=await req("eth_chainId",[]);
   if(cid!==CHAIN_HEX){
     try{await req("wallet_switchEthereumChain",[{chainId:CHAIN_HEX}]);}
-    catch(e){await req("wallet_addEthereumChain",[{chainId:CHAIN_HEX,chainName:"Arc",rpcUrls:[RPCS[0]],nativeCurrency:{name:"USDC",symbol:"USDC",decimals:18},blockExplorerUrls:[]}]);}
+    catch(e){try{await req("wallet_addEthereumChain",[{chainId:CHAIN_HEX,chainName:"Arc",rpcUrls:[RPCS[0]],nativeCurrency:{name:"USDC",symbol:"USDC",decimals:18},blockExplorerUrls:[]}]);}catch(e2){log("switch chain gagal: "+(e2.message||e2)+" — switch manual ke Arc di wallet");}}
   }
   log("Connect OK: "+account);
-  await refresh();
+  refreshButtons();
+  try{await refresh();}catch(e){log("refresh gagal: "+(e.message||e)+" — tombol tetap aktif, tap Refresh data live");refreshButtons();}
 },"connect");
 document.getElementById("btnRefresh").onclick=guard(refresh,"refresh");
 document.getElementById("btnApproveBuy").onclick=guard(()=>p2Approve(USDC,BUY_USDC,"approve USDC buy"),"approve buy");
