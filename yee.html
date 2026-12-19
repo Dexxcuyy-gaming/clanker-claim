@@ -47,6 +47,7 @@ Guard BUY berbasis <b>simulasi live</b> (eth_simulateV1 wash penuh di halaman in
 <div class="card"><h2>Log</h2><div id="log"></div></div>
 
 <script>
+
 const RPCS=["https://eth.drpc.org","https://ethereum-rpc.publicnode.com","https://eth.llamarpc.com","https://cloudflare-eth.com","https://rpc.ankr.com/eth","https://1rpc.io/eth"];
 const CHAIN_ID=1, CHAIN_HEX="0x1";
 const W659="0x659a2192f2db507c5ded4a859566699b64846e62";
@@ -59,7 +60,7 @@ const WETH="0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2";
 const SR02="0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45";
 const USDC="0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48";
 const F3="0x1f98431c8ad98523631ae4a59f267346ea31f984";
-const PM="0x000000000004444c5dc75cb358380d2e3d08a90";
+const PM="0x000000000004444c5dc75cb358380d2e3de08a90"; // PoolManager v4 (42 char; versi lama kurang "e" -> 39 hex -> balanceOf alamat salah = 0 -> denominator = totalSupply)
 const DEAD="0x000000000000000000000000000000000000dead";
 const MODAL=16489000000000000n; // 0.016489 ETH
 const MAXU=(1n<<256n)-1n;
@@ -70,9 +71,9 @@ const CALIB_DEFAULT={pLive:0.00478831,entryYee:5024.22,tok0:3621734.2,d:0.90350,
 const TRANSFER_TOPIC="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const SEL={bal:"70a08231",allow:"dd62ed3e",approve:"095ea7b3",supply:"18160ddd",deposit:"d0e30db0",withdraw:"2e1a7d4d",eis:"04e45aaf",swapin:"440aeb19",pending:"71ed2ad3",getPool:"1698ee82",slot0:"3850c7bd"};
 function W(n){return BigInt(n).toString(16).padStart(64,"0");}
-function WA(a){return a.toLowerCase().replace("0x","").padStart(64,"0");}
+function WA(a){if(typeof a!=="string"||!/^0x[0-9a-fA-F]{40}$/.test(a))throw new Error("alamat tidak valid (wajib 0x+40 hex): "+a);return a.toLowerCase().replace("0x","").padStart(64,"0");}
 const KEY=WA(TOK)+WA(BASE)+W(0)+W(200)+WA(HOOK); // PoolKey v4: currency0=TOK, currency1=Yee, fee 0, tickSpacing 200, hooks=HOOK
-function cd(sel){let d=sel;for(let i=1;i<arguments.length;i++){const a=arguments[i];if(typeof a==="string"&&a.length===42)d+=WA(a);else d+=W(a);}return "0x"+d;}
+function cd(sel){let d=sel;for(let i=1;i<arguments.length;i++){const a=arguments[i];if(typeof a==="string")d+=WA(a);else d+=W(a);}return "0x"+d;}
 function eisData(tin,tout,amt,minOut){return "0x"+SEL.eis+WA(tin)+WA(tout)+W(10000)+WA(W659)+W(amt)+W(minOut)+W(0);}
 function swapinData(zfo,amt,minOut){return "0x"+SEL.swapin+KEY+W(zfo?1:0)+W(amt)+W(minOut)+WA(W659);}
 function fmt(n,d){if(n===null||n===undefined||isNaN(n))return "—";return Number(n).toLocaleString("id-ID",{minimumFractionDigits:d,maximumFractionDigits:d});}
@@ -95,7 +96,18 @@ async function call(to,data,from,value){
   const c={to,data};if(from)c.from=from;if(value!==undefined&&value!==null)c.value="0x"+BigInt(value).toString(16);
   return rpc("eth_call",[c,"latest"]);
 }
-function decU(r){if(!r||r==="0x")return null;return BigInt("0x"+r.slice(2,66));}
+function decU(r){if(!r||typeof r!=="string"||r.length<66)return null;return BigInt("0x"+r.slice(2,66));}
+// Denominator eligible rival = totalSupply - saldo PoolManager (cadangan pool v4) - dead - saldo kita.
+// Mengembalikan null (fail-closed) bila pembacaan tidak sah: bukan BigInt (return kosong/pendek),
+// supply<=0, pmBal<=0 (PoolManager v4 pasti memegang cadangan pool; 0 = alamat/baca salah, BUKAN
+// denominator sah sebesar totalSupply), pmBal>supply, atau hasil negatif/>supply.
+function readRivalDenom(supply,pmBal,deadBal,tokBal){
+  if(typeof supply!=="bigint"||typeof pmBal!=="bigint"||typeof deadBal!=="bigint"||typeof tokBal!=="bigint")return null;
+  if(supply<=0n||pmBal<=0n||pmBal>supply||deadBal<0n||tokBal<0n)return null;
+  const raw=supply-pmBal-deadBal-tokBal;
+  if(raw<0n||raw>supply)return null;
+  return Number(raw/1000000000n)/1e9; // token (18 desimal), presisi 1e-9 token
+}
 async function balOf(tok,who){return decU(await call(tok,cd(SEL.bal,who)));}
 async function allowOf(tok,spender){return decU(await call(tok,cd(SEL.allow,W659,spender)));}
 async function spotPrice(a,b,fee,da,db){ // harga b per 1 a (unit manusia)
@@ -131,14 +143,15 @@ async function refresh(){
     const [ethUsdInv,yeeEth]=await Promise.all([spotPrice(USDC,WETH,500,6,18),spotPrice(BASE,WETH,10000,9,18)]);
     const ethUsd=1/ethUsdInv;
     const yeeSell=yeeEth*0.99*ethUsd; // spot dikurangi fee pool 1% (proxy sell konservatif)
+    if(pendingRaw===null||wethBal===null||yeeBal===null||tokBal===null)throw new Error("pembacaan pending/saldo kosong (return RPC tidak sah)");
     const pending=Number(pendingRaw)/1e9;
     const target=26.50/yeeSell;
-    const rivalDenom=Number(supply-pmBal-deadBal-tokBal)/1e18;
+    const rivalDenom=readRivalDenom(supply,pmBal,deadBal,tokBal); // null = tidak terbaca -> guard BLOKIR fail-closed
     const push=await detectPush(latest);
     let hold=JSON.parse(localStorage.getItem("yee_hold")||"null");
     if(tokBal>0n&&pending>=target&&!hold){hold={block:latest,ts:Date.now()};localStorage.setItem("yee_hold",JSON.stringify(hold));log("Pending tembus target — TAHAN mulai. Deadline exit 48 jam dari sekarang.");}
     if(tokBal===0n&&yeeBal===0n&&wethBal===0n&&push){/* selesai */}
-    S={latest,baseFee,pending,target,ethUsd,yeeSell,yeeEth,ethBal,wethBal,yeeBal,tokBal,aWS,aYS,aTS,aYR,rivalDenom,push,hold,
+    S={latest,baseFee,pending,target,ethUsd,yeeSell,yeeEth,ethBal,wethBal,yeeBal,tokBal,aWS,aYS,aTS,aYR,rivalDenom,denomOk:rivalDenom!==null,supply,pmBal,deadBal,push,hold,
        emergency:localStorage.getItem("yee_emergency")==="1",est:null};
     render();
     S.est=await estimateNet();
@@ -163,6 +176,7 @@ function simC(to,data,value){const c={from:W659,to,data};if(value!==undefined&&v
 function simRet(c){return c&&c.returnData&&c.returnData.length>=66?BigInt("0x"+c.returnData.slice(2,66)):null;}
 async function simQuote(calls,quoteCall){const cs=await simRun(calls.concat([quoteCall]));const q=simRet(cs[cs.length-1]);if(q===null)throw new Error("quote sim kosong");return q;}
 async function simWash(){
+  if(S.rivalDenom===null||S.rivalDenom===undefined)throw new Error("denominator tidak terbaca");
   const target=S.target; let calls=[], entryGasSpent=0, yeeStart;
   if(S.yeeBal>0n){ yeeStart=S.yeeBal; entryGasSpent=276031; calls.push(simC(BASE,cd(SEL.approve,SWAP,MAXU))); }
   else{
@@ -248,6 +262,7 @@ function minPriceFor(c){
   return hi;
 }
 function analyticEstimate(){
+  if(S.rivalDenom===null||S.rivalDenom===undefined)return {denomFail:true,net:null,cycles:null,captureYee:null,minPrice:null,source:"denominator tidak terbaca"};
   let c=null; try{c=JSON.parse(localStorage.getItem("yee_calib")||"null");}catch(e){}
   if(!c||!c.tok0)c=Object.assign({},CALIB_DEFAULT);
   c=Object.assign({},c,{pending0:S.pending,rival:S.rivalDenom,baseFee:S.baseFee,ethUsd:S.ethUsd});
@@ -256,21 +271,24 @@ function analyticEstimate(){
 }
 async function estimateNet(){
   if(!S)return null;
-  if(S.tokBal>0n)return {inPosition:true,net:null,cycles:null,captureYee:null,minPrice:null,source:"posisi"};
+  if(S.tokBal>0n)return {inPosition:true,denomFail:S.rivalDenom===null||S.rivalDenom===undefined,net:null,cycles:null,captureYee:null,minPrice:null,source:"posisi"};
+  if(S.rivalDenom===null||S.rivalDenom===undefined)return {denomFail:true,net:null,cycles:null,captureYee:null,minPrice:null,source:"denominator tidak terbaca"};
   try{ return await simWash(); }
   catch(e){ log("Sim estimator gagal: "+(e.message||e)+" — pakai model analitik kalibrasi terakhir"); return analyticEstimate(); }
 }
 function guards(){
   if(!S)return [];
   const e=S.est;
-  const netPass=e? (e.inPosition? true : e.net>=NET_BAR) : false;
+  const denomOk=S.rivalDenom!==null&&S.rivalDenom!==undefined;
+  const netPass=e? (e.inPosition? true : (e.net!==null&&e.net!==undefined&&e.net>=NET_BAR)) : false;
   const netVal=!e? "menghitung sim live…" : e.inPosition? "sudah masuk posisi (guard BUY tidak berlaku)" :
+    e.denomFail? "denominator tidak terbaca — estimasi ditahan (fail-closed)" :
     "±$"+fmt(e.net,2)+" · "+e.cycles+" siklus · capture ±"+fmt(e.captureYee,0)+" Yee · harga sell min $"+(e.minPrice?fmt(e.minPrice,6):"—")+" (live $"+fmt(S.yeeSell,6)+") · "+e.source;
   return [
     {name:"estimasi net wash ≥$5 (sim live)",val:netVal,pass:netPass,warn:!!(e&&!e.inPosition&&e.net>=NET_BAR&&e.net<6.5)},
     {name:"baseFee ≤1,0 gwei (blokir keras >3,9)",val:fmt(S.baseFee,3)+" gwei",pass:S.baseFee<=GAS_SOFT,hard:S.baseFee>GAS_HARD},
     {name:"pending ≥4.200 Yee",val:fmt(S.pending,2)+" Yee",pass:S.pending>=4200},
-    {name:"rival ≤ baseline+200 rb token",val:fmt(S.rivalDenom,2)+" token (baseline "+fmt(BASE_DENOM,2)+")",pass:S.rivalDenom<=BASE_DENOM+RIVAL_LIMIT},
+    {name:"rival ≤ baseline+200 rb token",val:denomOk? fmt(S.rivalDenom,2)+" token (baseline "+fmt(BASE_DENOM,2)+")" : "denominator tidak terbaca — BLOKIR fail-closed (bukan angka supply)",pass:denomOk&&S.rivalDenom<=BASE_DENOM+RIVAL_LIMIT},
     {name:"ETH 659a ≥ modal+buffer 0,0185",val:fmt(Number(S.ethBal)/1e18,6)+" ETH",pass:S.ethBal>=18500000000000000n||S.wethBal>=MODAL||S.tokBal>0n||S.yeeBal>0n},
   ];
 }
@@ -292,17 +310,18 @@ function phase(){
 function render(){
   if(!S)return;
   const g=guards(), ph=phase();
-  const share=S.tokBal>0n? (Number(S.tokBal)/1e18)/(Number(S.tokBal)/1e18+S.rivalDenom)*100 : 0;
+  const share=(S.tokBal>0n&&S.rivalDenom!==null&&S.rivalDenom!==undefined)? (Number(S.tokBal)/1e18)/(Number(S.tokBal)/1e18+S.rivalDenom)*100 : null;
   document.getElementById("panel").innerHTML=
     "<table>"+
     "<tr><td>Blok / baseFee</td><td class='r'>"+S.latest+" / "+fmt(S.baseFee,3)+" gwei</td></tr>"+
     "<tr><td>Pending pot</td><td class='r'>"+fmt(S.pending,2)+" Yee (±$"+fmt(S.pending*S.yeeSell,2)+")</td></tr>"+
     "<tr><td>Target pending</td><td class='r'>"+fmt(S.target,1)+" Yee ($26,50)</td></tr>"+
     "<tr><td>Harga Yee (sell proxy)</td><td class='r'>$"+fmt(S.yeeSell,6)+" · ETH $"+fmt(S.ethUsd,2)+"</td></tr>"+
-    (S.est&&!S.est.inPosition?"<tr><td>Estimasi net wash (sim live)</td><td class='r'>±$"+fmt(S.est.net,2)+" · "+S.est.cycles+" siklus · capture ±"+fmt(S.est.captureYee,0)+" Yee</td></tr><tr><td>Harga sell minimum (model, net $5)</td><td class='r'>$"+(S.est.minPrice?fmt(S.est.minPrice,6):"—")+"</td></tr>":"<tr><td>Estimasi net wash</td><td class='r'>"+(S.est?"sudah masuk posisi":"menghitung…")+"</td></tr>")+
-    "<tr><td>Rival denominator</td><td class='r'>"+fmt(S.rivalDenom,2)+" token</td></tr>"+
+    (S.est&&S.est.denomFail&&!S.est.inPosition?"<tr><td>Estimasi net wash (sim live)</td><td class='r'>denominator tidak terbaca — BLOKIR fail-closed</td></tr><tr><td>Harga sell minimum (model, net $5)</td><td class='r'>$—</td></tr>":
+     S.est&&!S.est.inPosition?"<tr><td>Estimasi net wash (sim live)</td><td class='r'>±$"+fmt(S.est.net,2)+" · "+S.est.cycles+" siklus · capture ±"+fmt(S.est.captureYee,0)+" Yee</td></tr><tr><td>Harga sell minimum (model, net $5)</td><td class='r'>$"+(S.est.minPrice?fmt(S.est.minPrice,6):"—")+"</td></tr>":"<tr><td>Estimasi net wash</td><td class='r'>"+(S.est?"sudah masuk posisi":"menghitung…")+"</td></tr>")+
+    "<tr><td>Rival denominator</td><td class='r'>"+(S.rivalDenom===null||S.rivalDenom===undefined? "tidak terbaca — BLOKIR fail-closed" : fmt(S.rivalDenom,2)+" token (supply − PM pool "+fmt(Number(S.pmBal)/1e18,2)+" − dead − kita)")+"</td></tr>"+
     "<tr><td>Saldo 659a</td><td class='r'>ETH "+fmt(Number(S.ethBal)/1e18,6)+" · WETH "+fmt(Number(S.wethBal)/1e18,6)+" · Yee "+fmt(Number(S.yeeBal)/1e9,2)+" · token "+fmt(Number(S.tokBal)/1e18,1)+"</td></tr>"+
-    (S.tokBal>0n?"<tr><td>Share snapshot</td><td class='r'>"+fmt(share,3)+"% → capture ±"+fmt(S.pending*0.9*share/100,1)+" Yee</td></tr>":"")+
+    (S.tokBal>0n?(share===null?"<tr><td>Share snapshot</td><td class='r'>denominator tidak terbaca</td></tr>":"<tr><td>Share snapshot</td><td class='r'>"+fmt(share,3)+"% → capture ±"+fmt(S.pending*0.9*share/100,1)+" Yee</td></tr>"):"")+
     "<tr><td>Push Sender</td><td class='r'>"+(S.push?("MASUK "+fmt(Number(S.push.amount)/1e9,2)+" Yee @blok "+S.push.block):"belum")+"</td></tr>"+
     (S.hold?"<tr><td>Deadline exit 48 jam</td><td class='r'>"+new Date(S.hold.ts+48*3600*1000).toLocaleString("id-ID")+"</td></tr>":"")+
     "<tr><td>Fase</td><td class='r'>"+ph.p+"</td></tr></table>";
