@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BCASHCAT orphan pot — Etherwood (Robinhood)</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b0f14;color:#e6edf3;margin:0;padding:16px}
+.card{background:#131a22;border:1px solid #243140;border-radius:12px;padding:16px;margin:12px auto;max-width:640px}
+h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:4px 0 10px}
+.small{font-size:13px;color:#9db2c6;line-height:1.5}.num{font-family:ui-monospace,monospace;word-break:break-all}
+button{display:block;width:100%;padding:18px;margin:8px 0;font-size:17px;font-weight:700;border:0;border-radius:10px;background:#1f6feb;color:#fff;cursor:pointer}
+button:disabled{background:#33404f;color:#7d8ea1;cursor:not-allowed}
+button.danger{background:#b62324}button.green{background:#1a7f37}button.done{background:#238636}
+button.warn{background:#9e6a03}
+#log{background:#05080b;border:1px solid #243140;border-radius:8px;padding:10px;height:240px;overflow:auto;font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap}
+.ok{color:#3fb950}.bad{color:#f85149}.warn2{color:#d29922}
+</style></head><body>
+<div class="card">
+<h1>BCASHCAT orphan pot — Etherwood</h1>
+<div class="small">Wallet wajib: <b>659a</b> <span class="num">0x659a2192F2DB507C5dEd4a859566699b64846E62</span> (Rabby). Chain Robinhood 4663.<br>
+Token <span class="num">0x801d947f3e15ed37b5ee7ca0a3aeba2dc5e23c94</span> · Hook <span class="num">0x4d6342315b5455f6bf4239764ca40b5f828f62cc</span> · Reward CASHCAT <span class="num">0x020bfC650A365f8BB26819deAAbF3E21291018b4</span><br>
+Pot yatim ±378,37 CASHCAT (≈$18,6) parkir karena belum ada holder eligible. Beli 50.000 BCASHCAT (≈$0,16) → ripen → panaskan oracle (poke) → convert menyapu pot ke kita → claim → jual semua. Net sim ≈ +$18, modal ≈ $0,27, max loss ≈ −$0,12. <b>Perlu top-up ±0,001 ETH Robinhood ke 659a dulu</b> (saldo sekarang tampil di panel).</div>
+<div id="panel" class="small num" style="margin-top:10px">memuat…</div>
+<button id="btnConnect">Connect 659a (Rabby)</button>
+<button id="btnRefresh">Refresh data live</button>
+</div>
+
+<div class="card"><h2>1. Buy 50.000 BCASHCAT</h2>
+<div class="small">Halaman quote live via sim UR dan <b>memblokir buy bila</b>: pot &lt; 300 CASHCAT, saldo ETH 659a &lt; 0,0005, harga buy &gt; 0,0002 ETH, atau estimasi capture &lt; $5 (bila rival sudah masuk, share dihitung ulang dan ditampilkan).</div>
+<button id="btnBuy" class="green">1. BUY 50.000 BCASHCAT</button>
+</div>
+
+<div class="card"><h2>2. Ripen — pushTo(659a)</h2>
+<div class="small">Shares aktif mulai blok berikutnya sesudah buy. Tap pushTo; bila shares masih 0, tunggu ±5 detik (1 blok) lalu tap lagi.</div>
+<button id="btnPush">2. pushTo(659a) — aktifkan shares</button>
+</div>
+
+<div class="card"><h2>3. Panaskan oracle — pokeMany</h2>
+<div class="small">Convert butuh oracle hangat: 8 observasi, jeda ≥60 dtk, median berjalan ≤2%/poke. Dari dingin biasanya butuh <b>±20–30 ronde poke (±30 menit)</b>. Tap poke tiap hitung mundur selesai; halaman sim convert sesudah tiap poke. Poke terus sampai status sim convert = LOLOS.</div>
+<div id="pokeInfo" class="small num">—</div>
+<button id="btnPoke" class="warn">3. pokeMany (3 venue)</button>
+</div>
+
+<div class="card"><h2>4. Convert — sapu pot</h2>
+<div class="small">Tombol aktif hanya bila sim convert() lolos. Convert mengkonversi leg ETH buy kita jadi CASHCAT dan menyapu seluruh pot yatim ke holder eligible (kita).</div>
+<button id="btnConvert" class="green">4. convert() — sapu pot 378 CASHCAT</button>
+</div>
+
+<div class="card"><h2>5. Claim CASHCAT</h2>
+<div class="small">Aktif bila pendingOf &gt; 0. Claim membayar seluruh pending ke 659a.</div>
+<button id="btnClaim" class="green">5. claim() — ambil CASHCAT</button>
+</div>
+
+<div class="card"><h2>6. Jual BCASHCAT → ETH</h2>
+<div class="small">Approve Permit2 + sell 50.000 BCASHCAT via Universal Router (minOut 95% dari sim live). Jual <b>sesudah claim</b>; jual sebelum convert = batal capture (tombol abort di bawah).</div>
+<button id="btnSellB">6. SELL BCASHCAT → ETH</button>
+<button id="btnAbort" class="danger">ABORT: jual BCASHCAT sekarang (batal capture)</button>
+</div>
+
+<div class="card"><h2>7. Jual CASHCAT → ETH</h2>
+<div class="small">Approve + sell seluruh CASHCAT via SwapRouter02 pool fee-3000, langsung unwrap ke ETH (minOut 95% dari sim live).</div>
+<button id="btnSellC" class="green">7. SELL CASHCAT → ETH</button>
+</div>
+
+<div class="card"><h2>Log</h2><div id="log"></div></div>
+
+<script>
+const RPCS=["https://rpc.mainnet.chain.robinhood.com","https://robinhood.drpc.org"];
+const CHAIN_ID=4663, CHAIN_HEX="0x1237"; // 4663 = 0x1237
+const W659="0x659a2192f2db507c5ded4a859566699b64846e62";
+const TOK="0x801d947f3e15ed37b5ee7ca0a3aeba2dc5e23c94";
+const HOOK="0x4d6342315b5455f6bf4239764ca40b5f828f62cc";
+const CASH="0x020bfc650a365f8bb26819deaaBf3e21291018b4";
+const ORC="0x89001800794c9fa07b900e80862bf567c8bb9e1e";
+const USDG="0x5fc5360d0400a0fd4f2af552add042d716f1d168";
+const UR="0x8876789976decbfcbbbe364623c63652db8c0904";
+const PERMIT2="0x000000000022d473030f116ddee9f6b43ac78ba3";
+const ROUTER="0xcaf681a66d020601342297493863e78c959e5cb2";
+const WETH="0x0bd7d308f8e1639fab988df18a8011f41eacad73";
+const ZERO="0x0000000000000000000000000000000000000000";
+const BUY_AMT=50000n*10n**18n;
+const MIN_ELIG=10000n*10n**18n;
+const POT_MIN=300n*10n**18n;
+const ETH_MIN=500000000000000n; // 0.0005 ETH
+const MAXIN_CAP=200000000000000n; // 0.0002 ETH hard cap
+const SEL={bal:"70a08231",approve:"095ea7b3",allow:"dd62ed3e",p2approve:"87517c45",p2allow:"927da105",execute:"3593564c",
+undist:"16a9313b",totalShares:"3a98ef39",holderCount:"1aab9a9f",pendingOf:"f44136a1",sharesOf:"f5eb42dc",pushTo:"132910d5",
+claim:"4e71d92d",convert:"91bbdcc7",pokeMany:"6c49c392",obsCount:"31083774",isMature:"b9b16e91",pendingReward:"137ee36e",
+totalReceived:"72d6a4ec",multicall:"ac9650d8",eis:"04e45aaf",unwrap:"49404b7c"};
+// ===== encoding helpers (byte-identical to proven sims) =====
+function W(n){return BigInt(n).toString(16).padStart(64,"0");}
+function WA(a){return a.toLowerCase().replace("0x","").padStart(64,"0");}
+function encDyn(hex){const b=hex.length/2;const pad=(32-(b%32))%32;return W(b)+hex+"00".repeat(pad);}
+function cd(sel){let d=sel;for(let i=1;i<arguments.length;i++){const a=arguments[i];if(typeof a==="string"&&a.length===42)d+=WA(a);else d+=W(a);}return "0x"+d;}
+function pk(c0,c1,fee,ts,hooks){return WA(c0)+WA(c1)+W(fee)+W(ts)+WA(hooks);}
+function urExec(commands,inputs,deadline){
+  const h=W(96)+W(160)+W(deadline)+encDyn(commands)+W(inputs.length);
+  let offs="",tails="",cur=32*inputs.length;
+  for(const inp of inputs){offs+=W(cur);const t=encDyn(inp);tails+=t;cur+=t.length/2;}
+  return "0x"+SEL.execute+h+offs+tails;
+}
+function v4Inp(actions,params){
+  const enc=W(64)+W(128)+encDyn(actions)+W(params.length);
+  let offs="",tails="",cur=32*params.length;
+  for(const p of params){offs+=W(cur);const t=encDyn(p);tails+=t;cur+=t.length/2;}
+  return enc+offs+tails;
+}
+function buyData(maxIn){
+  const inp=v4Inp("080c0f",[pk(ZERO,TOK,0,200,HOOK)+W(1)+W(BUY_AMT)+W(maxIn)+W(0)+W(320)+W(0), WA(ZERO)+W(maxIn), WA(TOK)+W(BUY_AMT)]);
+  return urExec("1004",[inp, WA(ZERO)+WA(W659)+W(0)], Math.floor(Date.now()/1000)+1800);
+}
+function sellBData(amt,minOut){
+  const inp=v4Inp("060c0f",[pk(ZERO,TOK,0,200,HOOK)+W(0)+W(amt)+W(minOut)+W(0)+W(320)+W(0), WA(TOK)+W(amt), WA(ZERO)+W(minOut)]);
+  return urExec("1004",[inp, WA(ZERO)+WA(W659)+W(0)], Math.floor(Date.now()/1000)+1800);
+}
+function pokeData(){
+  return "0x"+SEL.pokeMany+W(32)+W(3)+pk(ZERO,USDG,100,1,ZERO)+pk(ZERO,USDG,500,10,ZERO)+pk(CASH,USDG,2690,54,ZERO);
+}
+function sellCData(amt,minOut){
+  const eis=SEL.eis+WA(CASH)+WA(WETH)+W(3000)+WA(ROUTER)+W(amt)+W(minOut)+W(0);
+  const unw=SEL.unwrap+W(0)+WA(W659);
+  return "0x"+SEL.multicall+W(32)+W(2)+W(64)+W(64+encDyn(eis).length/2)+encDyn(eis)+encDyn(unw);
+}
+// ===== rpc layer =====
+let account=null,busy=false,rpcIdx=0;
+function log(m){const el=document.getElementById("log");el.textContent+=m+"\n";el.scrollTop=el.scrollHeight;}
+async function req(method,params){return window.ethereum.request({method,params});}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+async function rpcPost(payload){
+  let last=null;
+  for(let a=0;a<6;a++){
+    try{
+      const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),15000);
+      const r=await fetch(RPCS[rpcIdx],{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal:ctl.signal});
+      clearTimeout(to);
+      if(!r.ok)throw new Error("HTTP "+r.status);
+      const j=await r.json();
+      if(j&&!Array.isArray(j)&&j.error&&/429|rate|limit/i.test((j.error.message||"")+(j.error.code||"")))throw new Error("rate");
+      return j;
+    }catch(e){last=e;rpcIdx=(rpcIdx+1)%RPCS.length;await sleep(Math.min(1000*Math.pow(2,a),12000));}
+  }
+  throw last||new Error("RPC tidak menjawab");
+}
+async function rpcCall(method,params){const j=await rpcPost({jsonrpc:"2.0",id:1,method,params});if(j.error)throw j.error;return j.result;}
+async function ethCall(to,data,ov){const p=[{from:account||W659,to,data},"latest"];if(ov)p.push(ov);return rpcCall("eth_call",p);}
+function u256(hex,i){i=i||0;if(!hex||hex==="0x")return 0n;const s=hex.slice(2);if(s.length<64*(i+1))return 0n;return BigInt("0x"+s.substr(64*i,64));}
+async function callU(to,data,ov){return u256(await ethCall(to,data,ov));}
+function fmt(v,dec){dec=dec===undefined?18:dec;if(v===0n)return "0";const s=v.toString().padStart(dec+1,"0");return s.slice(0,s.length-dec)+"."+s.slice(s.length-dec,s.length-dec+6).padEnd(6,"0").replace(/0+$/,"").replace(/\.$/,".0");}
+function revertMsg(err){const d=(err&&err.data)||"";const m=(err&&err.message)||JSON.stringify(err);return "revert: "+String(m).slice(0,120)+(typeof d==="string"&&d.length>10?" ["+d.slice(0,42)+"…]":"");}
+async function callCheck(to,data,value,ov){
+  try{const p=[{from:account||W659,to,data},"latest"];if(value)p[0].value="0x"+BigInt(value).toString(16);if(ov)p.push(ov);return {ok:true,res:await rpcCall("eth_call",p)};}
+  catch(e){return {ok:false,err:e};}
+}
+async function sendTx(to,data,label,value){
+  if(busy)throw new Error("tx lain masih jalan");
+  if(!account||account.toLowerCase()!==W659)throw new Error("wallet bukan 659a");
+  busy=true;refreshButtons();
+  try{
+    log("Preflight "+label+" …");
+    const pf=await callCheck(to,data,value);
+    if(!pf.ok)throw new Error("preflight "+label+" gagal — "+revertMsg(pf.err));
+    log("Kirim "+label+" — konfirmasi di Rabby");
+    const tx={from:account,to,data};if(value)tx.value="0x"+BigInt(value).toString(16);
+    const hash=await req("eth_sendTransaction",[tx]);
+    log("Tx: "+hash);
+    for(let i=0;i<120;i++){await sleep(2500);const rc=await rpcCall("eth_getTransactionReceipt",[hash]).catch(()=>null);if(rc){if(rc.status==="0x1"){log("✅ "+label+" sukses");return hash;}throw new Error(label+" revert on-chain");}}
+    throw new Error("receipt timeout: "+hash);
+  }finally{busy=false;refreshButtons();}
+}
+// ===== live state =====
+let S={block:0,pot:0n,totalShares:0n,holders:0n,myTok:0n,myShares:0n,pending:0n,myCash:0n,myEth:0n,pendingReward:0n,totalReceived:0n,convertOk:false,quoteMaxIn:null,obs:[],mature:[]};
+let pokeCount=0,lastPokeAt=0;
+function phase(){
+  const buyDone=S.myTok>0n||S.myShares>0n||S.pending>0n||S.myCash>0n;
+  const pushDone=S.myShares>0n;
+  const convertDone=S.pending>0n||S.myCash>0n||(pushDone&&S.pot===0n&&S.totalReceived>0n);
+  const claimDone=S.myCash>0n||(convertDone&&S.pending===0n);
+  const sellBDone=claimDone&&S.myTok===0n;
+  const sellCDone=sellBDone&&S.myCash===0n;
+  return {buyDone,pushDone,convertDone,claimDone,sellBDone,sellCDone};
+}
+function estCaptureEth(){
+  // share sesudah buy 50k vs totalShares live; nilai CASHCAT dari rasio sim terbukti, haircut 10%
+  const shareNum=BUY_AMT, shareDen=BUY_AMT+S.totalShares;
+  const cashCap=S.pot*shareNum/shareDen;
+  return cashCap*12272000000000000n/378373546478730511233n*90n/100n; // wei ETH approx (0.012272 ETH per 378.37 CASHCAT, haircut 10%)
+}
+async function quoteBuy(){
+  // binary search maxIn terkecil yang lolos, dengan override saldo (659a bisa 0 sebelum top-up)
+  const ov={};ov[W659]={balance:"0xde0b6b3a7640000"};
+  const ok=async m=>{const r=await callCheck(UR,buyData(m),m,ov);return r.ok;};
+  let lo=10000000000000n,hi=400000000000000n;
+  if(!(await ok(hi)))return null;
+  for(let i=0;i<28;i++){const mid=(lo+hi)/2n;if(await ok(mid))hi=mid;else lo=mid;}
+  return hi;
+}
+async function simConvert(){
+  const r=await callCheck(HOOK,"0x"+SEL.convert);
+  return r.ok;
+}
+let refreshing=false;
+async function refresh(){
+  if(refreshing)return S;
+  refreshing=true;
+  try{return await refreshInner();}finally{refreshing=false;}
+}
+async function refreshInner(){
+  S.block=parseInt(await rpcCall("eth_blockNumber",[]),16);
+  S.pot=await callU(TOK,cd(SEL.undist));
+  S.totalShares=await callU(TOK,cd(SEL.totalShares));
+  S.holders=await callU(TOK,cd(SEL.holderCount));
+  S.myTok=await callU(TOK,cd(SEL.bal,W659));
+  S.myShares=await callU(TOK,cd(SEL.sharesOf,W659));
+  S.pending=await callU(TOK,cd(SEL.pendingOf,W659));
+  S.myCash=await callU(CASH,cd(SEL.bal,W659));
+  S.totalReceived=await callU(TOK,cd(SEL.totalReceived));
+  S.pendingReward=await callU(HOOK,cd(SEL.pendingReward));
+  S.myEth=BigInt(await rpcCall("eth_getBalance",[W659,"latest"]));
+  const venues=[[ZERO,USDG,100,1],[ZERO,USDG,500,10],[CASH,USDG,2690,54]];
+  S.obs=[];S.mature=[];
+  for(const v of venues){
+    S.obs.push(Number(await callU(ORC,"0x"+SEL.obsCount+pk(v[0],v[1],v[2],v[3],ZERO))));
+    S.mature.push(Number(await callU(ORC,"0x"+SEL.isMature+pk(v[0],v[1],v[2],v[3],ZERO))));
+  }
+  S.convertOk=await simConvert();
+  const ph=phase();
+  if(!ph.buyDone){S.quoteMaxIn=await quoteBuy();}
+  const est=estCaptureEth();
+  let html="Block "+S.block+" · Pot yatim: <b>"+fmt(S.pot)+" CASHCAT</b> · totalShares "+fmt(S.totalShares)+" · holder "+S.holders+"<br>";
+  html+="659a: ETH "+fmt(S.myEth)+" · BCASHCAT "+fmt(S.myTok)+" · shares "+fmt(S.myShares)+" · pendingOf "+fmt(S.pending)+" CASHCAT · CASHCAT "+fmt(S.myCash)+"<br>";
+  html+="Hook pendingReward "+fmt(S.pendingReward)+" ETH · totalRewardReceived "+fmt(S.totalReceived)+" CASHCAT<br>";
+  if(!ph.buyDone){
+    html+="Quote buy 50k live: "+(S.quoteMaxIn?fmt(S.quoteMaxIn)+" ETH":"gagal")+" · estimasi capture ≈ "+fmt(est)+" ETH";
+    if(S.totalShares>0n)html+=" · <span class='warn2'>RIVAL SUDAH MASUK — share kita sesudah buy ≈ "+(Number(BUY_AMT*10000n/(BUY_AMT+S.totalShares))/100)+"%</span>";
+    html+="<br>";
+    html+=(S.pot>=POT_MIN?"<span class='ok'>pot ≥300 ✓</span>":"<span class='bad'>pot &lt;300 ✗</span>")+" · "+(S.myEth>=ETH_MIN?"<span class='ok'>ETH cukup ✓</span>":"<span class='bad'>ETH kurang — top-up ±0,001 ETH ke 659a ✗</span>")+" · "+(S.quoteMaxIn&&S.quoteMaxIn<=MAXIN_CAP?"<span class='ok'>harga OK ✓</span>":"<span class='bad'>harga di atas cap ✗</span>");
+  }
+  html+="<br>Sim convert(): "+(S.convertOk?"<span class='ok'>LOLOS — convert siap</span>":"<span class='warn2'>belum lolos (oracle belum hangat / belum buy)</span>");
+  document.getElementById("panel").innerHTML=html;
+  const cdLeft=Math.max(0,60-Math.floor((Date.now()-lastPokeAt)/1000));
+  document.getElementById("pokeInfo").innerHTML="Ronde poke sesi ini: "+pokeCount+" · observasi venue: "+S.obs.join("/")+" · mature: "+S.mature.join("/")+(lastPokeAt?" · poke berikutnya dalam "+cdLeft+" dtk":"");
+  refreshButtons();
+  return S;
+}
+setInterval(()=>{try{refreshButtons();const cdLeft=Math.max(0,60-Math.floor((Date.now()-lastPokeAt)/1000));const el=document.getElementById("pokeInfo");if(el&&lastPokeAt)el.innerHTML="Ronde poke sesi ini: "+pokeCount+" · observasi venue: "+S.obs.join("/")+" · mature: "+S.mature.join("/")+" · poke berikutnya dalam "+cdLeft+" dtk";}catch(e){}},1000);
+setInterval(()=>{if(!busy)refresh().catch(()=>{});},20000);
+function refreshButtons(){
+  const ph=phase();
+  const set=(id,en,done)=>{const b=document.getElementById(id);if(!b)return;b.disabled=busy||!en;b.classList.toggle("done",!!done);};
+  const buyOk=!!account&&!ph.buyDone&&S.pot>=POT_MIN&&S.myEth>=ETH_MIN&&S.quoteMaxIn&&S.quoteMaxIn<=MAXIN_CAP&&estCaptureEth()>=3300000000000000n;
+  set("btnBuy",buyOk,ph.buyDone);
+  set("btnPush",!!account&&ph.buyDone&&!ph.pushDone,ph.pushDone);
+  const cdOk=Date.now()-lastPokeAt>=60000;
+  set("btnPoke",!!account&&ph.pushDone&&!ph.convertDone&&cdOk,ph.convertDone);
+  set("btnConvert",!!account&&ph.pushDone&&!ph.convertDone&&S.convertOk,ph.convertDone);
+  set("btnClaim",!!account&&S.pending>0n,ph.claimDone);
+  set("btnSellB",!!account&&ph.claimDone&&S.myTok>0n,ph.sellBDone);
+  set("btnAbort",!!account&&S.myTok>0n&&!ph.convertDone,false);
+  set("btnSellC",!!account&&S.myCash>0n,ph.sellCDone);
+  document.getElementById("btnConnect").disabled=busy;
+}
+// ===== actions =====
+async function buy(){
+  await refresh();
+  if(S.pot<POT_MIN)throw new Error("BLOKIR: pot "+fmt(S.pot)+" CASHCAT < 300 — pot sudah disapu orang / berubah");
+  if(S.myEth<ETH_MIN)throw new Error("BLOKIR: saldo ETH 659a "+fmt(S.myEth)+" < 0,0005 — top-up ±0,001 ETH Robinhood dulu");
+  const est=estCaptureEth();
+  if(est<3300000000000000n)throw new Error("BLOKIR: estimasi capture "+fmt(est)+" ETH < $5 (totalShares="+fmt(S.totalShares)+") — rival mengambil terlalu banyak");
+  const q=await quoteBuy();
+  if(!q)throw new Error("quote buy gagal (sim UR revert di semua maxIn)");
+  if(q>MAXIN_CAP)throw new Error("BLOKIR: harga buy "+fmt(q)+" ETH > cap 0,0002 ETH — harga berubah, jangan buy");
+  const maxIn=q*103n/100n;
+  log("Quote live: buy 50k butuh "+fmt(q)+" ETH; maxIn (cap +3%) "+fmt(maxIn)+" ETH. Estimasi capture ≈ "+fmt(est)+" ETH.");
+  await sendTx(UR,buyData(maxIn),"BUY 50.000 BCASHCAT",maxIn);
+  await refresh();
+  log("Buy landed. Tunggu ≥1 blok (±5 dtk) lalu tap pushTo.");
+}
+async function push(){
+  await sendTx(TOK,cd(SEL.pushTo,W659),"pushTo(659a)");
+  await refresh();
+  if(S.myShares===0n)log("Shares masih 0 — blok ripen belum lewat. Tunggu ±5 dtk lalu tap pushTo lagi.");
+  else log("✅ Shares aktif: "+fmt(S.myShares)+" (totalShares "+fmt(S.totalShares)+"). Lanjut poke.");
+}
+async function poke(){
+  await sendTx(ORC,pokeData(),"pokeMany ronde "+(pokeCount+1));
+  pokeCount++;lastPokeAt=Date.now();
+  await refresh();
+  log(S.convertOk?"✅ Sim convert LOLOS — tap convert sekarang.":"Sim convert belum lolos. Tunggu hitung mundur 60 dtk, poke lagi. (biasanya ±20–30 ronde total)");
+}
+async function convert(){
+  const ok=await simConvert();
+  if(!ok)throw new Error("sim convert belum lolos — poke lagi");
+  await sendTx(HOOK,"0x"+SEL.convert,"convert()");
+  await refresh();
+  log("pendingOf sekarang: "+fmt(S.pending)+" CASHCAT. Tap claim.");
+}
+async function claim(){
+  await sendTx(TOK,cd(SEL.claim),"claim()");
+  await refresh();
+  log("CASHCAT di wallet: "+fmt(S.myCash)+". Lanjut jual BCASHCAT lalu CASHCAT.");
+}
+async function approveExact(tok,spender,amt,label){
+  const cur=await callU(tok,cd(SEL.allow,W659,spender));
+  if(cur>=amt){log(label+": allowance sudah cukup, skip");return;}
+  await sendTx(tok,cd(SEL.approve,spender,amt),label);
+}
+async function simOutBinary(makeData){
+  const zero=await callCheck(makeData(0n)[0],makeData(0n)[1]);
+  if(!zero.ok)throw new Error("preflight sell gagal — "+revertMsg(zero.err));
+  let lo=0n,hi=1n,g=0;
+  while(g++<80){const d=makeData(hi);const r=await callCheck(d[0],d[1]);if(r.ok){lo=hi;hi*=16n;}else break;}
+  g=0;
+  while(hi-lo>(lo/200n>0n?lo/200n:1n)&&g++<40){const mid=(lo+hi)/2n;const d=makeData(mid);const r=await callCheck(d[0],d[1]);if(r.ok)lo=mid;else hi=mid;}
+  if(lo===0n)throw new Error("preflight: output sell 0");
+  return lo;
+}
+async function sellB(abort){
+  if(abort&&!confirm("ABORT: jual BCASHCAT sekarang = batal capture pot. Lanjut?"))return;
+  const bal=await callU(TOK,cd(SEL.bal,W659));
+  if(bal===0n)throw new Error("saldo BCASHCAT 0");
+  await approveExact(TOK,PERMIT2,bal,"approve BCASHCAT→Permit2");
+  const al=await ethCall(PERMIT2,cd(SEL.p2allow,W659,TOK,UR));
+  if(u256(al,0)<bal||Number(u256(al,1))<=Math.floor(Date.now()/1000)){
+    await sendTx(PERMIT2,cd(SEL.p2approve,TOK,UR,bal,Math.floor(Date.now()/1000)+3600),"Permit2→UR approve");
+  }
+  const out=await simOutBinary(m=>[UR,sellBData(bal,m)]);
+  log("Sim sell BCASHCAT live: "+fmt(out)+" ETH out");
+  await sendTx(UR,sellBData(bal,out*95n/100n),"SELL BCASHCAT→ETH");
+  await refresh();
+}
+async function sellC(){
+  const bal=await callU(CASH,cd(SEL.bal,W659));
+  if(bal===0n)throw new Error("saldo CASHCAT 0");
+  await approveExact(CASH,ROUTER,bal,"approve CASHCAT→Router");
+  const out=await simOutBinary(m=>[ROUTER,sellCData(bal,m)]);
+  log("Sim sell CASHCAT live: "+fmt(out)+" ETH out");
+  await sendTx(ROUTER,sellCData(bal,out*95n/100n),"SELL CASHCAT→ETH");
+  await refresh();
+  log("✅ Selesai. ETH 659a sekarang: "+fmt(S.myEth));
+}
+// ===== wiring =====
+function guard(fn,label){return async()=>{try{await fn();}catch(e){log("❌ "+label+": "+(e.message||e));refreshButtons();}};}
+document.getElementById("btnConnect").onclick=guard(async()=>{
+  if(!window.ethereum)throw new Error("Rabby tidak terdeteksi — buka halaman ini di browser Rabby");
+  const accs=await req("eth_requestAccounts",[]);
+  account=accs[0];
+  if(account.toLowerCase()!==W659)throw new Error("wallet salah: "+account+" — wajib 659a");
+  refreshButtons();
+  const cid=await req("eth_chainId",[]);
+  if(cid!==CHAIN_HEX){
+    try{await req("wallet_switchEthereumChain",[{chainId:CHAIN_HEX}]);}
+    catch(e){try{await req("wallet_addEthereumChain",[{chainId:CHAIN_HEX,chainName:"Robinhood Chain",rpcUrls:[RPCS[0]],nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},blockExplorerUrls:[]}]);}catch(e2){log("switch chain gagal: "+(e2.message||e2)+" — switch manual ke Robinhood Chain di Rabby");}}
+  }
+  log("Connect OK: "+account);
+  refreshButtons();
+  try{await refresh();}catch(e){log("refresh gagal: "+(e.message||e)+" — tombol tetap aktif, tap Refresh data live");refreshButtons();}
+},"connect");
+document.getElementById("btnRefresh").onclick=guard(refresh,"refresh");
+document.getElementById("btnBuy").onclick=guard(buy,"buy");
+document.getElementById("btnPush").onclick=guard(push,"pushTo");
+document.getElementById("btnPoke").onclick=guard(poke,"poke");
+document.getElementById("btnConvert").onclick=guard(convert,"convert");
+document.getElementById("btnClaim").onclick=guard(claim,"claim");
+document.getElementById("btnSellB").onclick=guard(()=>sellB(false),"sell BCASHCAT");
+document.getElementById("btnAbort").onclick=guard(()=>sellB(true),"abort sell");
+document.getElementById("btnSellC").onclick=guard(sellC,"sell CASHCAT");
+refresh().catch(e=>log("refresh awal gagal: "+(e.message||e)));
+</script></body></html>
