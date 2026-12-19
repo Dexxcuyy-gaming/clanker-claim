@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EtherStreet Yee — wash $25 (Ethereum L1)</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b0f14;color:#e6edf3;margin:0;padding:14px}
+.card{background:#131a22;border:1px solid #243140;border-radius:12px;padding:16px;margin:12px auto;max-width:640px}
+h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:4px 0 10px}
+.small{font-size:13px;color:#9db2c6;line-height:1.55}.num{font-family:ui-monospace,monospace;word-break:break-all}
+button{display:block;width:100%;padding:18px;margin:8px 0;font-size:17px;font-weight:700;border:0;border-radius:10px;background:#1f6feb;color:#fff;cursor:pointer}
+button:disabled{background:#33404f;color:#7d8ea1;cursor:not-allowed}
+button.danger{background:#b62324}button.green{background:#1a7f37}button.done{background:#238636}button.warn{background:#9e6a03}
+button.smallbtn{padding:12px;font-size:14px}
+.step{border:1px solid #243140;border-radius:10px;padding:10px;margin:8px 0}
+.step.active{border-color:#1f6feb;background:#12233a}
+.step.done{opacity:.55}.step.locked{opacity:.45}
+.badge{display:inline-block;padding:2px 8px;border-radius:8px;font-size:12px;font-weight:700}
+.ok{background:#1a7f37;color:#fff}.bad{background:#b62324;color:#fff}.warnb{background:#9e6a03;color:#fff}.mut{background:#33404f;color:#c9d6e3}
+#log{background:#05080b;border:1px solid #243140;border-radius:8px;padding:10px;height:230px;overflow:auto;font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap}
+table{width:100%;border-collapse:collapse;font-size:13px}td{padding:3px 0}td.r{text-align:right;font-family:ui-monospace,monospace}
+</style></head><body>
+<div class="card">
+<h1>EtherStreet Yee — wash modal $25</h1>
+<div class="small">Wallet wajib: <b>659a</b> <span class="num">0x659a2192F2DB507C5dEd4a859566699b64846E62</span> (Rabby) · Chain <b>Ethereum L1 (1)</b>.<br>
+Token <span class="num">0x88cf54a63391f78a594ea06c60a68066324a0c07</span><br>
+Base Yee <span class="num">0x9ac9468e7e3e1d194080827226b45d0b892c77fd</span> · Hook <span class="num">0xc2988a37d611779ad34b561231ee33603d15a0cc</span><br>
+Rute: deposit WETH 0,016489 ETH → beli Yee (V3 fee 1%) → beli token (Swapper v4) → wash jual/beli 97% sampai pending ≥ target → TAHAN → sesudah push Yee dari Sender masuk: exit semua → withdraw.<br>
+Guard BUY berbasis <b>simulasi live</b> (eth_simulateV1 wash penuh di halaman ini): tombol BUY hanya terbuka bila estimasi net ≥$5, baseFee ≤1,0 gwei, pending ≥4.200 Yee, dan rival tidak naik. Max loss ±−$7,4 bila operator tidak membayar.</div>
+<div id="panel" class="small" style="margin-top:10px">memuat data live…</div>
+<button id="btnConnect">CONNECT 659a (Rabby)</button>
+<button id="btnRefresh" class="smallbtn">Refresh data live</button>
+<div id="connInfo" class="small num"></div>
+</div>
+
+<div class="card"><h2>Guard sebelum BUY (live)</h2><div id="guards" class="small">memuat…</div></div>
+
+<div class="card"><h2>Langkah (satu aksi aktif)</h2><div id="steps"></div>
+<div id="preflight" class="small num" style="margin-top:8px"></div></div>
+
+<div class="card"><h2>Stop rule</h2><div class="small">
+• Gas &gt;2,5 gwei di tengah wash → <b>jeda wash</b> (tombol wash terkunci otomatis).<br>
+• 48 jam sesudah pending ≥ target tanpa push dari Sender → <b>exit semua</b> (tombol exit terbuka otomatis).<br>
+• <b>Jangan jual token sebelum push Yee masuk</b> — menjual = share snapshot hilang.<br>
+• Rival besar muncul (denominator naik &gt;200 rb token) → BUY terblokir; bila sudah pegang, pertimbangkan exit darurat.<br>
+• Estimasi net sim live &lt;$5 atau baseFee &gt;1,0 gwei → BUY terblokir (gas &gt;3,9 = blokir keras). Harga sell minimum yang memberi net $5 dihitung model dan ditampilkan di panel Guard.<br>
+• Operator membayar ±24–36 jam sesudah crossing ±$25 (pola historis, tidak terjamin).</div></div>
+
+<div class="card"><h2>Log</h2><div id="log"></div></div>
+
+<script>
+const RPCS=["https://eth.drpc.org","https://ethereum-rpc.publicnode.com","https://eth.llamarpc.com","https://cloudflare-eth.com","https://rpc.ankr.com/eth","https://1rpc.io/eth"];
+const CHAIN_ID=1, CHAIN_HEX="0x1";
+const W659="0x659a2192f2db507c5ded4a859566699b64846e62";
+const TOK="0x88cf54a63391f78a594ea06c60a68066324a0c07";
+const BASE="0x9ac9468e7e3e1d194080827226b45d0b892c77fd"; // Yee, 9 desimal
+const HOOK="0xc2988a37d611779ad34b561231ee33603d15a0cc";
+const SWAP="0x317645ced8d221f2fee93233cc4e46012b3a77e3";
+const SENDER="0x2024f713875b057f967bb94e5633e00ac94dd2ef";
+const WETH="0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2";
+const SR02="0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45";
+const USDC="0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48";
+const F3="0x1f98431c8ad98523631ae4a59f267346ea31f984";
+const PM="0x000000000004444c5dc75cb358380d2e3d08a90";
+const DEAD="0x000000000000000000000000000000000000dead";
+const MODAL=16489000000000000n; // 0.016489 ETH
+const MAXU=(1n<<256n)-1n;
+const BASE_DENOM=3543.88, RIVAL_LIMIT=200000;
+const NET_BAR=5, GAS_SOFT=1.0, GAS_HARD=3.9;
+// Kalibrasi model analitik dari sim terverifikasi 19 Des 07:26 WIB (fallback bila eth_simulateV1 gagal; diperbarui tiap sim sukses)
+const CALIB_DEFAULT={pLive:0.00478831,entryYee:5024.22,tok0:3621734.2,d:0.90350,gen0:298.43,pending0:4255.92,rival:3543.88,exitRate:0.00124991,execAdj:1.03469,fixedGas:899443,cycleGas:337326,baseFee:0.0863,ethUsd:1522.96};
+const TRANSFER_TOPIC="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+const SEL={bal:"70a08231",allow:"dd62ed3e",approve:"095ea7b3",supply:"18160ddd",deposit:"d0e30db0",withdraw:"2e1a7d4d",eis:"04e45aaf",swapin:"440aeb19",pending:"71ed2ad3",getPool:"1698ee82",slot0:"3850c7bd"};
+function W(n){return BigInt(n).toString(16).padStart(64,"0");}
+function WA(a){return a.toLowerCase().replace("0x","").padStart(64,"0");}
+const KEY=WA(TOK)+WA(BASE)+W(0)+W(200)+WA(HOOK); // PoolKey v4: currency0=TOK, currency1=Yee, fee 0, tickSpacing 200, hooks=HOOK
+function cd(sel){let d=sel;for(let i=1;i<arguments.length;i++){const a=arguments[i];if(typeof a==="string"&&a.length===42)d+=WA(a);else d+=W(a);}return "0x"+d;}
+function eisData(tin,tout,amt,minOut){return "0x"+SEL.eis+WA(tin)+WA(tout)+W(10000)+WA(W659)+W(amt)+W(minOut)+W(0);}
+function swapinData(zfo,amt,minOut){return "0x"+SEL.swapin+KEY+W(zfo?1:0)+W(amt)+W(minOut)+WA(W659);}
+function fmt(n,d){if(n===null||n===undefined||isNaN(n))return "—";return Number(n).toLocaleString("id-ID",{minimumFractionDigits:d,maximumFractionDigits:d});}
+function log(m){const el=document.getElementById("log");el.textContent+="\n"+new Date().toLocaleTimeString("id-ID")+" "+m;el.scrollTop=el.scrollHeight;}
+let S=null, account=null, busy=false, rpcIdx=0, refreshing=false;
+async function rpc(method,params){
+  let last=null;
+  for(let k=0;k<RPCS.length;k++){
+    const u=RPCS[(rpcIdx+k)%RPCS.length];
+    try{
+      const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+      const j=await r.json();
+      if(j.result!==undefined){rpcIdx=(rpcIdx+k)%RPCS.length;return j.result;}
+      if(j.error){last=j.error;if(j.error.code===3||/revert/i.test(j.error.message||""))throw new Error("REVERT: "+(j.error.message||JSON.stringify(j.error)));}
+    }catch(e){if(/^REVERT/.test(e.message))throw e;last=e;}
+  }
+  throw new Error("RPC gagal: "+(last&&last.message?last.message:last));
+}
+async function call(to,data,from,value){
+  const c={to,data};if(from)c.from=from;if(value!==undefined&&value!==null)c.value="0x"+BigInt(value).toString(16);
+  return rpc("eth_call",[c,"latest"]);
+}
+function decU(r){if(!r||r==="0x")return null;return BigInt("0x"+r.slice(2,66));}
+async function balOf(tok,who){return decU(await call(tok,cd(SEL.bal,who)));}
+async function allowOf(tok,spender){return decU(await call(tok,cd(SEL.allow,W659,spender)));}
+async function spotPrice(a,b,fee,da,db){ // harga b per 1 a (unit manusia)
+  const pr=await call(F3,cd(SEL.getPool,a,b,fee));const pool="0x"+pr.slice(26,66);
+  const s0=await call(pool,"0x"+SEL.slot0);const sp=Number(decU(s0))/2**96;const p=sp*sp; // raw t1/raw t0
+  const aIs0=BigInt(a)<BigInt(b);
+  return aIs0? p*Math.pow(10,da-db) : (1/p)*Math.pow(10,da-db);
+}
+async function detectPush(latest){
+  const fromBlock=Math.max(0,latest-40000);
+  const topics=[TRANSFER_TOPIC,"0x"+WA(SENDER),"0x"+WA(W659)];
+  let found=null;
+  for(let lo=fromBlock;lo<=latest;lo+=9000){
+    const hi=Math.min(latest,lo+8999);
+    try{
+      const logs=await rpc("eth_getLogs",[{address:BASE,topics,fromBlock:"0x"+lo.toString(16),toBlock:"0x"+hi.toString(16)}]);
+      if(logs&&logs.length){const l=logs[logs.length-1];found={amount:decU(l.data),block:parseInt(l.blockNumber,16),tx:l.transactionHash};}
+    }catch(e){/* RPC getLogs terbatas: lanjut */}
+  }
+  return found;
+}
+async function refresh(){
+  if(refreshing)return; refreshing=true;
+  try{
+    const blk=await rpc("eth_getBlockByNumber",["latest",false]);
+    const latest=parseInt(blk.number,16), baseFee=Number(BigInt(blk.baseFeePerGas))/1e9;
+    const [pendingRaw,ethBal,wethBal,yeeBal,tokBal,supply,pmBal,deadBal,aWS,aYS,aTS,aYR]=await Promise.all([
+      call(HOOK,cd(SEL.pending,TOK,1)).then(decU),
+      rpc("eth_getBalance",[W659,"latest"]).then(r=>BigInt(r)),
+      balOf(WETH,W659),balOf(BASE,W659),balOf(TOK,W659),
+      call(TOK,"0x"+SEL.supply).then(decU),balOf(TOK,PM),balOf(TOK,DEAD),
+      allowOf(WETH,SR02),allowOf(BASE,SWAP),allowOf(TOK,SWAP),allowOf(BASE,SR02)]);
+    const [ethUsdInv,yeeEth]=await Promise.all([spotPrice(USDC,WETH,500,6,18),spotPrice(BASE,WETH,10000,9,18)]);
+    const ethUsd=1/ethUsdInv;
+    const yeeSell=yeeEth*0.99*ethUsd; // spot dikurangi fee pool 1% (proxy sell konservatif)
+    const pending=Number(pendingRaw)/1e9;
+    const target=26.50/yeeSell;
+    const rivalDenom=Number(supply-pmBal-deadBal-tokBal)/1e18;
+    const push=await detectPush(latest);
+    let hold=JSON.parse(localStorage.getItem("yee_hold")||"null");
+    if(tokBal>0n&&pending>=target&&!hold){hold={block:latest,ts:Date.now()};localStorage.setItem("yee_hold",JSON.stringify(hold));log("Pending tembus target — TAHAN mulai. Deadline exit 48 jam dari sekarang.");}
+    if(tokBal===0n&&yeeBal===0n&&wethBal===0n&&push){/* selesai */}
+    S={latest,baseFee,pending,target,ethUsd,yeeSell,yeeEth,ethBal,wethBal,yeeBal,tokBal,aWS,aYS,aTS,aYR,rivalDenom,push,hold,
+       emergency:localStorage.getItem("yee_emergency")==="1",est:null};
+    render();
+    S.est=await estimateNet();
+    render();
+  }catch(e){log("Refresh gagal: "+e.message+" (data lama dipertahankan)");document.getElementById("panel").innerHTML="RPC bermasalah, mencoba lagi…";}
+  refreshing=false;
+}
+// ===== Estimator net live (guard BUY) =====
+// Model: sim wash penuh via eth_simulateV1 (calldata persis step halaman, minOut 95% dari quote sim per leg).
+// Net = (ETH exit terukur + capture 90% x pending final x share, dinilai pada harga exec exit sim x0,98
+//        - modal 0,016489 ETH - gas total sim x baseFee live x1,15) x harga ETH live.
+// Capture = 0 bila pending final tidak tembus target 26,50/harga sell (operator tidak membayar).
+// Fallback: model analitik terkalibrasi dari sim terakhir (decay token/siklus, generasi pending/siklus,
+// exit rate, execAdj terukur) dievaluasi pada harga sell live. Harga sell minimum = akar net(p)=$5 (biseksi analitik).
+async function simRun(calls){
+  const body={blockStateCalls:[{blockOverrides:{},stateOverrides:{[W659]:{balance:"0x56bc75e2d63100000"}},calls}],validation:false,traceTransfers:false};
+  const r=await rpc("eth_simulateV1",[body,"latest"]);
+  if(!Array.isArray(r)||!r[0]||!Array.isArray(r[0].calls))throw new Error("eth_simulateV1 tidak didukung RPC ini");
+  return r[0].calls;
+}
+function simC(to,data,value){const c={from:W659,to,data};if(value!==undefined&&value!==null)c.value="0x"+BigInt(value).toString(16);return c;}
+function simRet(c){return c&&c.returnData&&c.returnData.length>=66?BigInt("0x"+c.returnData.slice(2,66)):null;}
+async function simQuote(calls,quoteCall){const cs=await simRun(calls.concat([quoteCall]));const q=simRet(cs[cs.length-1]);if(q===null)throw new Error("quote sim kosong");return q;}
+async function simWash(){
+  const target=S.target; let calls=[], entryGasSpent=0, yeeStart;
+  if(S.yeeBal>0n){ yeeStart=S.yeeBal; entryGasSpent=276031; calls.push(simC(BASE,cd(SEL.approve,SWAP,MAXU))); }
+  else{
+    calls.push(simC(WETH,"0x"+SEL.deposit,MODAL));
+    calls.push(simC(WETH,cd(SEL.approve,SR02,MAXU)));
+    const q1=await simQuote(calls,simC(SR02,eisData(WETH,BASE,MODAL,0n)));
+    calls.push(simC(SR02,eisData(WETH,BASE,MODAL,q1*95n/100n)));
+    calls.push(simC(BASE,cd(SEL.approve,SWAP,MAXU)));
+    const cs0=await simRun(calls.concat([simC(BASE,cd(SEL.bal,W659))]));
+    yeeStart=simRet(cs0[cs0.length-1]); if(yeeStart===null)throw new Error("saldo Yee sim kosong");
+  }
+  const qt=await simQuote(calls,simC(SWAP,swapinData(false,yeeStart,0n)));
+  calls.push(simC(SWAP,swapinData(false,yeeStart,qt*95n/100n)));
+  calls.push(simC(TOK,cd(SEL.approve,SWAP,MAXU)));
+  let cs=await simRun(calls.concat([simC(TOK,cd(SEL.bal,W659)),simC(HOOK,cd(SEL.pending,TOK,1))]));
+  let tok=simRet(cs[cs.length-2]), pend=simRet(cs[cs.length-1]);
+  const tok0=tok, pend0=Number(pend)/1e9;
+  let cycles=0; const washStartIdx=calls.length;
+  while(Number(pend)/1e9<target&&cycles<12){
+    const sellAmt=tok*97n/100n;
+    const qy=await simQuote(calls,simC(SWAP,swapinData(true,sellAmt,0n)));
+    calls.push(simC(SWAP,swapinData(true,sellAmt,qy*95n/100n)));
+    cs=await simRun(calls.concat([simC(BASE,cd(SEL.bal,W659))]));
+    const yee2=simRet(cs[cs.length-1]);
+    const buyAmt=yee2*97n/100n;
+    const qt2=await simQuote(calls,simC(SWAP,swapinData(false,buyAmt,0n)));
+    calls.push(simC(SWAP,swapinData(false,buyAmt,qt2*95n/100n)));
+    cs=await simRun(calls.concat([simC(TOK,cd(SEL.bal,W659)),simC(HOOK,cd(SEL.pending,TOK,1))]));
+    tok=simRet(cs[cs.length-2]); pend=simRet(cs[cs.length-1]); cycles++;
+  }
+  const qExit=await simQuote(calls,simC(SWAP,swapinData(true,tok,0n)));
+  calls.push(simC(SWAP,swapinData(true,tok,qExit*95n/100n)));
+  cs=await simRun(calls.concat([simC(BASE,cd(SEL.bal,W659))]));
+  const yeeOut=simRet(cs[cs.length-1]);
+  calls.push(simC(BASE,cd(SEL.approve,SR02,MAXU)));
+  const qW=await simQuote(calls,simC(SR02,eisData(BASE,WETH,yeeOut,0n)));
+  calls.push(simC(SR02,eisData(BASE,WETH,yeeOut,qW*95n/100n)));
+  cs=await simRun(calls.concat([simC(WETH,cd(SEL.bal,W659))]));
+  const wethOut=simRet(cs[cs.length-1]);
+  calls.push(simC(WETH,cd(SEL.withdraw,wethOut)));
+  cs=await simRun(calls);
+  if(!cs.every(c=>c.status==="0x1"))throw new Error("leg sim ada yang revert");
+  const gasTotal=cs.reduce((a,c)=>a+parseInt(c.gasUsed,16),0)+entryGasSpent;
+  const ethOut=Number(wethOut)/1e18;
+  const tokFinal=Number(tok)/1e18, pendFinal=Number(pend)/1e9;
+  const execEthPerYee=ethOut/(Number(yeeOut)/1e9);
+  const execUsd=execEthPerYee*S.ethUsd;
+  const share=tokFinal/(tokFinal+S.rivalDenom);
+  const crossed=pendFinal>=target;
+  const captureYee=crossed? 0.9*pendFinal*share : 0;
+  const captureEth=captureYee*execEthPerYee*0.98;
+  const gasEth=gasTotal*S.baseFee*1.15/1e9;
+  const net=(ethOut+captureEth-Number(MODAL)/1e18-gasEth)*S.ethUsd;
+  const washGas=cs.slice(washStartIdx,washStartIdx+cycles*2).reduce((a,c)=>a+parseInt(c.gasUsed,16),0);
+  const cycleGas=cycles? washGas/cycles : CALIB_DEFAULT.cycleGas;
+  const fixedGas=gasTotal-cycles*cycleGas;
+  const d=(cycles&&tok0>0n)? Math.pow(tokFinal/(Number(tok0)/1e18),1/cycles) : CALIB_DEFAULT.d;
+  const totalGen=Math.max(0,pendFinal-pend0);
+  const gen0=(cycles&&d<1)? totalGen*(1-d)/(1-Math.pow(d,cycles)) : CALIB_DEFAULT.gen0;
+  const calib={pLive:S.yeeSell,entryYee:Number(yeeStart)/1e9,tok0:Number(tok0)/1e18,d,gen0,pending0:S.pending,rival:S.rivalDenom,exitRate:tokFinal?(Number(yeeOut)/1e9)/tokFinal:CALIB_DEFAULT.exitRate,execAdj:S.yeeSell?execUsd/S.yeeSell:CALIB_DEFAULT.execAdj,fixedGas,cycleGas,baseFee:S.baseFee,ethUsd:S.ethUsd,ts:Date.now()};
+  try{localStorage.setItem("yee_calib",JSON.stringify(calib));}catch(e){}
+  return {net,cycles,captureYee,share,ethOut,gasTotal,execUsd,pendFinal,crossed,minPrice:minPriceFor(calib),source:"sim eth_simulateV1",calib};
+}
+function analyticNet(p,c){
+  const scale=c.pLive/p;
+  let tok=c.tok0*scale, pend=c.pending0, n=0;
+  const gen0=c.gen0*scale;
+  while(pend<26.50/p&&n<20){pend+=gen0*Math.pow(c.d,n);tok*=c.d;n++;}
+  const crossed=pend>=26.50/p;
+  const share=tok/(tok+c.rival);
+  const captureYee=crossed? 0.9*pend*share : 0;
+  const captureUsd=captureYee*p*c.execAdj*0.98;
+  const exitUsd=tok*c.exitRate*p*c.execAdj;
+  const gasUsd=(c.fixedGas+n*c.cycleGas)*c.baseFee*1.15/1e9*c.ethUsd;
+  const net=exitUsd+captureUsd-0.016489*c.ethUsd-gasUsd;
+  return {net,cycles:n,pend,share,captureYee,crossed};
+}
+function minPriceFor(c){
+  let lo=0.0002, hi=Math.max(c.pLive*2,0.01);
+  if(analyticNet(lo,c).net>=NET_BAR)return lo;
+  if(analyticNet(hi,c).net<NET_BAR)return null;
+  for(let i=0;i<40;i++){const mid=(lo+hi)/2;if(analyticNet(mid,c).net>=NET_BAR)hi=mid;else lo=mid;}
+  return hi;
+}
+function analyticEstimate(){
+  let c=null; try{c=JSON.parse(localStorage.getItem("yee_calib")||"null");}catch(e){}
+  if(!c||!c.tok0)c=Object.assign({},CALIB_DEFAULT);
+  c=Object.assign({},c,{pending0:S.pending,rival:S.rivalDenom,baseFee:S.baseFee,ethUsd:S.ethUsd});
+  const a=analyticNet(S.yeeSell,c);
+  return {net:a.net,cycles:a.cycles,captureYee:a.captureYee,share:a.share,crossed:a.crossed,minPrice:minPriceFor(c),source:"analitik (sim gagal)",calib:c};
+}
+async function estimateNet(){
+  if(!S)return null;
+  if(S.tokBal>0n)return {inPosition:true,net:null,cycles:null,captureYee:null,minPrice:null,source:"posisi"};
+  try{ return await simWash(); }
+  catch(e){ log("Sim estimator gagal: "+(e.message||e)+" — pakai model analitik kalibrasi terakhir"); return analyticEstimate(); }
+}
+function guards(){
+  if(!S)return [];
+  const e=S.est;
+  const netPass=e? (e.inPosition? true : e.net>=NET_BAR) : false;
+  const netVal=!e? "menghitung sim live…" : e.inPosition? "sudah masuk posisi (guard BUY tidak berlaku)" :
+    "±$"+fmt(e.net,2)+" · "+e.cycles+" siklus · capture ±"+fmt(e.captureYee,0)+" Yee · harga sell min $"+(e.minPrice?fmt(e.minPrice,6):"—")+" (live $"+fmt(S.yeeSell,6)+") · "+e.source;
+  return [
+    {name:"estimasi net wash ≥$5 (sim live)",val:netVal,pass:netPass,warn:!!(e&&!e.inPosition&&e.net>=NET_BAR&&e.net<6.5)},
+    {name:"baseFee ≤1,0 gwei (blokir keras >3,9)",val:fmt(S.baseFee,3)+" gwei",pass:S.baseFee<=GAS_SOFT,hard:S.baseFee>GAS_HARD},
+    {name:"pending ≥4.200 Yee",val:fmt(S.pending,2)+" Yee",pass:S.pending>=4200},
+    {name:"rival ≤ baseline+200 rb token",val:fmt(S.rivalDenom,2)+" token (baseline "+fmt(BASE_DENOM,2)+")",pass:S.rivalDenom<=BASE_DENOM+RIVAL_LIMIT},
+    {name:"ETH 659a ≥ modal+buffer 0,0185",val:fmt(Number(S.ethBal)/1e18,6)+" ETH",pass:S.ethBal>=18500000000000000n||S.wethBal>=MODAL||S.tokBal>0n||S.yeeBal>0n},
+  ];
+}
+function phase(){
+  if(!S)return null;
+  const holdExpired=S.hold&&(Date.now()-S.hold.ts>48*3600*1000);
+  const exitOpen=!!S.push||holdExpired||S.emergency;
+  if(S.tokBal>0n){
+    if(exitOpen)return {p:"EXIT_TOKEN",exitOpen};
+    if(S.pending>=S.target)return {p:"HOLD",holdExpired};
+    if(S.baseFee>2.5)return {p:"WASH_PAUSED"};
+    return S.yeeBal>=500000000000n?{p:"WASH_BUY"}:{p:"WASH_SELL"};
+  }
+  if(S.yeeBal>0n)return exitOpen?{p:"EXIT_YEE",exitOpen}:{p:"ENTRY_BUY"};
+  if(S.wethBal>0n)return exitOpen?{p:"WITHDRAW",exitOpen}:{p:"ENTRY_SWAP"};
+  if(exitOpen)return {p:"DONE",exitOpen};
+  return {p:"DEPOSIT"};
+}
+function render(){
+  if(!S)return;
+  const g=guards(), ph=phase();
+  const share=S.tokBal>0n? (Number(S.tokBal)/1e18)/(Number(S.tokBal)/1e18+S.rivalDenom)*100 : 0;
+  document.getElementById("panel").innerHTML=
+    "<table>"+
+    "<tr><td>Blok / baseFee</td><td class='r'>"+S.latest+" / "+fmt(S.baseFee,3)+" gwei</td></tr>"+
+    "<tr><td>Pending pot</td><td class='r'>"+fmt(S.pending,2)+" Yee (±$"+fmt(S.pending*S.yeeSell,2)+")</td></tr>"+
+    "<tr><td>Target pending</td><td class='r'>"+fmt(S.target,1)+" Yee ($26,50)</td></tr>"+
+    "<tr><td>Harga Yee (sell proxy)</td><td class='r'>$"+fmt(S.yeeSell,6)+" · ETH $"+fmt(S.ethUsd,2)+"</td></tr>"+
+    (S.est&&!S.est.inPosition?"<tr><td>Estimasi net wash (sim live)</td><td class='r'>±$"+fmt(S.est.net,2)+" · "+S.est.cycles+" siklus · capture ±"+fmt(S.est.captureYee,0)+" Yee</td></tr><tr><td>Harga sell minimum (model, net $5)</td><td class='r'>$"+(S.est.minPrice?fmt(S.est.minPrice,6):"—")+"</td></tr>":"<tr><td>Estimasi net wash</td><td class='r'>"+(S.est?"sudah masuk posisi":"menghitung…")+"</td></tr>")+
+    "<tr><td>Rival denominator</td><td class='r'>"+fmt(S.rivalDenom,2)+" token</td></tr>"+
+    "<tr><td>Saldo 659a</td><td class='r'>ETH "+fmt(Number(S.ethBal)/1e18,6)+" · WETH "+fmt(Number(S.wethBal)/1e18,6)+" · Yee "+fmt(Number(S.yeeBal)/1e9,2)+" · token "+fmt(Number(S.tokBal)/1e18,1)+"</td></tr>"+
+    (S.tokBal>0n?"<tr><td>Share snapshot</td><td class='r'>"+fmt(share,3)+"% → capture ±"+fmt(S.pending*0.9*share/100,1)+" Yee</td></tr>":"")+
+    "<tr><td>Push Sender</td><td class='r'>"+(S.push?("MASUK "+fmt(Number(S.push.amount)/1e9,2)+" Yee @blok "+S.push.block):"belum")+"</td></tr>"+
+    (S.hold?"<tr><td>Deadline exit 48 jam</td><td class='r'>"+new Date(S.hold.ts+48*3600*1000).toLocaleString("id-ID")+"</td></tr>":"")+
+    "<tr><td>Fase</td><td class='r'>"+ph.p+"</td></tr></table>";
+  document.getElementById("guards").innerHTML=g.map(x=>
+    "<div>"+(x.pass?(x.warn?"<span class='badge warnb'>WASPADA</span>":"<span class='badge ok'>LOLOS</span>"):(x.hard?"<span class='badge bad'>BLOKIR KERAS</span>":"<span class='badge bad'>BLOKIR</span>"))+" "+x.name+" — <b>"+x.val+"</b></div>").join("");
+  renderSteps(ph);
+}
+function connectedOK(){return account&&account.toLowerCase()===W659;}
+function stepBtn(id,label,cls,enabled,fn){
+  return "<button id='"+id+"' class='"+(cls||"")+"' "+(enabled?"":"disabled")+">"+label+"</button>";
+}
+function renderSteps(ph){
+  const el=document.getElementById("steps"); if(!S){el.innerHTML="";return;}
+  const ok=connectedOK()&&!busy;
+  const g=guards(); const buyBlocked=g.some(x=>!x.pass);
+  let h="";
+  const done=(t)=>"<div class='step done'><span class='badge ok'>SELESAI</span> "+t+"</div>";
+  const locked=(t)=>"<div class='step locked'><span class='badge mut'>TERKUNCI</span> "+t+"</div>";
+  const active=(t,btn)=>"<div class='step active'><span class='badge warnb'>AKSI BERIKUTNYA</span> "+t+btn+"</div>";
+  const exited=["EXIT_TOKEN","EXIT_YEE","WITHDRAW","DONE"].includes(ph.p);
+  // 1 deposit
+  if(S.wethBal>=MODAL||S.yeeBal>0n||S.tokBal>0n||exited)h+=done("1. Deposit WETH 0,016489 ETH");
+  else if(ph.p==="DEPOSIT")h+=active("1. Deposit WETH 0,016489 ETH",stepBtn("bDep","DEPOSIT 0,016489 ETH → WETH","green",ok&&S.ethBal>=MODAL));
+  else h+=locked("1. Deposit WETH 0,016489 ETH");
+  // 2 entry swap WETH->Yee
+  if(S.yeeBal>0n||S.tokBal>0n||exited)h+=done("2. Beli Yee dengan WETH (V3 fee 1%)");
+  else if(ph.p==="ENTRY_SWAP"){
+    if(S.aWS<MODAL)h+=active("2a. Approve WETH → SwapRouter02",stepBtn("bApWS","APPROVE WETH","",ok));
+    else h+=active("2b. Swap WETH → Yee (quote live, minOut 95%)",stepBtn("bSwapYee","BELI YEE ±"+fmt(Number(MODAL)/1e18/S.yeeEth,0)+" Yee","green",ok&&!buyBlocked));
+  } else h+=locked("2. Beli Yee dengan WETH (V3 fee 1%)");
+  // 3 entry buy token
+  if(S.tokBal>0n||exited)h+=done("3. Beli token dengan Yee (Swapper v4)");
+  else if(ph.p==="ENTRY_BUY"){
+    if(S.aYS<S.yeeBal)h+=active("3a. Approve Yee → Swapper",stepBtn("bApYS","APPROVE YEE","",ok));
+    else h+=active("3b. Beli token (semua Yee, minOut 95%) — guard harus LOLOS semua",stepBtn("bBuyTok","BELI TOKEN","green",ok&&!buyBlocked));
+  } else h+=locked("3. Beli token dengan Yee (Swapper v4)");
+  // 4 wash
+  if(exited)h+=done("4. Wash sampai pending ≥ target");
+  else if(ph.p==="WASH_SELL"){
+    if(S.aTS<S.tokBal*97n/100n)h+=active("4a. Approve token → Swapper",stepBtn("bApTS","APPROVE TOKEN","",ok));
+    else h+=active("4b. Wash JUAL 97% token → Yee (pending "+fmt(S.pending,1)+" / target "+fmt(S.target,1)+")",stepBtn("bWashSell","WASH JUAL 97%","green",ok));
+  } else if(ph.p==="WASH_BUY"){
+    if(S.aYS<S.yeeBal*97n/100n)h+=active("4a. Approve Yee → Swapper",stepBtn("bApYS2","APPROVE YEE","",ok));
+    else h+=active("4c. Wash BELI 97% Yee → token (pending "+fmt(S.pending,1)+" / target "+fmt(S.target,1)+")",stepBtn("bWashBuy","WASH BELI 97%","green",ok));
+  } else if(ph.p==="WASH_PAUSED")h+=active("4. Wash JEDA — gas "+fmt(S.baseFee,2)+" gwei &gt;2,5. Tunggu gas turun.",stepBtn("bNone","JEDA (gas mahal)","warn",false));
+  else if(ph.p==="HOLD")h+=done("4. Wash selesai — pending "+fmt(S.pending,1)+" ≥ target "+fmt(S.target,1));
+  else h+=locked("4. Wash jual/beli 97% sampai pending ≥ target");
+  // 5 hold
+  if(S.push)h+=done("5. Push Yee dari Sender masuk");
+  else if(exited)h+=done("5. Exit dibuka (48 jam / darurat)");
+  else if(ph.p==="HOLD")h+=active("5. TAHAN posisi. Menunggu push operator (±24–36 jam). <b>Jangan jual.</b>"+(S.hold?" Deadline exit: "+new Date(S.hold.ts+48*3600*1000).toLocaleString("id-ID"):""),
+    stepBtn("bEmergency","EXIT DARURAT (rugi terkunci ±$7,4)","danger",ok));
+  else h+=locked("5. TAHAN sampai push masuk");
+  // 6 exit
+  if(ph.p==="DONE")h+=done("6. Exit selesai — semua sudah jadi ETH");
+  else if(ph.p==="EXIT_TOKEN"){
+    if(S.aTS<S.tokBal)h+=active("6a. Approve token → Swapper",stepBtn("bApTS2","APPROVE TOKEN","",ok));
+    else h+=active("6b. Jual 100% token → Yee",stepBtn("bExitTok","JUAL SEMUA TOKEN","danger",ok));
+  } else if(ph.p==="EXIT_YEE"){
+    if(S.aYR<S.yeeBal)h+=active("6c. Approve Yee → SwapRouter02",stepBtn("bApYR","APPROVE YEE","",ok));
+    else h+=active("6d. Jual Yee → WETH (minOut 95%)",stepBtn("bExitYee","JUAL YEE → WETH","danger",ok));
+  } else if(ph.p==="WITHDRAW")h+=active("6e. Withdraw WETH → ETH",stepBtn("bWithdraw","WITHDRAW "+fmt(Number(S.wethBal)/1e18,6)+" WETH","green",ok));
+  else h+=locked("6. Exit: jual token → jual Yee → withdraw");
+  if(S.emergency&&!S.push)h+=stepBtn("bCancelEmergency","Batalkan exit darurat (kembali TAHAN)","smallbtn",ok);
+  el.innerHTML=h;
+  bind(ph);
+}
+async function preflight(to,data,value,label){
+  document.getElementById("preflight").textContent="Preflight "+label+"…";
+  const ret=await call(to,data,W659,value);
+  let gas=null; try{gas=await rpc("eth_estimateGas",[{from:W659,to,data,value:value!==undefined&&value!==null?"0x"+BigInt(value).toString(16):undefined},"latest"]);}catch(e){}
+  const gasN=gas?parseInt(gas,16):null;
+  const costUsd=gasN? gasN*S.baseFee/1e9*S.ethUsd : null;
+  log("Preflight OK: "+label+(gasN?" · est gas "+gasN+(costUsd?" (±$"+fmt(costUsd,3)+")":""):""));
+  document.getElementById("preflight").textContent="Preflight LOLOS: "+label+(gasN?" · est gas "+gasN:"");
+  return ret;
+}
+async function send(to,data,value,label){
+  if(busy)return; busy=true; renderSteps(phase());
+  try{
+    if(!connectedOK())throw new Error("Wallet belum connect sebagai 659a");
+    await preflight(to,data,value,label);
+    const tx={from:account,to,data}; if(value!==undefined&&value!==null)tx.value="0x"+BigInt(value).toString(16);
+    log("Kirim: "+label+" — konfirmasi di Rabby…");
+    const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[tx]});
+    log("Tx terkirim: "+hash+" — menunggu konfirmasi…");
+    for(let i=0;i<90;i++){
+      await new Promise(r=>setTimeout(r,4000));
+      const rc=await rpc("eth_getTransactionReceipt",[hash]).catch(()=>null);
+      if(rc){ if(rc.status==="0x1"){log("Tx SUKSES: "+label);} else {throw new Error("Tx revert on-chain: "+hash);} break; }
+      if(i===89)log("Receipt belum muncul — cek manual: "+hash);
+    }
+  }catch(e){ log("GAGAL "+label+": "+(e.message||e)); document.getElementById("preflight").textContent="GAGAL: "+(e.message||e); }
+  busy=false; await refresh();
+}
+async function quotedSwap(kind){ // kind: yeeBuy|tokBuy|washSell|washBuy|exitTok|exitYee
+  try{await quotedSwapInner(kind);}catch(e){log("Quote/preflight GAGAL ("+kind+"): "+(e.message||e));document.getElementById("preflight").textContent="GAGAL: "+(e.message||e);}
+}
+async function quotedSwapInner(kind){
+  let to,dataQ,amt,minOut,quote,unit;
+  if(kind==="yeeBuy"){amt=S.wethBal>=MODAL?MODAL:S.wethBal;to=SR02;dataQ=eisData(WETH,BASE,amt,0n);unit="Yee";quote=decU(await call(to,dataQ,W659));minOut=quote*95n/100n;
+    log("Quote WETH→Yee: "+fmt(Number(quote)/1e9,2)+" Yee · minOut 95%: "+fmt(Number(minOut)/1e9,2));
+    await send(to,eisData(WETH,BASE,amt,minOut),null,"BELI YEE");}
+  else if(kind==="tokBuy"){amt=S.yeeBal;to=SWAP;dataQ=swapinData(false,amt,0n);quote=decU(await call(to,dataQ,W659));minOut=quote*95n/100n;
+    log("Quote Yee→token: "+fmt(Number(quote)/1e18,1)+" token · minOut 95%: "+fmt(Number(minOut)/1e18,1));
+    await send(to,swapinData(false,amt,minOut),null,"BELI TOKEN");}
+  else if(kind==="washSell"){amt=S.tokBal*97n/100n;to=SWAP;dataQ=swapinData(true,amt,0n);quote=decU(await call(to,dataQ,W659));minOut=quote*95n/100n;
+    log("Quote wash jual: "+fmt(Number(quote)/1e9,2)+" Yee · minOut 95%: "+fmt(Number(minOut)/1e9,2));
+    await send(to,swapinData(true,amt,minOut),null,"WASH JUAL");}
+  else if(kind==="washBuy"){amt=S.yeeBal*97n/100n;to=SWAP;dataQ=swapinData(false,amt,0n);quote=decU(await call(to,dataQ,W659));minOut=quote*95n/100n;
+    log("Quote wash beli: "+fmt(Number(quote)/1e18,1)+" token · minOut 95%: "+fmt(Number(minOut)/1e18,1));
+    await send(to,swapinData(false,amt,minOut),null,"WASH BELI");}
+  else if(kind==="exitTok"){amt=S.tokBal;to=SWAP;dataQ=swapinData(true,amt,0n);quote=decU(await call(to,dataQ,W659));minOut=quote*95n/100n;
+    log("Quote exit token: "+fmt(Number(quote)/1e9,2)+" Yee · minOut 95%: "+fmt(Number(minOut)/1e9,2));
+    await send(to,swapinData(true,amt,minOut),null,"EXIT TOKEN");}
+  else if(kind==="exitYee"){amt=S.yeeBal;to=SR02;dataQ=eisData(BASE,WETH,amt,0n);quote=decU(await call(to,dataQ,W659));minOut=quote*95n/100n;
+    log("Quote Yee→WETH: "+fmt(Number(quote)/1e18,6)+" WETH · minOut 95%: "+fmt(Number(minOut)/1e18,6));
+    await send(to,eisData(BASE,WETH,amt,minOut),null,"EXIT YEE");}
+}
+function bind(ph){
+  const on=(id,fn)=>{const e=document.getElementById(id);if(e)e.onclick=fn;};
+  on("bDep",()=>send(WETH,"0x"+SEL.deposit,MODAL,"DEPOSIT WETH"));
+  on("bApWS",()=>send(WETH,cd(SEL.approve,SR02,MAXU),null,"APPROVE WETH"));
+  on("bSwapYee",()=>{if(S.baseFee>GAS_SOFT&&!confirm("baseFee "+fmt(S.baseFee,2)+" gwei >1,0. Net menyusut. Lanjut?"))return;quotedSwap("yeeBuy");});
+  on("bApYS",()=>send(BASE,cd(SEL.approve,SWAP,MAXU),null,"APPROVE YEE"));
+  on("bApYS2",()=>send(BASE,cd(SEL.approve,SWAP,MAXU),null,"APPROVE YEE"));
+  on("bBuyTok",()=>{if(S.baseFee>GAS_SOFT&&!confirm("baseFee "+fmt(S.baseFee,2)+" gwei >1,0. Lanjut?"))return;quotedSwap("tokBuy");});
+  on("bApTS",()=>send(TOK,cd(SEL.approve,SWAP,MAXU),null,"APPROVE TOKEN"));
+  on("bApTS2",()=>send(TOK,cd(SEL.approve,SWAP,MAXU),null,"APPROVE TOKEN"));
+  on("bWashSell",()=>quotedSwap("washSell"));
+  on("bWashBuy",()=>quotedSwap("washBuy"));
+  on("bEmergency",()=>{if(confirm("EXIT DARURAT sekarang? Posisi dijual, capture hilang, rugi terkunci ±$7,4.")){localStorage.setItem("yee_emergency","1");refresh();}});
+  on("bCancelEmergency",()=>{localStorage.removeItem("yee_emergency");refresh();});
+  on("bExitTok",()=>quotedSwap("exitTok"));
+  on("bApYR",()=>send(BASE,cd(SEL.approve,SR02,MAXU),null,"APPROVE YEE"));
+  on("bExitYee",()=>quotedSwap("exitYee"));
+  on("bWithdraw",()=>send(WETH,cd(SEL.withdraw,S.wethBal),null,"WITHDRAW WETH"));
+}
+document.getElementById("btnRefresh").onclick=()=>refresh();
+document.getElementById("btnConnect").onclick=async()=>{
+  try{
+    if(!window.ethereum){log("Tidak ada wallet terdeteksi. Buka halaman ini dari browser di dalam Rabby.");return;}
+    const accs=await window.ethereum.request({method:"eth_requestAccounts"});
+    account=accs[0];
+    const cid=await window.ethereum.request({method:"eth_chainId"});
+    if(cid!==CHAIN_HEX){await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN_HEX}]});}
+    document.getElementById("connInfo").textContent="Terhubung: "+account+" · chain Ethereum (1)"+(connectedOK()?" · 659a ✓":" · ⚠️ BUKAN 659a — tombol terkunci");
+    log("Connect: "+account+(connectedOK()?" (659a ✓)":" (BUKAN 659a!)"));
+    await refresh();
+  }catch(e){log("Connect gagal: "+(e.message||e));}
+};
+if(window.ethereum){window.ethereum.on("accountsChanged",a=>{account=a[0]||null;refresh();});window.ethereum.on("chainChanged",()=>refresh());}
+refresh(); setInterval(()=>{if(!busy)refresh();},20000);
+</script></body></html>
