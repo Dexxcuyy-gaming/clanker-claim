@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PAR — tes gas distributor $1 (Robinhood)</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b0f14;color:#e6edf3;margin:0;padding:14px}
+.card{background:#131a22;border:1px solid #243140;border-radius:12px;padding:16px;margin:12px auto;max-width:640px}
+h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:4px 0 10px}
+.small{font-size:13px;color:#9db2c6;line-height:1.55}.num{font-family:ui-monospace,monospace;word-break:break-all}
+button{display:block;width:100%;padding:18px;margin:8px 0;font-size:17px;font-weight:700;border:0;border-radius:10px;background:#1f6feb;color:#fff;cursor:pointer}
+button:disabled{background:#33404f;color:#7d8ea1;cursor:not-allowed}
+button.danger{background:#b62324}button.green{background:#1a7f37}button.warn{background:#9e6a03}
+button.smallbtn{padding:12px;font-size:14px}
+.step{border:1px solid #243140;border-radius:10px;padding:10px;margin:8px 0}
+.step.active{border-color:#1f6feb;background:#12233a}
+.step.done{opacity:.55}.step.locked{opacity:.45}
+.badge{display:inline-block;padding:2px 8px;border-radius:8px;font-size:12px;font-weight:700}
+.ok{background:#1a7f37;color:#fff}.bad{background:#b62324;color:#fff}.warnb{background:#9e6a03;color:#fff}.mut{background:#33404f;color:#c9d6e3}
+#log{background:#05080b;border:1px solid #243140;border-radius:8px;padding:10px;height:230px;overflow:auto;font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap}
+table{width:100%;border-collapse:collapse;font-size:13px}td{padding:3px 0}td.r{text-align:right;font-family:ui-monospace,monospace}
+.risk{border:1px solid #9e6a03;background:#2a2007;border-radius:8px;padding:8px;margin:6px 0}
+</style></head><body>
+<div class="card">
+<h1>PAR — tes gas distributor $1</h1>
+<div class="small">Wallet wajib: <b>659a</b> <span class="num">0x659a2192F2DB507C5dEd4a859566699b64846E62</span> (Rabby) · Chain <b>Robinhood (4663)</b>.<br>
+Distributor EOA (operator mati sejak 2026-10-29): <span class="num">0xb1a7a3a37f41e4dc9507f9b0f946b7f786c4afb4</span><br>
+PIMP <span class="num">0x93c7b26e2f984b50b2fbd6f09f4a752650c5c49d</span> · CASHDOG <span class="num">0xb83bb4567de31b96cf4d5cc6ab1b95e6cabccec8</span> · Router <span class="num">0x73d84bdbb1983fa7ed8fcbce40bc308997ced120</span><br>
+Rencana (urutan disengaja — posisi siap SEBELUM gas dikirim): <b>BUY PIMP $10</b> (sim live: ±12,02 jt token, share 67,4%, net bila operator disperse <b>+$102,36</b>, max loss sell-back <b>−$1,35</b>) → <b>BUY CASHDOG $5</b> (±3,05 jt token, share 99,9%, net <b>+$12,17</b>, max loss <b>−$0,21</b>) → <b>KIRIM GAS 0,00065 ETH (±$1)</b> ke distributor EOA → pantau nonce/Harvested/Dispersed (watch 5 menit). Snapshot payout = saldo saat disperse, jadi posisi harus sudah masuk sebelum bot bangun.</div>
+<div class="risk small">⚠ <b>Risiko tes gas:</b> bukti analisis menunjukkan gas BUKAN penyebab operator mati (EOA masih 0,000223 ETH, cukup ratusan tx). Bila bot ternyata bangun lalu <b>harvest tanpa disperse</b>, pot (±$435 PIMP+CASHDOG+GRAPHITE) pindah ke EOA itu dan bisa terkunci di sana — posisi token tetap bisa di-sell-back (max loss gabungan ±$1,56), tapi pot tidak bisa ditarik kembali. Tombol gas hanya terbuka sesudah kedua buy landed terverifikasi saldo token.</div>
+<div id="panel" class="small" style="margin-top:10px">memuat data live…</div>
+<button id="btnConnect">CONNECT 659a (Rabby)</button>
+<button id="btnRefresh" class="smallbtn">Refresh data live</button>
+<div id="connInfo" class="small num"></div>
+</div>
+
+<div class="card"><h2>Status operator &amp; posisi (live)</h2><div id="pos" class="small">memuat…</div></div>
+
+<div class="card"><h2>Langkah (satu aksi aktif)</h2><div id="steps"></div>
+<div id="preflight" class="small num" style="margin-top:8px"></div></div>
+
+<div class="card"><h2>Stop rule</h2><div class="small">
+• <b>Harvested tanpa Dispersed &gt;2 jam</b> sesudah gas terkirim → watch memberi alarm; pertimbangkan <b>SELL-BACK</b> kedua posisi (pot sudah pindah ke EOA, peluang disperse turun).<br>
+• <b>24 jam tanpa gerakan nonce</b> sesudah gas → tes dianggap gagal (bot/cron mati, bukan gas) → SELL-BACK (max loss gabungan ±$1,56 + $1 gas tes).<br>
+• <b>Dispersed mendarat</b> → payout quote+token masuk ke 659a (snapshot saldo). Sesudah payout terverifikasi masuk: SELL-BACK token; payout quote (HOOKR/CASHCAT) jual manual via DEX (sim menilai quote ×0,97).<br>
+• Operator hidup tapi 2 ronde lewat tanpa payout ke posisi → SELL-BACK.<br>
+• Jangan collect/harvest sendiri — harvest selalu membayar EOA distributor.</div></div>
+
+<div class="card"><h2>Log</h2><div id="log"></div></div>
+
+<script>
+const RPCS=["https://rpc.mainnet.chain.robinhood.com","https://robinhood.drpc.org"];
+const CHAIN_ID=4663, CHAIN_HEX="0x1237";
+const W659="0x659a2192f2db507c5ded4a859566699b64846e62";
+const DIST="0xb1a7a3a37f41e4dc9507f9b0f946b7f786c4afb4";
+const ROUTER="0x73d84bdbb1983fa7ed8fcbce40bc308997ced120";
+const LOCKER="0x8a6d37b2e6a2ac7970ef69d2932757f04be0a231";
+const SV="0xf3334192d15450cdd385c8b70e03f9a6bd9e673b", PR="0x9efc6efa4c5f31e2bec6cc174ba7bb8f0b57d563";
+const WETHUSDG="0x69bfaf19c9f377bb306a89aed9f6b07e2c1a8d9a";
+const Z="0x0000000000000000000000000000000000000000", WETH="0x0bd7d308f8e1639fab988df18a8011f41eacad73";
+const GAS_TEST_WEI=650000000000000n; // 0,00065 ETH
+const TOKENS={
+ PIMP:{tok:"0x93c7b26e2f984b50b2fbd6f09f4a752650c5c49d",quote:"0x18e674231a58c239dc7daedcffe15ec3a24cff5c",qname:"HOOKR",fee:60000,frac:0.9166666666666666,elig:5814097.65445059,usd:10,expTok:12017455.449481675,poolId:"bc14b747c2bd96a928de2d87d9a40b7d44f85bd8199c097d970fb310fc386b06",potMin:140,shareMin:0.55,
+   key:{c0:"0x18e674231a58c239dc7daedcffe15ec3a24cff5c",c1:"0x93c7b26e2f984b50b2fbd6f09f4a752650c5c49d",fee:60000,ts:10,hooks:Z},
+   buyHops:[[WETH,"0x18e674231a58c239dc7daedcffe15ec3a24cff5c",10000,0,Z,true]],sellHops:[[WETH,"0x18e674231a58c239dc7daedcffe15ec3a24cff5c",10000,0,Z,true]],zfoSell:false},
+ CASHDOG:{tok:"0xb83bb4567de31b96cf4d5cc6ab1b95e6cabccec8",quote:"0x020bfc650a365f8bb26819deaabf3e21291018b4",qname:"CASHCAT",fee:10000,frac:0.5,elig:4105.729907616697,usd:5,expTok:3054385.6995991315,poolId:"637171c4874092c2feb0252cbd9d23b96dacfbb4531046cd80320a9cc3487e96",potMin:10.5,shareMin:0.95,
+   key:{c0:"0x020bfc650a365f8bb26819deaabf3e21291018b4",c1:"0xb83bb4567de31b96cf4d5cc6ab1b95e6cabccec8",fee:10000,ts:10,hooks:Z},
+   buyHops:[["0x020bfc650a365f8bb26819deaabf3e21291018b4",WETH,10000,0,Z,true]],sellHops:[["0x020bfc650a365f8bb26819deaabf3e21291018b4",WETH,10000,0,Z,true]],zfoSell:false}
+};
+const SEL={bal:"70a08231",allow:"dd62ed3e",approve:"095ea7b3",pendFees:"25d2a3f3",buy:"ec430c90",sell:"04cd0eb6",priceQ:"cbe98181",slot0sv:"c815641c",slot0:"3850c7bd"};
+function W(n){let v=BigInt(n);if(v<0n)v+=1n<<256n;return v.toString(16).padStart(64,"0");}
+function WA(a){if(typeof a!=="string"||!/^0x[0-9a-fA-F]{40}$/.test(a))throw new Error("alamat tidak valid: "+a);return a.toLowerCase().replace("0x","").padStart(64,"0");}
+function cd(sel){let d=sel;for(let i=1;i<arguments.length;i++){const a=arguments[i];if(typeof a==="string"&&a.length===42)d+=WA(a);else if(typeof a==="string")d+=a;else d+=W(a);}return "0x"+d;}
+function encKey(k){return WA(k.c0)+WA(k.c1)+W(k.fee)+W(k.ts)+WA(k.hooks);}
+function encHops(hops){let o=W(hops.length);for(const h of hops)o+=encKey({c0:h[0],c1:h[1],fee:h[2],ts:h[3],hooks:h[4]})+W(h[5]?1:0);return o;}
+function buyData(T,minOut){return "0x"+SEL.buy+encKey(T.key)+W(256)+W(minOut)+WA(W659)+encHops(T.buyHops);}
+function sellData(T,amt,minOut){return "0x"+SEL.sell+encKey(T.key)+W(T.zfoSell?1:0)+W(amt)+W(320)+W(minOut)+WA(W659)+encHops(T.sellHops);}
+function fmt(n,d){if(n===null||n===undefined||isNaN(n))return "—";return Number(n).toLocaleString("id-ID",{minimumFractionDigits:d,maximumFractionDigits:d});}
+function ethf(wei){return fmt(Number(wei)/1e18,6)+" ETH";}
+function tokf(raw){return fmt(Number(raw)/1e18,0);}
+function log(m){const el=document.getElementById("log");el.textContent+="\n"+new Date().toLocaleTimeString("id-ID")+" "+m;el.scrollTop=el.scrollHeight;}
+let S=null, account=null, busy=false, rpcIdx=0, refreshing=false;
+let simBuy={PIMP:null,CASHDOG:null}, simSell={PIMP:null,CASHDOG:null}, gasSent=false;
+
+async function rpc(method,params){
+  let last=null;
+  for(let k=0;k<RPCS.length;k++){
+    const u=RPCS[(rpcIdx+k)%RPCS.length];
+    try{
+      const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+      const j=await r.json();
+      if(j.result!==undefined){rpcIdx=(rpcIdx+k)%RPCS.length;return j.result;}
+      if(j.error){last=j.error;if(j.error.code===3||/revert/i.test(j.error.message||""))throw new Error("REVERT: "+(j.error.data||j.error.message||""));}
+    }catch(e){last=e;if(String(e.message||e).startsWith("REVERT"))throw e;}
+  }
+  throw new Error("RPC gagal: "+(last&&last.message?last.message:last));
+}
+async function batchRpc(calls){
+  const payload=calls.map((c,i)=>({jsonrpc:"2.0",id:i,method:c[0],params:c[1]}));
+  for(let k=0;k<RPCS.length;k++){
+    const u=RPCS[(rpcIdx+k)%RPCS.length];
+    try{
+      const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+      const j=await r.json();
+      if(Array.isArray(j)&&j.length===calls.length){rpcIdx=(rpcIdx+k)%RPCS.length;const by={};j.forEach(x=>by[x.id]=x);return calls.map((c,i)=>by[i]&&by[i].result!==undefined?by[i].result:null);}
+    }catch(e){}
+  }
+  return calls.map(()=>null);
+}
+function U(x){if(x===null||x===undefined)return null;if(x==="0x")return 0n;return BigInt(x);}
+function words(x){if(!x||x==="0x")return[];const h=x.slice(2);const o=[];for(let i=0;i+64<=h.length;i+=64)o.push(BigInt("0x"+h.slice(i,i+64)));return o;}
+async function simulate(calls){
+  const sim={blockStateCalls:[{calls,stateOverrides:{[W659]:{balance:"0x1bc16d674ec80000"}}}],validation:false,traceTransfers:false};
+  let last=null;
+  for(const u of RPCS){
+    try{
+      const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_simulateV1",params:[sim,"latest"]})});
+      const j=await r.json();
+      if(j.result)return j.result[0].calls;
+      last=j.error;
+    }catch(e){last=e;}
+  }
+  throw new Error("simulateV1 gagal: "+JSON.stringify(last||"").slice(0,200));
+}
+
+async function refresh(){
+  if(refreshing)return; refreshing=true;
+  try{
+    const names=Object.keys(TOKENS);
+    const calls=[
+      ["eth_blockNumber",[]],
+      ["eth_getTransactionCount",[DIST,"latest"]],
+      ["eth_getBalance",[DIST,"latest"]],
+      ["eth_getBalance",[W659,"latest"]],
+      ["eth_call",[{to:WETHUSDG,data:cd(SEL.slot0)},"latest"]]
+    ];
+    for(const n of names){const T=TOKENS[n];calls.push(["eth_call",[{to:LOCKER,data:cd(SEL.pendFees,T.tok)},"latest"]]);}
+    for(const n of names){const T=TOKENS[n];calls.push(["eth_call",[{to:PR,data:cd(SEL.priceQ,T.quote,10n**18n)},"latest"]]);}
+    for(const n of names){const T=TOKENS[n];calls.push(["eth_call",[{to:SV,data:"0x"+SEL.slot0sv+T.poolId},"latest"]]);}
+    for(const n of names){const T=TOKENS[n];calls.push(["eth_call",[{to:T.tok,data:cd(SEL.bal,W659)},"latest"]]);}
+    for(const n of names){const T=TOKENS[n];calls.push(["eth_call",[{to:T.quote,data:cd(SEL.bal,W659)},"latest"]]);}
+    for(const n of names){const T=TOKENS[n];calls.push(["eth_call",[{to:T.tok,data:cd(SEL.allow,W659,ROUTER)},"latest"]]);}
+    const r=await batchRpc(calls);
+    const slot=words(r[4]); const ethusd=slot.length?(Number(slot[0])/2**96)**2*1e12:null;
+    S={head:r[0]?parseInt(r[0],16):null,distNonce:r[1]?parseInt(r[1],16):null,distEth:U(r[2]),ethBal:U(r[3]),ethusd,toks:{},ts:Date.now()};
+    names.forEach((n,i)=>{
+      const T=TOKENS[n]; const ws=words(r[5+i]);
+      let qamt,tamt;
+      if(BigInt(T.quote)<BigInt(T.tok)){qamt=Number(ws[0]||0n)/1e18;tamt=Number(ws[1]||0n)/1e18;}
+      else{tamt=Number(ws[0]||0n)/1e18;qamt=Number(ws[1]||0n)/1e18;}
+      const amt=U(r[7+i]); const pq=amt&&amt>0n?1e18/Number(amt):null;
+      const sq=words(r[9+i]); const p=sq.length?(Number(sq[0])/2**96)**2:null;
+      const priceTq=p?(BigInt(T.quote)<BigInt(T.tok)?1/p:p):null;
+      const pt=(pq&&priceTq)?priceTq*pq:null;
+      const pot=(pq&&pt&&ethusd)?T.frac*(qamt*pq+tamt*pt)*ethusd:null;
+      S.toks[n]={qamt,tamt,pq,pt,pot,bal:U(r[11+i]),qbal:U(r[13+i]),allow:U(r[15+i])};
+    });
+    if(S.distEth!==null&&S.distEth>=800000000000000n)gasSent=true;
+    render();
+  }catch(e){log("refresh gagal: "+e.message);}
+  refreshing=false;
+}
+function ethInFor(T){ if(!S||!S.ethusd)return null; return BigInt(Math.floor(T.usd/S.ethusd*1e18)); }
+function fundingNeed(){
+  const a=ethInFor(TOKENS.PIMP), b=ethInFor(TOKENS.CASHDOG);
+  if(a===null||b===null)return null;
+  return a+b+GAS_TEST_WEI+300000000000000n; // +0,0003 buffer gas tx
+}
+function guards(name){
+  const T=TOKENS[name], st=S.toks[name], sim=simBuy[name];
+  const g=[];
+  g.push(["pot live ≥ $"+T.potMin, st.pot!==null&&st.pot>=T.potMin, st.pot!==null?("$"+fmt(st.pot,2)):"—"]);
+  g.push(["sim buy lolos", !!(sim&&sim.ok), sim?(sim.ok?("tokOut "+fmt(sim.tokOut,0)+", share "+fmt(sim.share*100,1)+"%, net disperse +$"+fmt(sim.net,2)+", maxLoss −$"+fmt(sim.maxLoss,2)):"gagal: "+sim.err):"belum di-sim"]);
+  if(sim&&sim.ok){
+    g.push(["tokOut ≥ 90% ekspektasi", sim.tokOut>=T.expTok*0.9, fmt(sim.tokOut,0)+" vs "+fmt(T.expTok,0)]);
+    g.push(["share ≥ "+fmt(T.shareMin*100,0)+"%", sim.share>=T.shareMin, fmt(sim.share*100,1)+"%"]);
+  }
+  const need=fundingNeed();
+  g.push(["saldo ETH cukup (2 buy + gas tes + buffer)", need!==null&&S.ethBal!==null&&S.ethBal>=need, ethf(S.ethBal)+" vs perlu "+(need!==null?ethf(need):"—")]);
+  g.push(["operator belum bergerak (nonce 4111)", S.distNonce===4111, "nonce "+S.distNonce+(S.distNonce!==4111?" — operator bergerak! re-verify pot sebelum buy":"")]);
+  return g;
+}
+function buyReady(name){ const st=S.toks[name]; return S&&st.bal===0n&&guards(name).every(g=>g[1]); }
+function bought(name){ const T=TOKENS[name], st=S.toks[name]; return st.bal!==null&&Number(st.bal)/1e18>=T.expTok*0.9; }
+
+async function runSimBuy(name){
+  simBuy[name]=null; render();
+  const T=TOKENS[name], st=S.toks[name];
+  try{
+    const ethIn=ethInFor(T);
+    const calls=[
+      {from:W659,to:ROUTER,input:buyData(T,1n),value:"0x"+ethIn.toString(16)},
+      {from:W659,to:T.tok,input:cd(SEL.bal,W659)}
+    ];
+    const res=await simulate(calls);
+    if(res[0].status!=="0x1")throw new Error("buy revert: "+JSON.stringify(res[0].error||res[0].returnData).slice(0,160));
+    const tokOut=Number(U(res[1].returnData))/1e18;
+    const share=tokOut/(T.elig+tokOut);
+    const payoutQ=share*T.frac*st.qamt*st.pq*0.97*S.ethusd;
+    const payoutT=share*T.frac*st.tamt;
+    // sell-back abort sim (tokOut saja) + sell total (tokOut+payoutT) via override saldo token
+    const sellAbort=await simulate([
+      {from:W659,to:ROUTER,input:buyData(T,1n),value:"0x"+ethIn.toString(16)},
+      {from:W659,to:T.tok,input:cd(SEL.approve,ROUTER,2n**256n-1n)},
+      {from:W659,to:ROUTER,input:sellData(T,BigInt(Math.floor(tokOut*1e18)),1n)}
+    ]);
+    let maxLoss=null;
+    if(sellAbort[2].status==="0x1")maxLoss=T.usd-Number(U(sellAbort[2].returnData))/1e18*S.ethusd;
+    const totalAmt=BigInt(Math.floor((tokOut+payoutT)*1e18));
+    const sellTot=await simulate([
+      {from:W659,to:ROUTER,input:buyData(T,1n),value:"0x"+ethIn.toString(16)},
+      {from:W659,to:T.tok,input:cd(SEL.approve,ROUTER,2n**256n-1n)},
+      {from:W659,to:ROUTER,input:sellData(T,totalAmt,1n)}
+    ]);
+    let net=null;
+    if(sellTot[2].status==="0x1")net=payoutQ+Number(U(sellTot[2].returnData))/1e18*S.ethusd-T.usd;
+    simBuy[name]={ok:true,tokOut,share,net,maxLoss,ethIn,minOut:BigInt(Math.floor(tokOut*1e18*0.98)),gas:parseInt(res[0].gasUsed,16)};
+    log("sim BUY "+name+" LOLOS: tokOut "+fmt(tokOut,0)+", share "+fmt(share*100,1)+"%, net disperse "+(net!==null?"+$"+fmt(net,2):"?")+", maxLoss "+(maxLoss!==null?"−$"+fmt(maxLoss,2):"?")+", gas "+simBuy[name].gas);
+  }catch(e){ simBuy[name]={ok:false,err:e.message}; log("sim BUY "+name+" GAGAL: "+e.message); }
+  render();
+}
+async function runSimSell(name){
+  const T=TOKENS[name], st=S.toks[name];
+  try{
+    const res=await simulate([
+      {from:W659,to:T.tok,input:cd(SEL.approve,ROUTER,st.bal)},
+      {from:W659,to:ROUTER,input:sellData(T,st.bal,1n)}
+    ]);
+    if(res[1].status!=="0x1")throw new Error("sell revert: "+JSON.stringify(res[1].error||res[1].returnData).slice(0,160));
+    const out=U(res[1].returnData);
+    simSell[name]={ok:true,out,minOut:(out*98n)/100n,gas:parseInt(res[1].gasUsed,16)};
+    log("sim SELL "+name+" LOLOS: out "+ethf(out)+" (±$"+fmt(Number(out)/1e18*S.ethusd,2)+"), gas "+simSell[name].gas);
+  }catch(e){ simSell[name]={ok:false,err:e.message}; log("sim SELL "+name+" GAGAL: "+e.message); }
+  render();
+}
+
+function render(){
+  if(!S)return;
+  const need=fundingNeed();
+  const short=need!==null&&S.ethBal!==null&&S.ethBal<need;
+  document.getElementById("panel").innerHTML=
+    "<table>"+
+    "<tr><td>659a ETH RH</td><td class='r'>"+ethf(S.ethBal)+(S.ethusd?(" (±$"+fmt(Number(S.ethBal)/1e18*S.ethusd,2)+")"):"")+"</td></tr>"+
+    "<tr><td>kebutuhan total (2 buy + gas tes + buffer)</td><td class='r'>"+(need!==null?ethf(need):"—")+"</td></tr>"+
+    (short?"<tr><td><b>kekurangan</b></td><td class='r'><b>"+ethf(need-S.ethBal)+" (±$"+fmt(Number(need-S.ethBal)/1e18*S.ethusd,2)+")</b></td></tr>":"")+
+    "<tr><td>ETH/USD live</td><td class='r'>$"+fmt(S.ethusd,2)+"</td></tr>"+
+    "<tr><td>block</td><td class='r'>"+S.head+"</td></tr></table>"+
+    (short?"<div class='risk'><b>FUNDING KURANG:</b> top-up <b>"+ethf(need-S.ethBal)+"</b> ke 659a RH dulu (saldo sekarang "+ethf(S.ethBal)+"). Buy terblokir otomatis sampai saldo cukup.</div>":"");
+  let posTxt="";
+  if(S.distNonce!==null&&S.distNonce>4111)posTxt="<span class='badge ok'>OPERATOR BERGERAK</span> nonce "+S.distNonce+" — watch akan memverifikasi Dispersed membayar; jangan sell sebelum payout masuk.";
+  else if(gasSent)posTxt="<span class='badge warnb'>GAS TES TERKIRIM — MENUNGGU REAKSI</span> nonce masih 4111. Watch 5 menit memantau nonce/Harvested/Dispersed.";
+  else if(bought("PIMP")&&bought("CASHDOG"))posTxt="<span class='badge ok'>POSISI SIAP</span> kedua buy landed — langkah KIRIM GAS terbuka.";
+  else posTxt="<span class='badge mut'>OPERATOR MATI</span> nonce 4111, ETH distributor "+ethf(S.distEth)+". Ikuti langkah di bawah.";
+  document.getElementById("pos").innerHTML=posTxt+
+    "<table><tr><td>distributor nonce / ETH</td><td class='r'>"+S.distNonce+" / "+ethf(S.distEth)+"</td></tr>"+
+    "<tr><td>pot PIMP (live)</td><td class='r'>$"+fmt(S.toks.PIMP.pot,2)+"</td></tr>"+
+    "<tr><td>pot CASHDOG (live)</td><td class='r'>$"+fmt(S.toks.CASHDOG.pot,2)+"</td></tr>"+
+    "<tr><td>659a PIMP / HOOKR</td><td class='r'>"+tokf(S.toks.PIMP.bal)+" / "+tokf(S.toks.PIMP.qbal)+"</td></tr>"+
+    "<tr><td>659a CASHDOG / CASHCAT</td><td class='r'>"+tokf(S.toks.CASHDOG.bal)+" / "+tokf(S.toks.CASHDOG.qbal)+"</td></tr></table>";
+  renderSteps();
+}
+function renderSteps(){
+  const names=["PIMP","CASHDOG"];
+  let h="";
+  // Step 0 funding
+  const need=fundingNeed();
+  const fundOk=need!==null&&S.ethBal!==null&&S.ethBal>=need;
+  h+="<div class='step "+(fundOk?"done":"active")+"'><b>0 · Funding 659a RH</b> <span class='badge "+(fundOk?"ok":"warnb")+"'>"+(fundOk?"CUKUP":"KURANG")+"</span>"+
+     "<div class='small'>Saldo "+ethf(S.ethBal)+" · perlu "+(need!==null?ethf(need):"—")+" (PIMP $10 + CASHDOG $5 + gas tes 0,00065 ETH + buffer 0,0003)."+(fundOk?"":" Top-up <b>"+ethf(need-S.ethBal)+"</b> ke 659a dulu.")+"</div></div>";
+  names.forEach((name,idx)=>{
+    const T=TOKENS[name], st=S.toks[name], done=bought(name), g=guards(name);
+    h+="<div class='step "+(done?"done":(idx===0||bought(names[0])?"active":"locked"))+"'><b>"+(idx+1)+" · BUY "+name+" $"+T.usd+"</b> <span class='badge "+(done?"ok":"mut")+"'>"+(done?"SELESAI":"")+"</span>"+
+       "<div class='small'>"+g.map(x=>(x[1]?"✅ ":"⛔ ")+x[0]+" <span class='num'>("+x[2]+")</span>").join("<br>")+"</div>"+
+       "<button class='smallbtn' id='bSim"+name+"' "+(busy||done?"disabled":"")+">SIM BUY "+name+" (live)</button>"+
+       "<button id='bBuy"+name+"' class='green' "+(buyReady(name)&&account&&!busy?"":"disabled")+">BUY "+name+" — tap di Rabby</button></div>";
+  });
+  // Step 3 gas
+  const bothBought=bought("PIMP")&&bought("CASHDOG");
+  const distAlready=S.distEth!==null&&S.distEth>10000000000000000n;
+  h+="<div class='step "+(gasSent?"done":(bothBought?"active":"locked"))+"'><b>3 · KIRIM GAS TES 0,00065 ETH</b> <span class='badge "+(gasSent?"ok":(bothBought?"warnb":"mut"))+"'>"+(gasSent?"TERKIRIM":(bothBought?"TERBUKA":"TERKUNCI"))+"</span>"+
+     "<div class='small'>Tujuan: <span class='num'>"+DIST+"</span> · jumlah persis <b>0,00065 ETH</b> (±$"+fmt(0.00065*(S.ethusd||0),2)+").<br>"+
+     (gasSent?"Gas sudah terkirim/terdeteksi (ETH distributor "+ethf(S.distEth)+"). Pantau status di atas; watch 5 menit berjalan.":
+       bothBought?("<span class='badge warnb'>RISIKO</span> Bila bot harvest tanpa disperse, pot terkunci di EOA. Posisi tetap bisa sell-back. Tap hanya bila siap dengan risiko itu."+(distAlready?" <b>ETH distributor sudah &gt;0,01 — seseorang sudah top-up; jangan kirim lagi.</b>":"")):
+       "Terbuka hanya sesudah BUY PIMP + BUY CASHDOG landed terverifikasi saldo token.")+"</div>"+
+     "<button id='bGas' class='warn' "+(bothBought&&!gasSent&&!distAlready&&account&&!busy?"":"disabled")+">KIRIM GAS 0,00065 ETH — tap di Rabby</button></div>";
+  // Step 4 status note
+  h+="<div class='step "+(gasSent?"active":"locked")+"'><b>4 · Pantau reaksi operator</b><div class='small'>Panel status refresh 30 dtk. Watch 5 menit: nonce bergerak / Harvested / Dispersed → ping. Harvested tanpa Dispersed &gt;2 jam = alarm. Dispersed mendarat → payout masuk 659a (cek saldo HOOKR/CASHCAT + token naik), lalu SELL-BACK.</div></div>";
+  // Step 5 sell-backs
+  names.forEach((name)=>{
+    const T=TOKENS[name], st=S.toks[name], has=st.bal!==null&&st.bal>0n, sim=simSell[name];
+    h+="<div class='step "+(has?"active":"locked")+"'><b>5 · SELL-BACK "+name+"</b> <span class='badge mut'>"+(has?tokf(st.bal)+" tok":"tidak ada posisi")+"</span>"+
+       "<div class='small'>"+(sim?(sim.ok?("sim out "+ethf(sim.out)+" (±$"+fmt(Number(sim.out)/1e18*S.ethusd,2)+")"):"sim gagal: "+sim.err):"abort/exit — sim dulu sebelum tap")+"</div>"+
+       "<button class='smallbtn' id='bSimSell"+name+"' "+(busy||!has?"disabled":"")+">SIM SELL "+name+"</button>"+
+       "<button id='bSell"+name+"' class='danger' "+(has&&sim&&sim.ok&&account&&!busy?"":"disabled")+">SELL-BACK "+name+" — tap di Rabby</button></div>";
+  });
+  document.getElementById("steps").innerHTML=h;
+  const bind=(id,fn)=>{const el=document.getElementById(id);if(el)el.onclick=fn;};
+  bind("bSimPIMP",()=>runSimBuy("PIMP")); bind("bBuyPIMP",()=>doBuy("PIMP"));
+  bind("bSimCASHDOG",()=>runSimBuy("CASHDOG")); bind("bBuyCASHDOG",()=>doBuy("CASHDOG"));
+  bind("bGas",doGas);
+  bind("bSimSellPIMP",()=>runSimSell("PIMP")); bind("bSellPIMP",()=>doSell("PIMP"));
+  bind("bSimSellCASHDOG",()=>runSimSell("CASHDOG")); bind("bSellCASHDOG",()=>doSell("CASHDOG"));
+}
+
+async function sendTx(tx,label){
+  if(busy)throw new Error("tx lain sedang berjalan");
+  busy=true; renderSteps();
+  try{
+    let gas;
+    try{ gas=await window.ethereum.request({method:"eth_estimateGas",params:[tx]}); }
+    catch(e){ throw new Error("estimateGas revert: "+(e.message||e)); }
+    const gasN=BigInt(gas);
+    document.getElementById("preflight").textContent=label+": estimateGas "+gasN.toString()+" — konfirmasi di Rabby…";
+    log(label+" estimateGas "+gasN.toString());
+    const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[Object.assign({},tx,{gas:"0x"+((gasN*130n)/100n).toString(16)})]});
+    log(label+" tx "+hash);
+    for(let i=0;i<120;i++){
+      const rc=await rpc("eth_getTransactionReceipt",[hash]).catch(()=>null);
+      if(rc){ if(rc.status==="0x1"){log(label+" LANDED block "+parseInt(rc.blockNumber,16));} else {throw new Error(label+" REVERT on-chain "+hash);} break; }
+      await new Promise(r=>setTimeout(r,2000));
+      if(i===119)throw new Error(label+" receipt timeout — cek explorer");
+    }
+    return hash;
+  } finally { busy=false; await refresh(); }
+}
+async function doBuy(name){
+  const T=TOKENS[name];
+  try{
+    if(!simBuy[name]||!simBuy[name].ok)await runSimBuy(name);
+    if(!buyReady(name)){log("BUY "+name+" terblokir guard — lihat langkah");return;}
+    const sim=simBuy[name];
+    await sendTx({from:account,to:ROUTER,data:buyData(T,sim.minOut),value:"0x"+sim.ethIn.toString(16)},"BUY "+name);
+    simBuy[name]=null;
+  }catch(e){ log("buy "+name+" gagal: "+e.message); }
+}
+async function doGas(){
+  try{
+    if(!(bought("PIMP")&&bought("CASHDOG"))){log("gas terblokir: kedua buy belum landed");return;}
+    await sendTx({from:account,to:DIST,value:"0x"+GAS_TEST_WEI.toString(16)},"KIRIM GAS TES");
+    gasSent=true; render();
+  }catch(e){ log("kirim gas gagal: "+e.message); }
+}
+async function ensureApprove(name,amount){
+  const T=TOKENS[name];
+  const allow=U(await rpc("eth_call",[{to:T.tok,data:cd(SEL.allow,W659,ROUTER)},"latest"]));
+  if(allow!==null&&allow>=amount){log("SELL "+name+" allowance cukup");return;}
+  await sendTx({from:account,to:T.tok,data:cd(SEL.approve,ROUTER,amount)},"SELL "+name+" APPROVE");
+}
+async function doSell(name){
+  const T=TOKENS[name];
+  try{
+    if(!simSell[name]||!simSell[name].ok)await runSimSell(name);
+    if(!simSell[name]||!simSell[name].ok)return;
+    const bal=S.toks[name].bal;
+    await ensureApprove(name,bal);
+    await sendTx({from:account,to:ROUTER,data:sellData(T,bal,simSell[name].minOut)},"SELL-BACK "+name);
+    simSell[name]=null;
+  }catch(e){ log("sell "+name+" gagal: "+e.message); }
+}
+
+async function connect(){
+  if(!window.ethereum){log("window.ethereum tidak ada — buka di browser Rabby");return;}
+  try{
+    const accs=await window.ethereum.request({method:"eth_requestAccounts"});
+    account=accs[0].toLowerCase();
+    const cid=await window.ethereum.request({method:"eth_chainId"});
+    if(parseInt(cid,16)!==CHAIN_ID){
+      try{ await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN_HEX}]}); }
+      catch(e){
+        await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:CHAIN_HEX,chainName:"Robinhood",nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},rpcUrls:["https://rpc.mainnet.chain.robinhood.com"]}]});
+      }
+    }
+    document.getElementById("connInfo").textContent="terhubung: "+account+(account===W659?" ✓ 659a":" ⚠ BUKAN 659a — ganti akun di Rabby!");
+    log("connect "+account);
+    render();
+    if(S&&!bought("PIMP"))runSimBuy("PIMP");
+    if(S&&!bought("CASHDOG"))runSimBuy("CASHDOG");
+  }catch(e){ log("connect gagal: "+e.message); }
+}
+document.getElementById("btnConnect").onclick=connect;
+document.getElementById("btnRefresh").onclick=async()=>{await refresh();};
+refresh().then(()=>{ if(S){ if(!bought("PIMP"))runSimBuy("PIMP"); if(!bought("CASHDOG"))runSimBuy("CASHDOG"); } });
+setInterval(()=>{ if(!busy)refresh(); },30000);
+</script></body></html>
