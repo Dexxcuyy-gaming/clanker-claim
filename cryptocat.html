@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CRYPTOCAT — buy Pons (Robinhood)</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b0f14;color:#e6edf3;margin:0;padding:14px}
+.card{background:#131a22;border:1px solid #243140;border-radius:12px;padding:16px;margin:12px auto;max-width:640px}
+h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:4px 0 10px}
+.small{font-size:13px;color:#9db2c6;line-height:1.55}.num{font-family:ui-monospace,monospace;word-break:break-all}
+button{display:block;width:100%;padding:18px;margin:8px 0;font-size:17px;font-weight:700;border:0;border-radius:10px;background:#1f6feb;color:#fff;cursor:pointer}
+button:disabled{background:#33404f;color:#7d8ea1;cursor:not-allowed}
+button.danger{background:#b62324}button.green{background:#1a7f37}button.warn{background:#9e6a03}
+button.smallbtn{padding:12px;font-size:14px}
+.step{border:1px solid #243140;border-radius:10px;padding:10px;margin:8px 0}
+.step.active{border-color:#1f6feb;background:#12233a}
+.step.done{opacity:.55}.step.locked{opacity:.45}
+.badge{display:inline-block;padding:2px 8px;border-radius:8px;font-size:12px;font-weight:700}
+.ok{background:#1a7f37;color:#fff}.bad{background:#b62324;color:#fff}.warnb{background:#9e6a03;color:#fff}.mut{background:#33404f;color:#c9d6e3}
+#log{background:#05080b;border:1px solid #243140;border-radius:8px;padding:10px;height:230px;overflow:auto;font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap}
+table{width:100%;border-collapse:collapse;font-size:13px}td{padding:3px 0}td.r{text-align:right;font-family:ui-monospace,monospace}
+.risk{border:1px solid #9e6a03;background:#2a2007;border-radius:8px;padding:8px;margin:6px 0}
+</style></head><body>
+<div class="card">
+<h1>CRYPTOCAT — buy Pons</h1>
+<div class="small">Wallet wajib: <b>659a</b> <span class="num">0x659a2192F2DB507C5dEd4a859566699b64846E62</span> (Rabby) · Chain <b>Robinhood (4663)</b>.<br>
+Token <span class="num">0x3c56784d1334b4102d30246c10878ed7526c36bc</span> · Distributor <span class="num">0x8f0021eba26907870a3c33d2576ca21fcd9afb9e</span> · Curve <span class="num">0xb8e02cb693796ac1be0c154da2baea09002238a8</span> · Quote CBBTC <span class="num">0xCEC185eB182c47d1bA1EFc84e6959e18cd620Be4</span> · SwapRouter02 <span class="num">0xcaf681a66d020601342297493863e78c959e5cb2</span>.<br>
+Mekanik: fee holder Pons di-push per epoch (snapshot balance×time dari launch sampai publish, gate ≥1M token). Epoch0 <b>belum publish</b> — buy sekarang = masuk snapshot epoch0. <b>Jangan sell sebelum epoch publish + payout push mendarat</b> (sell duluan = share hangus).</div>
+<div class="risk small">⚠ <b>Risiko publisher-only:</b> payout hanya jalan bila keeper Pons publish epoch0. Preseden epoch dormant lain publish di umur 64–70 jam; epoch0 ini sudah ±45 jam. Tidak tergaransi. Abort: epoch belum publish s/d <b>Rabu 23 Des 2026 17:00 WIB</b> atau rival ≥20M token → SELL-BACK (max loss ±$1,0 sizing $50).</div>
+<div id="panel" class="small" style="margin-top:10px">memuat data live…</div>
+<button id="btnConnect">CONNECT 659a (Rabby)</button>
+<button id="btnRefresh" class="smallbtn">Refresh data live</button>
+<div id="connInfo" class="small num"></div>
+</div>
+
+<div class="card"><h2>Status epoch &amp; posisi (live)</h2><div id="pos" class="small">memuat…</div></div>
+
+<div class="card"><h2>Langkah (satu aksi aktif)</h2><div id="steps"></div>
+<div id="preflight" class="small num" style="margin-top:8px"></div></div>
+
+<div class="card"><h2>Stop rule</h2><div class="small">
+• <b>Epoch0 publish (epochCount ≥1)</b> → payout push menyusul ke holder snapshot. Tahan posisi sampai CBBTC payout terverifikasi masuk ke 659a, baru SELL-BACK.<br>
+• <b>Belum publish s/d Rabu 23 Des 17:00 WIB</b> → SELL-BACK (abort).<br>
+• <b>Rival ≥20M token</b> → SELL-BACK (abort).<br>
+• <b>Epoch publish SEBELUM buy lu masuk</b> → buy terblokir otomatis (capture epoch0 = $0).<br>
+• Payout sudah mendarat → SELL-BACK token + swap CBBTC→ETH di halaman ini.</div></div>
+
+<div class="card"><h2>Log</h2><div id="log"></div></div>
+
+<script>
+const RPCS=["https://rpc.mainnet.chain.robinhood.com","https://robinhood.drpc.org"];
+const CHAIN_ID=4663, CHAIN_HEX="0x1237";
+const W659="0x659a2192f2db507c5ded4a859566699b64846e62";
+const TOK="0x3c56784d1334b4102d30246c10878ed7526c36bc";
+const DIST="0x8f0021eba26907870a3c33d2576ca21fcd9afb9e";
+const CURVE="0xb8e02cb693796ac1be0c154da2baea09002238a8";
+const CBBTC="0xcec185eb182c47d1ba1efc84e6959e18cd620be4";
+const RIVAL="0x5d9e07998994843f15b48493dc7650e09e02f1ad";
+const SR="0xcaf681a66d020601342297493863e78c959e5cb2";
+const WETH="0x0bd7d308f8e1639fab988df18a8011f41eacad73";
+const POOL="0x934e60d1c6c34242b92159a5bcc710fafa50ad87";
+const WETHUSDG="0x69bfaf19c9f377bb306a89aed9f6b07e2c1a8d9a";
+const SEL={bal:"70a08231",allow:"dd62ed3e",approve:"095ea7b3",epochCount:"829965cc",unalloc:"2a29f60e",harvest:"4641257d",qfb:"ed479c47",reserves:"0902f1ac",buyCurve:"59a87bc1",sellCurve:"d04c6983",eis:"04e45aaf",mc:"ac9650d8",uw:"49404b7c",slot0:"3850c7bd"};
+const TW_BASE_BLOCK=142521871, TW_RIVAL_BASE=2285000, TW_OTHERS_BASE=62477, BPD=712983, RIVAL_BAL_BASE=2284929.29, OTHERS_BAL=62546.15;
+const SIZES={"50":{usd:50,expTok:21912819},"5M":{usd:11.10,expTok:4949253}};
+function W(n){let v=BigInt(n);if(v<0n)v+=1n<<256n;return v.toString(16).padStart(64,"0");}
+function WA(a){if(typeof a!=="string"||!/^0x[0-9a-fA-F]{40}$/.test(a))throw new Error("alamat tidak valid: "+a);return a.toLowerCase().replace("0x","").padStart(64,"0");}
+function cd(sel){let d=sel;for(let i=1;i<arguments.length;i++){const a=arguments[i];if(typeof a==="string"&&a.length===42)d+=WA(a);else if(typeof a==="string")d+=a;else d+=W(a);}return "0x"+d;}
+function eis(tin,tout,fee,recip,amt,minout){return "0x"+SEL.eis+WA(tin)+WA(tout)+W(fee)+WA(recip)+W(amt)+W(minout)+W(0);}
+function encBytesList(items){
+  let heads="",tails="",off=32*items.length;
+  for(const it of items){const b=it.slice(2);const pad=(64-b.length%64)%64;heads+=W(off);tails+=W(b.length/2)+b+"0".repeat(pad);off+=32+b.length/2+pad/2;}
+  return W(32)+W(items.length)+heads+tails;
+}
+function swapSellData(amt,minEth){
+  const a=eis(CBBTC,WETH,500,SR,amt,1n);
+  const b="0x"+SEL.uw+W(1n)+WA(W659);
+  return "0x"+SEL.mc+encBytesList([a,b]);
+}
+function fmt(n,d){if(n===null||n===undefined||isNaN(n))return "—";return Number(n).toLocaleString("id-ID",{minimumFractionDigits:d,maximumFractionDigits:d});}
+function ethf(wei){return fmt(Number(wei)/1e18,6)+" ETH";}
+function log(m){const el=document.getElementById("log");el.textContent+="\n"+new Date().toLocaleTimeString("id-ID")+" "+m;el.scrollTop=el.scrollHeight;}
+let S=null, account=null, busy=false, rpcIdx=0, refreshing=false;
+let sims={}, simSell=null;
+
+async function rpc(method,params){
+  let last=null;
+  for(let k=0;k<RPCS.length;k++){
+    const u=RPCS[(rpcIdx+k)%RPCS.length];
+    try{
+      const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+      const j=await r.json();
+      if(j.result!==undefined){rpcIdx=(rpcIdx+k)%RPCS.length;return j.result;}
+      if(j.error){last=j.error;if(j.error.code===3||/revert/i.test(j.error.message||""))throw new Error("REVERT: "+(j.error.data||j.error.message||""));}
+    }catch(e){last=e;if(String(e.message||e).startsWith("REVERT"))throw e;}
+  }
+  throw new Error("RPC gagal: "+(last&&last.message?last.message:last));
+}
+async function batchRpc(calls){
+  const payload=calls.map((c,i)=>({jsonrpc:"2.0",id:i,method:c[0],params:c[1]}));
+  for(let k=0;k<RPCS.length;k++){
+    const u=RPCS[(rpcIdx+k)%RPCS.length];
+    try{
+      const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+      const j=await r.json();
+      if(Array.isArray(j)&&j.length===calls.length){rpcIdx=(rpcIdx+k)%RPCS.length;const by={};j.forEach(x=>by[x.id]=x);return calls.map((c,i)=>by[i]&&by[i].result!==undefined?by[i].result:null);}
+    }catch(e){}
+  }
+  return calls.map(()=>null);
+}
+function U(x){if(x===null||x===undefined)return null;if(x==="0x")return 0n;return BigInt(x);}
+function words(x){if(!x||x==="0x")return[];const h=x.slice(2);const o=[];for(let i=0;i+64<=h.length;i+=64)o.push(BigInt("0x"+h.slice(i,i+64)));return o;}
+async function simulate(calls){
+  const sim={blockStateCalls:[{calls}],validation:false,traceTransfers:false};
+  let last=null;
+  for(const u of RPCS){
+    try{
+      const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_simulateV1",params:[sim,"latest"]})});
+      const j=await r.json();
+      if(j.result)return j.result[0].calls;
+      last=j.error;
+    }catch(e){last=e;}
+  }
+  throw new Error("simulateV1 gagal: "+JSON.stringify(last||"").slice(0,200));
+}
+
+async function refresh(){
+  if(refreshing)return; refreshing=true;
+  try{
+    const calls=[
+      ["eth_blockNumber",[]],
+      ["eth_getBalance",[W659,"latest"]],
+      ["eth_call",[{to:DIST,data:cd(SEL.epochCount)},"latest"]],
+      ["eth_call",[{to:DIST,data:"0x"+SEL.unalloc},"latest"]],
+      ["eth_call",[{to:CURVE,data:"0x"+SEL.qfb},"latest"]],
+      ["eth_call",[{to:CURVE,data:"0x"+SEL.reserves},"latest"]],
+      ["eth_call",[{to:TOK,data:cd(SEL.bal,RIVAL)},"latest"]],
+      ["eth_call",[{to:TOK,data:cd(SEL.bal,W659)},"latest"]],
+      ["eth_call",[{to:CBBTC,data:cd(SEL.bal,W659)},"latest"]],
+      ["eth_call",[{to:WETHUSDG,data:cd(SEL.slot0)},"latest"]],
+      ["eth_call",[{to:POOL,data:cd(SEL.slot0)},"latest"]]
+    ];
+    const r=await batchRpc(calls);
+    const slot=words(r[9]); const ethusd=slot.length?(Number(slot[0])/2**96)**2*1e12:null;
+    const sq=words(r[10]); let btcusd=null;
+    if(sq.length&&ethusd){ const cbbtcPerWeth=(Number(sq[0])/2**96)**2*1e10; btcusd=ethusd/cbbtcPerWeth; }
+    const res=words(r[5]);
+    S={head:r[0]?parseInt(r[0],16):null,ethBal:U(r[1]),epoch:U(r[2]),unalloc:U(r[3]),qfb:U(r[4]),
+       qr:res.length?res[0]:null,tr:res.length?res[1]:null,
+       rivalBal:U(r[6]),tokBal:U(r[7]),cbbtcBal:U(r[8]),ethusd,btcusd,ts:Date.now()};
+    render();
+  }catch(e){log("refresh gagal: "+e.message);}
+  refreshing=false;
+}
+function potUsd(){ if(!S||S.unalloc===null||!S.btcusd)return null; return Number(S.unalloc)/1e8*S.btcusd; }
+function twNow(){
+  if(!S||S.head===null)return null;
+  const dd=(S.head-TW_BASE_BLOCK)/BPD;
+  const rivalBal=S.rivalBal!==null?Number(S.rivalBal)/1e18:RIVAL_BAL_BASE;
+  return {rival:TW_RIVAL_BASE+rivalBal*dd, others:TW_OTHERS_BASE+OTHERS_BAL*dd, dd};
+}
+function captureEst(tokOut,hours){
+  const tw=twNow(); if(!tw)return null;
+  const d=hours/24;
+  const rivalBal=S.rivalBal!==null?Number(S.rivalBal)/1e18:RIVAL_BAL_BASE;
+  const ours=tokOut*d, rival=tw.rival+rivalBal*d, others=tw.others+OTHERS_BAL*d;
+  const share=ours/(ours+rival+others);
+  const pot=potUsd(); if(pot===null)return {share};
+  return {share,capture:share*pot};
+}
+function guards(sizeKey){
+  const Z2=SIZES[sizeKey], sim=sims[sizeKey];
+  const g=[];
+  g.push(["epoch0 belum publish (epochCount=0)", S.epoch===0n, "epochCount "+(S.epoch===null?"—":S.epoch.toString())+(S.epoch!==null&&S.epoch>0n?" — SUDAH PUBLISH, buy dibatalkan":"")]);
+  const rival=S.rivalBal!==null?Number(S.rivalBal)/1e18:null;
+  g.push(["rival < 20M token", rival!==null&&rival<20000000, rival!==null?fmt(rival,0)+" token":"—"]);
+  g.push(["pot ≥ $25", potUsd()!==null&&potUsd()>=25, potUsd()!==null?("$"+fmt(potUsd(),2)):"—"]);
+  g.push(["sim buy lolos", !!(sim&&sim.ok), sim?(sim.ok?("tokOut "+fmt(sim.tokOut,0)+", share24j "+fmt(sim.share24*100,1)+"%, net24j +$"+fmt(sim.net24,2)+", maxLoss −$"+fmt(sim.maxLoss,2)):"gagal: "+sim.err):"belum di-sim"]);
+  if(sim&&sim.ok){
+    g.push(["tokOut ≥ 90% ekspektasi", sim.tokOut>=Z2.expTok*0.9, fmt(sim.tokOut,0)+" vs "+fmt(Z2.expTok,0)]);
+    g.push(["net24j ≥ $10", sim.net24>=10, "+$"+fmt(sim.net24,2)]);
+  }
+  const need=sim&&sim.ok?sim.ethIn+600000000000000n:null;
+  g.push(["saldo ETH cukup (swap + gas)", need!==null&&S.ethBal!==null&&S.ethBal>=need, ethf(S.ethBal)+" vs perlu "+(need!==null?ethf(need):"—")]);
+  return g;
+}
+function buyReady(k){ return S&&S.tokBal===0n&&guards(k).every(g=>g[1]); }
+function bought(){ return S&&S.tokBal!==null&&S.tokBal>=1000000n*10n**18n; }
+
+async function runSim(sizeKey){
+  sims[sizeKey]=null; render();
+  const Z2=SIZES[sizeKey];
+  try{
+    if(!S.btcusd||!S.ethusd)throw new Error("harga live belum terbaca");
+    const ethIn=BigInt(Math.floor(Z2.usd/S.ethusd*1e18));
+    const res=await simulate([
+      {from:W659,to:DIST,input:"0x"+SEL.harvest},
+      {from:W659,to:SR,input:eis(WETH,CBBTC,500,W659,ethIn,1n),value:"0x"+ethIn.toString(16)},
+      {from:W659,to:CBBTC,input:cd(SEL.bal,W659)}
+    ]);
+    if(res[1].status!=="0x1")throw new Error("swap ETH→CBBTC revert: "+JSON.stringify(res[1].error||res[1].returnData).slice(0,160));
+    const cbbtcOut=U(res[2].returnData);
+    const res2=await simulate([
+      {from:W659,to:SR,input:eis(WETH,CBBTC,500,W659,ethIn,1n),value:"0x"+ethIn.toString(16)},
+      {from:W659,to:CBBTC,input:cd(SEL.approve,CURVE,cbbtcOut)},
+      {from:W659,to:CURVE,input:"0x"+SEL.buyCurve+W(cbbtcOut)+W(1n)+WA(W659)},
+      {from:W659,to:TOK,input:cd(SEL.bal,W659)}
+    ]);
+    if(res2[2].status!=="0x1")throw new Error("curve buy revert: "+JSON.stringify(res2[2].error||res2[2].returnData).slice(0,160));
+    const tokRaw=U(res2[3].returnData); const tokOut=Number(tokRaw)/1e18;
+    const res3=await simulate([
+      {from:W659,to:SR,input:eis(WETH,CBBTC,500,W659,ethIn,1n),value:"0x"+ethIn.toString(16)},
+      {from:W659,to:CBBTC,input:cd(SEL.approve,CURVE,cbbtcOut)},
+      {from:W659,to:CURVE,input:"0x"+SEL.buyCurve+W(cbbtcOut)+W(1n)+WA(W659)},
+      {from:W659,to:TOK,input:cd(SEL.approve,CURVE,tokRaw)},
+      {from:W659,to:CURVE,input:"0x"+SEL.sellCurve+W(tokRaw)+W(1n)+WA(W659)},
+      {from:W659,to:CBBTC,input:cd(SEL.bal,W659)}
+    ]);
+    let maxLoss=null;
+    if(res3[4].status==="0x1"){
+      const cbbtcBack=U(res3[5].returnData);
+      const res4=await simulate([
+        {from:W659,to:SR,input:eis(WETH,CBBTC,500,W659,ethIn,1n),value:"0x"+ethIn.toString(16)},
+        {from:W659,to:CBBTC,input:cd(SEL.approve,CURVE,cbbtcOut)},
+        {from:W659,to:CURVE,input:"0x"+SEL.buyCurve+W(cbbtcOut)+W(1n)+WA(W659)},
+        {from:W659,to:TOK,input:cd(SEL.approve,CURVE,tokRaw)},
+        {from:W659,to:CURVE,input:"0x"+SEL.sellCurve+W(tokRaw)+W(1n)+WA(W659)},
+        {from:W659,to:CBBTC,input:cd(SEL.approve,SR,cbbtcBack)},
+        {from:W659,to:SR,input:swapSellData(cbbtcBack,1n)}
+      ]);
+      if(res4[6].status==="0x1"){
+        const w=words(res4[6].returnData);
+        // multicall return: bytes[] -> [offset,len,off0,off1,len0,amountOut,...]
+        const ethOut=w.length>=6?w[5]:null;
+        if(ethOut!==null)maxLoss=Z2.usd-Number(ethOut)/1e18*S.ethusd;
+      }
+    }
+    const c6=captureEst(tokOut,6), c24=captureEst(tokOut,24), c48=captureEst(tokOut,48);
+    const net24=(c24&&c24.capture!==undefined&&maxLoss!==null)?c24.capture-maxLoss:null;
+    sims[sizeKey]={ok:true,tokOut,cbbtcOut,ethIn,share24:c24?c24.share:0,cap6:c6?c6.capture:null,cap24:c24?c24.capture:null,cap48:c48?c48.capture:null,net24,maxLoss,minTokOut:(tokRaw*98n)/100n,minCbbtc:(cbbtcOut*98n)/100n};
+    log("sim "+sizeKey+" LOLOS: tokOut "+fmt(tokOut,0)+", capture 6j/24j/48j $"+fmt(sims[sizeKey].cap6,2)+"/$"+fmt(sims[sizeKey].cap24,2)+"/$"+fmt(sims[sizeKey].cap48,2)+", net24j "+(net24!==null?"+$"+fmt(net24,2):"?")+", maxLoss "+(maxLoss!==null?"−$"+fmt(maxLoss,2):"?"));
+  }catch(e){ sims[sizeKey]={ok:false,err:e.message}; log("sim "+sizeKey+" GAGAL: "+e.message); }
+  render();
+}
+async function runSimSell(){
+  try{
+    const bal=S.tokBal;
+    const res=await simulate([
+      {from:W659,to:TOK,input:cd(SEL.approve,CURVE,bal)},
+      {from:W659,to:CURVE,input:"0x"+SEL.sellCurve+W(bal)+W(1n)+WA(W659)},
+      {from:W659,to:CBBTC,input:cd(SEL.bal,W659)}
+    ]);
+    if(res[1].status!=="0x1")throw new Error("curve sell revert: "+JSON.stringify(res[1].error||res[1].returnData).slice(0,160));
+    const cbbtcOut=U(res[2].returnData);
+    const res2=await simulate([
+      {from:W659,to:TOK,input:cd(SEL.approve,CURVE,bal)},
+      {from:W659,to:CURVE,input:"0x"+SEL.sellCurve+W(bal)+W(1n)+WA(W659)},
+      {from:W659,to:CBBTC,input:cd(SEL.approve,SR,cbbtcOut)},
+      {from:W659,to:SR,input:swapSellData(cbbtcOut,1n)}
+    ]);
+    if(res2[3].status!=="0x1")throw new Error("swap CBBTC→ETH revert: "+JSON.stringify(res2[3].error||res2[3].returnData).slice(0,160));
+    const w=words(res2[3].returnData); const ethOut=w.length>=6?w[5]:0n;
+    simSell={ok:true,cbbtcOut,ethOut,minCbbtc:(cbbtcOut*98n)/100n,minEth:(ethOut*98n)/100n};
+    log("sim SELL LOLOS: "+fmt(Number(bal)/1e18,0)+" tok → "+fmt(Number(cbbtcOut)/1e8,6)+" CBBTC → "+ethf(ethOut)+" (±$"+fmt(Number(ethOut)/1e18*S.ethusd,2)+")");
+  }catch(e){ simSell={ok:false,err:e.message}; log("sim SELL GAGAL: "+e.message); }
+  render();
+}
+
+function render(){
+  if(!S)return;
+  const rival=S.rivalBal!==null?Number(S.rivalBal)/1e18:null;
+  const ageH=(Date.now()/1000-1797613974)/3600;
+  document.getElementById("panel").innerHTML=
+    "<table>"+
+    "<tr><td>659a ETH RH</td><td class='r'>"+ethf(S.ethBal)+(S.ethusd?(" (±$"+fmt(Number(S.ethBal)/1e18*S.ethusd,2)+")"):"")+"</td></tr>"+
+    "<tr><td>659a CRYPTOCAT / CBBTC</td><td class='r'>"+fmt(Number(S.tokBal||0n)/1e18,0)+" / "+fmt(Number(S.cbbtcBal||0n)/1e8,6)+"</td></tr>"+
+    "<tr><td>ETH/USD · BTC/USD live</td><td class='r'>$"+fmt(S.ethusd,2)+" · $"+fmt(S.btcusd,0)+"</td></tr>"+
+    "<tr><td>block</td><td class='r'>"+S.head+"</td></tr></table>";
+  let posTxt="";
+  if(S.epoch!==null&&S.epoch>0n)posTxt="<span class='badge ok'>EPOCH PUBLISH</span> epochCount "+S.epoch.toString()+" — payout push menyusul; tahan sampai CBBTC masuk, lalu SELL-BACK.";
+  else if(bought())posTxt="<span class='badge ok'>POSISI MASUK</span> "+fmt(Number(S.tokBal)/1e18,0)+" CRYPTOCAT — tahan sampai publish+payout (abort Rabu 17:00).";
+  else posTxt="<span class='badge warnb'>EPOCH0 BELUM PUBLISH</span> umur ±"+fmt(ageH,1)+" jam (preseden publish 64–70 jam). Buy sekarang masuk snapshot.";
+  document.getElementById("pos").innerHTML=posTxt+
+    "<table><tr><td>epochCount</td><td class='r'>"+(S.epoch===null?"—":S.epoch.toString())+"</td></tr>"+
+    "<tr><td>pot epoch0 (unallocated)</td><td class='r'>"+fmt(Number(S.unalloc||0n)/1e8,6)+" CBBTC (±$"+fmt(potUsd(),2)+")</td></tr>"+
+    "<tr><td>quoteFeeBalance curve (harvestable ±70%)</td><td class='r'>"+fmt(Number(S.qfb||0n)/1e8,6)+" CBBTC</td></tr>"+
+    "<tr><td>rival eligible</td><td class='r'>"+fmt(rival,0)+" token</td></tr>"+
+    "<tr><td>curve reserves (quote/token)</td><td class='r'>"+fmt(Number(S.qr||0n)/1e8,6)+" / "+fmt(Number(S.tr||0n)/1e18,0)+"</td></tr></table>";
+  renderSteps();
+}
+function renderSteps(){
+  let h="";
+  const hasPos=bought();
+  const qfb=S.qfb||0n;
+  h+="<div class='step "+(hasPos?"done":"active")+"'><b>1 · HARVEST pot</b> <span class='badge mut'>permissionless</span>"+
+     "<div class='small'>Menarik fee curve ke distributor (quoteFeeBalance live "+fmt(Number(qfb)/1e8,6)+" CBBTC). Sekali tap, gas kecil. Boleh dilewati bila sudah 0.</div>"+
+     "<button id='bHarvest' "+(account&&!busy&&!hasPos?"":"disabled")+">HARVEST — tap di Rabby</button></div>";
+  ["50","5M"].forEach((k,idx)=>{
+    const Z2=SIZES[k], g=guards(k), sim=sims[k];
+    h+="<div class='step "+(hasPos?"done":(idx===0?"active":""))+"'><b>2"+(idx===0?"a":"b")+" · BUY "+(k==="50"?"$50":"5M token (±$11,10)")+"</b> <span class='badge "+(hasPos?"ok":"mut")+"'>"+(hasPos?"SELESAI":"")+"</span>"+
+       "<div class='small'>Urutan tap: swap ETH→CBBTC (SwapRouter02) → approve CBBTC → buy curve. "+
+       (sim&&sim.ok?("Sim: tokOut "+fmt(sim.tokOut,0)+", capture publish+6j/24j/48j $"+fmt(sim.cap6,2)+"/$"+fmt(sim.cap24,2)+"/$"+fmt(sim.cap48,2)+", net24j +$"+fmt(sim.net24,2)+", maxLoss −$"+fmt(sim.maxLoss,2)+"."):"")+"<br>"+
+       g.map(x=>(x[1]?"✅ ":"⛔ ")+x[0]+" <span class='num'>("+x[2]+")</span>").join("<br>")+"</div>"+
+       "<button class='smallbtn' id='bSim"+k+"' "+(busy||hasPos?"disabled":"")+">SIM BUY "+k+" (live)</button>"+
+       "<button id='bBuy"+k+"' class='green' "+(buyReady(k)&&account&&!busy?"":"disabled")+">BUY "+k+" — tap di Rabby</button></div>";
+  });
+  h+="<div class='step "+(hasPos?"active":"locked")+"'><b>3 · TAHAN sampai publish + payout</b><div class='small'>Watch per jam memantau epochCount + rival. Publish → payout push CBBTC ke 659a (cek saldo CBBTC naik). <b>Jangan sell sebelum payout mendarat.</b> Abort Rabu 23 Des 17:00 WIB / rival ≥20M.</div></div>";
+  const has=S.tokBal!==null&&S.tokBal>0n;
+  h+="<div class='step "+(has?"active":"locked")+"'><b>4 · SELL-BACK</b> <span class='badge mut'>"+(has?fmt(Number(S.tokBal)/1e18,0)+" tok":"tidak ada posisi")+"</span>"+
+     "<div class='small'>Urutan: approve token → sell curve (→CBBTC) → approve CBBTC → swap CBBTC→ETH (multicall+unwrap). "+
+     (simSell?(simSell.ok?("sim out "+ethf(simSell.ethOut)+" (±$"+fmt(Number(simSell.ethOut)/1e18*S.ethusd,2)+")"):"sim gagal: "+simSell.err):"sim dulu sebelum tap")+"</div>"+
+     "<button class='smallbtn' id='bSimSell' "+(busy||!has?"disabled":"")+">SIM SELL-BACK</button>"+
+     "<button id='bSell' class='danger' "+(has&&simSell&&simSell.ok&&account&&!busy?"":"disabled")+">SELL-BACK — tap di Rabby</button></div>";
+  document.getElementById("steps").innerHTML=h;
+  const bind=(id,fn)=>{const el=document.getElementById(id);if(el)el.onclick=fn;};
+  bind("bHarvest",doHarvest);
+  bind("bSim50",()=>runSim("50")); bind("bBuy50",()=>doBuy("50"));
+  bind("bSim5M",()=>runSim("5M")); bind("bBuy5M",()=>doBuy("5M"));
+  bind("bSimSell",runSimSell); bind("bSell",doSell);
+}
+
+async function sendTx(tx,label){
+  if(busy)throw new Error("tx lain sedang berjalan");
+  busy=true; renderSteps();
+  try{
+    let gas;
+    try{ gas=await window.ethereum.request({method:"eth_estimateGas",params:[tx]}); }
+    catch(e){ throw new Error("estimateGas revert: "+(e.message||e)); }
+    const gasN=BigInt(gas);
+    document.getElementById("preflight").textContent=label+": estimateGas "+gasN.toString()+" — konfirmasi di Rabby…";
+    log(label+" estimateGas "+gasN.toString());
+    const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[Object.assign({},tx,{gas:"0x"+((gasN*130n)/100n).toString(16)})]});
+    log(label+" tx "+hash);
+    for(let i=0;i<120;i++){
+      const rc=await rpc("eth_getTransactionReceipt",[hash]).catch(()=>null);
+      if(rc){ if(rc.status==="0x1"){log(label+" LANDED block "+parseInt(rc.blockNumber,16));} else {throw new Error(label+" REVERT on-chain "+hash);} break; }
+      await new Promise(r=>setTimeout(r,2000));
+      if(i===119)throw new Error(label+" receipt timeout — cek explorer");
+    }
+    return hash;
+  } finally { busy=false; await refresh(); }
+}
+async function ensureApprove(tok,spender,amount,label){
+  const allow=U(await rpc("eth_call",[{to:tok,data:cd(SEL.allow,W659,spender)},"latest"]));
+  if(allow!==null&&allow>=amount){log(label+" allowance cukup");return;}
+  await sendTx({from:account,to:tok,data:cd(SEL.approve,spender,amount)},label+" APPROVE");
+}
+async function doHarvest(){
+  try{ await sendTx({from:account,to:DIST,data:"0x"+SEL.harvest},"HARVEST"); }
+  catch(e){ log("harvest gagal: "+e.message); }
+}
+async function doBuy(k){
+  try{
+    if(!sims[k]||!sims[k].ok)await runSim(k);
+    if(!buyReady(k)){log("BUY "+k+" terblokir guard — lihat langkah");return;}
+    const sim=sims[k];
+    await sendTx({from:account,to:SR,data:eis(WETH,CBBTC,500,W659,sim.ethIn,sim.minCbbtc),value:"0x"+sim.ethIn.toString(16)},"BUY "+k+" SWAP ETH→CBBTC");
+    const cbbtcBal=U(await rpc("eth_call",[{to:CBBTC,data:cd(SEL.bal,W659)},"latest"]));
+    if(cbbtcBal===null||cbbtcBal===0n)throw new Error("CBBTC hasil swap tidak terbaca — berhenti, cek saldo");
+    log("CBBTC saldo sesudah swap: "+fmt(Number(cbbtcBal)/1e8,6));
+    await ensureApprove(CBBTC,CURVE,cbbtcBal,"BUY "+k);
+    await sendTx({from:account,to:CURVE,data:"0x"+SEL.buyCurve+W(cbbtcBal)+W(sim.minTokOut)+WA(W659)},"BUY "+k+" CURVE");
+    sims[k]=null;
+  }catch(e){ log("buy "+k+" gagal: "+e.message); }
+}
+async function doSell(){
+  try{
+    if(!simSell||!simSell.ok)await runSimSell();
+    if(!simSell||!simSell.ok)return;
+    const bal=S.tokBal;
+    await ensureApprove(TOK,CURVE,bal,"SELL");
+    await sendTx({from:account,to:CURVE,data:"0x"+SEL.sellCurve+W(bal)+W(simSell.minCbbtc)+WA(W659)},"SELL CURVE");
+    const cbbtcBal=U(await rpc("eth_call",[{to:CBBTC,data:cd(SEL.bal,W659)},"latest"]));
+    if(cbbtcBal===null||cbbtcBal===0n)throw new Error("CBBTC hasil sell tidak terbaca — berhenti");
+    await ensureApprove(CBBTC,SR,cbbtcBal,"SELL SWAP");
+    await sendTx({from:account,to:SR,data:swapSellData(cbbtcBal,simSell.minEth)},"SELL SWAP CBBTC→ETH");
+    simSell=null;
+  }catch(e){ log("sell gagal: "+e.message); }
+}
+
+async function connect(){
+  if(!window.ethereum){log("window.ethereum tidak ada — buka di browser Rabby");return;}
+  try{
+    const accs=await window.ethereum.request({method:"eth_requestAccounts"});
+    account=accs[0].toLowerCase();
+    const cid=await window.ethereum.request({method:"eth_chainId"});
+    if(parseInt(cid,16)!==CHAIN_ID){
+      try{ await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN_HEX}]}); }
+      catch(e){
+        await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:CHAIN_HEX,chainName:"Robinhood",nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},rpcUrls:["https://rpc.mainnet.chain.robinhood.com"]}]});
+      }
+    }
+    document.getElementById("connInfo").textContent="terhubung: "+account+(account===W659?" ✓ 659a":" ⚠ BUKAN 659a — ganti akun di Rabby!");
+    log("connect "+account);
+    render();
+    if(S&&!bought()){runSim("50");runSim("5M");}
+  }catch(e){ log("connect gagal: "+e.message); }
+}
+document.getElementById("btnConnect").onclick=connect;
+document.getElementById("btnRefresh").onclick=async()=>{await refresh();};
+refresh().then(()=>{ if(S&&!bought()){runSim("50");runSim("5M");} });
+setInterval(()=>{ if(!busy)refresh(); },30000);
+</script></body></html>
