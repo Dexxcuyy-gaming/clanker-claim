@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memespad — bait-buy $5,46 → claim ~$49,99 (Arc)</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b0f14;color:#e6edf3;margin:0;padding:14px}
+.card{background:#131a22;border:1px solid #243140;border-radius:12px;padding:16px;margin:12px auto;max-width:640px}
+h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:4px 0 10px}
+.small{font-size:13px;color:#9db2c6;line-height:1.55}.num{font-family:ui-monospace,monospace;word-break:break-all}
+button{display:block;width:100%;padding:18px;margin:8px 0;font-size:17px;font-weight:700;border:0;border-radius:10px;background:#1f6feb;color:#fff;cursor:pointer}
+button:disabled{background:#33404f;color:#7d8ea1;cursor:not-allowed}
+button.danger{background:#b62324}button.green{background:#1a7f37}button.done{background:#238636}button.warn{background:#9e6a03}
+button.smallbtn{padding:12px;font-size:14px}
+.step{border:1px solid #243140;border-radius:10px;padding:10px;margin:8px 0}
+.step.active{border-color:#1f6feb;background:#12233a}
+.step.done{opacity:.55}.step.locked{opacity:.45}
+.badge{display:inline-block;padding:2px 8px;border-radius:8px;font-size:12px;font-weight:700}
+.ok{background:#1a7f37;color:#fff}.bad{background:#b62324;color:#fff}.warnb{background:#9e6a03;color:#fff}.mut{background:#33404f;color:#c9d6e3}
+#log{background:#05080b;border:1px solid #243140;border-radius:8px;padding:10px;height:230px;overflow:auto;font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap}
+table{width:100%;border-collapse:collapse;font-size:13px}td{padding:3px 0}td.r{text-align:right;font-family:ui-monospace,monospace}
+.bar{height:10px;background:#243140;border-radius:5px;overflow:hidden;margin:4px 0}.bar>div{height:100%;background:#1a7f37}
+</style></head><body>
+<div class="card">
+<h1>Memespad — bait-buy $5,46 → claim ~$49,99</h1>
+<div class="small">Wallet wajib: <b>659a</b> <span class="num">0x659a2192F2DB507C5dEd4a859566699b64846E62</span> (Rabby) · Chain <b>Arc (5042)</b>.<br>
+Token MEMESPAD <span class="num">0x0bb3befba323578dad33efb6356c69b557787777</span><br>
+DividendPool <span class="num">0xE0C801f34A4326D3b6156207E0D6258D214f28A4</span> · Hook <span class="num">0xde81be3a1aadeb9f01dfcf334f189901ef8600cc</span><br>
+Helper swap <span class="num">0x1d0bec726a1d8ea7c7ca7b3025284e68fcd34dc8</span> (CREATE2, deploy dari halaman ini bila belum ada).<br>
+Rencana: beli tepat <b>1.041.660 MEMESPAD</b> (±$5,46) → earned $49,99968 dari akumulator historis (RPT 48) → tunggu flush $50 (pendingDiv ≥ threshold) → <b>CLAIM</b> → jual balik semua. Net sim <b>+$49,79</b>, max loss abort <b>−$0,21</b>.<br>
+Guard BUY berbasis <b>simulasi live</b> (eth_simulateV1 di halaman ini): BUY hanya terbuka bila pendingDiv ≥$20, RPT = 48, threshold = $50, harga dalam ±10% dari $0,0000051288, dan sim buy lolos dengan earned ≤ pool sesudah flush.</div>
+<div id="panel" class="small" style="margin-top:10px">memuat data live…</div>
+<button id="btnConnect">CONNECT 659a (Rabby)</button>
+<button id="btnRefresh" class="smallbtn">Refresh data live</button>
+<div id="connInfo" class="small num"></div>
+</div>
+
+<div class="card"><h2>Posisi &amp; flush (live)</h2><div id="pos" class="small">memuat…</div></div>
+
+<div class="card"><h2>Langkah (satu aksi aktif)</h2><div id="steps"></div>
+<div id="preflight" class="small num" style="margin-top:8px"></div></div>
+
+<div class="card"><h2>Stop rule</h2><div class="small">
+• <b>Jangan claim sebelum pool ≥ pendingDividend</b> — claim revert (bukan cap). Tombol CLAIM terkunci otomatis sampai syarat terpenuhi.<br>
+• Pool ter-drain sebagian (rival duluan): tombol <b>SELL-EXCESS</b> muncul — jual kelebihan token dulu sampai pending ≤ pool, lalu CLAIM.<br>
+• 14 hari pendingDiv tidak naik sama sekali → <b>sell-back abort</b> (max loss ±−$0,21).<br>
+• HookBal turun tajam tanpa flush / RPT berubah / threshold naik → posisi ditinjau ulang; sell-back selalu terbuka.<br>
+• Claimable tidak kedaluwarsa; tidak perlu signing per jam. Watch 5 menit memantau flush — tap CLAIM segera saat pool terisi (race lawan holder lama).</div></div>
+
+<div class="card"><h2>Log</h2><div id="log"></div></div>
+
+<script>
+const RPCS=["https://rpc.mainnet.arc.io","https://arc.drpc.org","https://5042.rpc.thirdweb.com"];
+const SIMRPC="https://arc.drpc.org";
+const CHAIN_ID=5042, CHAIN_HEX="0x13b2";
+const W659="0x659a2192f2db507c5ded4a859566699b64846e62";
+const TOK="0x0bb3befba323578dad33efb6356c69b557787777";
+const USDC="0x3600000000000000000000000000000000000000";
+const POOL="0xe0c801f34a4326d3b6156207e0d6258d214f28a4";
+const HOOK="0xde81be3a1aadeb9f01dfcf334f189901ef8600cc";
+const SV="0xf3334192d15450cdd385c8b70e03f9a6bd9e673b";
+const HELPER="0x1d0bec726a1d8ea7c7ca7b3025284e68fcd34dc8";
+const PROXY="0x4e59b44847b379578588920ca78fbf26c0b4956c";
+const SALT="75067f016c53329920259e6d8f110bb79541e5d62a1d6dea6a080afdac4cd890";
+const INITCODE="6080604052348015600e575f80fd5b5061111a8061001c5f395ff3fe608060405234801561000f575f80fd5b506004361061003f575f3560e01c80631e81f14a1461004357806391dd734614610070578063e98d5cd514610090575b5f80fd5b610056610051366004610dd0565b6100b1565b604080519283526020830191909152015b60405180910390f35b61008361007e366004610df9565b6104b1565b6040516100679190610e67565b6100a361009e366004610e9c565b61088f565b604051908152602001610067565b6040516323b872dd60e01b81525f908190601b60991b906323b872dd906100e090339030908990600401610ebc565b6020604051808303815f875af11580156100fc573d5f803e3d5ffd5b505050506040513d601f19601f820116820180604052508101906101209190610ef0565b6101595760405162461bcd60e51b81526020600482015260056024820152643a3316b4b760d91b60448201526064015b60405180910390fd5b6040516370a0823160e01b81523360048201525f90730bb3befba323578dad33efb6356c69b557787777906370a0823190602401602060405180830381865afa1580156101a8573d5f803e3d5ffd5b505050506040513d601f19601f820116820180604052508101906101cc9190610f12565b604080515f6020820181905291810189905273fffd8963efd1fc6a506488495d951d5263988d25606082015233608082015291925090738366a39cc670b4001a1121b8f6a443a643e40951906348c894919060a0016040516020818303038152906040526040518263ffffffff1660e01b815260040161024c9190610e67565b5f604051808303815f875af1158015610267573d5f803e3d5ffd5b505050506040513d5f823e601f3d908101601f1916820160405261028e9190810190610f3d565b9050808060200190518101906102a49190610ff0565b506040516370a0823160e01b81523360048201529094508290730bb3befba323578dad33efb6356c69b557787777906370a0823190602401602060405180830381865afa1580156102f7573d5f803e3d5ffd5b505050506040513d601f19601f8201168201806040525081019061031b9190610f12565b6103259190611026565b9250848310156103655760405162461bcd60e51b815260206004820152600b60248201526a1b5a5b949958d95a5d995960aa1b6044820152606401610150565b8584111561039d5760405162461bcd60e51b815260206004820152600560248201526436b0bc24b760d91b6044820152606401610150565b6040516370a0823160e01b81523060048201525f90601b60991b906370a0823190602401602060405180830381865afa1580156103dc573d5f803e3d5ffd5b505050506040513d601f19601f820116820180604052508101906104009190610f12565b905080156104a65760405163a9059cbb60e01b815233600482015260248101829052601b60991b9063a9059cbb906044016020604051808303815f875af115801561044d573d5f803e3d5ffd5b505050506040513d601f19601f820116820180604052508101906104719190610ef0565b6104a65760405162461bcd60e51b81526020600482015260066024820152651c99599d5b9960d21b6044820152606401610150565b505050935093915050565b606033738366a39cc670b4001a1121b8f6a443a643e40951146104ff5760405162461bcd60e51b81526020600482015260066024820152656f6e6c79504d60d01b6044820152606401610150565b5f80808061050f8688018861104d565b93509350935093505f738366a39cc670b4001a1121b8f6a443a643e409516001600160a01b031663f3cd914c6105c06040805160a0810182525f80825260208201819052918101829052606081018290526080810191909152506040805160a081018252730bb3befba323578dad33efb6356c69b5577877778152601b60991b60208201525f9181019190915260c8606082015273de81be3a1aadeb9f01dfcf334f189901ef8600cc608082015290565b60408051606080820183528a1515825260208083018b81526001600160a01b03808c1685870190815286516001600160e01b031960e08b901b16815288518316600482015293880151821660248501529587015162ffffff1660448401529286015160020b6064830152608090950151821660848201529151151560a4830152925160c4820152905190911660e48201526101206101048201525f610124820152610144016020604051808303815f875af1158015610681573d5f803e3d5ffd5b505050506040513d601f19601f820116820180604052508101906106a59190610f12565b9050608081901d815f80600f84900b8113156106ff576106ea730bb3befba323578dad33efb6356c69b5577877776106dc8661109d565b6001600160801b0316610c34565b6106f38461109d565b6001600160801b031691505b5f83600f0b12156107305761071b601b60991b6106dc8561109d565b6107248361109d565b6001600160801b031691505b5f84600f0b13156107cd57604051630b0d9c0960e01b8152738366a39cc670b4001a1121b8f6a443a643e4095190630b0d9c099061079390730bb3befba323578dad33efb6356c69b557787777908a906001600160801b038a1690600401610ebc565b5f604051808303815f87803b1580156107aa575f80fd5b505af11580156107bc573d5f803e3d5ffd5b50505050836001600160801b031690505b5f83600f0b131561085a57604051630b0d9c0960e01b8152738366a39cc670b4001a1121b8f6a443a643e4095190630b0d9c099061082090601b60991b908a906001600160801b03891690600401610ebc565b5f604051808303815f87803b158015610837575f80fd5b505af1158015610849573d5f803e3d5ffd5b50505050826001600160801b031690505b604080516020810184905290810182905260600160405160208183030381529060405299505050505050505050505b92915050565b6040516323b872dd60e01b81525f90730bb3befba323578dad33efb6356c69b557787777906323b872dd906108cc90339030908890600401610ebc565b6020604051808303815f875af11580156108e8573d5f803e3d5ffd5b505050506040513d601f19601f8201168201806040525081019061090c9190610ef0565b6109405760405162461bcd60e51b81526020600482015260056024820152643a3316b4b760d91b6044820152606401610150565b6040516370a0823160e01b81523360048201525f90601b60991b906370a0823190602401602060405180830381865afa15801561097f573d5f803e3d5ffd5b505050506040513d601f19601f820116820180604052508101906109a39190610f12565b9050738366a39cc670b4001a1121b8f6a443a643e409516348c8949160016109ca876110ca565b6040805192151560208401528201526401000276a5606082015233608082015260a0016040516020818303038152906040526040518263ffffffff1660e01b8152600401610a189190610e67565b5f604051808303815f875af1158015610a33573d5f803e3d5ffd5b505050506040513d5f823e601f3d908101601f19168201604052610a5a9190810190610f3d565b506040516370a0823160e01b81523360048201528190601b60991b906370a0823190602401602060405180830381865afa158015610a9a573d5f803e3d5ffd5b505050506040513d601f19601f82011682018060405250810190610abe9190610f12565b610ac89190611026565b915082821015610b035760405162461bcd60e51b81526020600482015260066024820152651b5a5b93dd5d60d21b6044820152606401610150565b6040516370a0823160e01b81523060048201525f90730bb3befba323578dad33efb6356c69b557787777906370a0823190602401602060405180830381865afa158015610b52573d5f803e3d5ffd5b505050506040513d601f19601f82011682018060405250810190610b769190610f12565b90508015610c2c5760405163a9059cbb60e01b815233600482015260248101829052730bb3befba323578dad33efb6356c69b5577877779063a9059cbb906044016020604051808303815f875af1158015610bd3573d5f803e3d5ffd5b505050506040513d601f19601f82011682018060405250810190610bf79190610ef0565b610c2c5760405162461bcd60e51b81526020600482015260066024820152651c99599d5b9960d21b6044820152606401610150565b505092915050565b604051632961046560e21b81526001600160a01b0383166004820152738366a39cc670b4001a1121b8f6a443a643e409519063a5841194906024015f604051808303815f87803b158015610c86575f80fd5b505af1158015610c98573d5f803e3d5ffd5b505060405163a9059cbb60e01b8152738366a39cc670b4001a1121b8f6a443a643e409516004820152602481018490526001600160a01b038516925063a9059cbb91506044016020604051808303815f875af1158015610cfa573d5f803e3d5ffd5b505050506040513d601f19601f82011682018060405250810190610d1e9190610ef0565b610d565760405162461bcd60e51b815260206004820152600960248201526839b2ba3a363296ba3360b91b6044820152606401610150565b738366a39cc670b4001a1121b8f6a443a643e409516001600160a01b03166311da60b46040518163ffffffff1660e01b81526004016020604051808303815f875af1158015610da7573d5f803e3d5ffd5b505050506040513d601f19601f82011682018060405250810190610dcb9190610f12565b505050565b5f805f60608486031215610de2575f80fd5b505081359360208301359350604090920135919050565b5f8060208385031215610e0a575f80fd5b823567ffffffffffffffff811115610e20575f80fd5b8301601f81018513610e30575f80fd5b803567ffffffffffffffff811115610e46575f80fd5b856020828401011115610e57575f80fd5b6020919091019590945092505050565b602081525f82518060208401528060208501604085015e5f604082850101526040601f19601f83011684010191505092915050565b5f8060408385031215610ead575f80fd5b50508035926020909101359150565b6001600160a01b039384168152919092166020820152604081019190915260600190565b8015158114610eed575f80fd5b50565b5f60208284031215610f00575f80fd5b8151610f0b81610ee0565b9392505050565b5f60208284031215610f22575f80fd5b5051919050565b634e487b7160e01b5f52604160045260245ffd5b5f60208284031215610f4d575f80fd5b815167ffffffffffffffff811115610f63575f80fd5b8201601f81018413610f73575f80fd5b805167ffffffffffffffff811115610f8d57610f8d610f29565b604051601f8201601f19908116603f0116810167ffffffffffffffff81118282101715610fbc57610fbc610f29565b604052818152828201602001861015610fd3575f80fd5b8160208401602083015e5f91810160200191909152949350505050565b5f8060408385031215611001575f80fd5b505080516020909101519092909150565b634e487b7160e01b5f52601160045260245ffd5b8181038181111561088957610889611012565b6001600160a01b0381168114610eed575f80fd5b5f805f8060808587031215611060575f80fd5b843561106b81610ee0565b935060208501359250604085013561108281611039565b9150606085013561109281611039565b939692955090935050565b5f81600f0b6f7fffffffffffffffffffffffffffffff1981036110c2576110c2611012565b5f0392915050565b5f600160ff1b82016110de576110de611012565b505f039056fea26469706673582212200dc4d3ee1a6dcab6728073cec1d26ff113db185ccf076c37b089e9f3ef0171eb64736f6c634300081a0033";
+const POOLID="3b058ad6b939d04432d339f01bcefdcd5bce726a213950a42df3bb06434ab889";
+const TARGET=1041660n*10n**18n;
+const PRICE_REF=5.1288e-6, PENDING_MIN=20000000n, THR_EXP=50000000n, RPT_EXP=48n;
+const SEL={bal:"70a08231",allow:"dd62ed3e",approve:"095ea7b3",pendDiv:"ad31b5b5",thr:"ff57639d",rpt:"2b72cee7",pend:"dfdd9734",claim:"f8653ae2",paid:"b02bf8d8",buy:"1e81f14a",sell:"e98d5cd5",slot0:"c815641c",liq:"fa6793d5"};
+function W(n){return BigInt(n).toString(16).padStart(64,"0");}
+function WA(a){if(typeof a!=="string"||!/^0x[0-9a-fA-F]{40}$/.test(a))throw new Error("alamat tidak valid: "+a);return a.toLowerCase().replace("0x","").padStart(64,"0");}
+function cd(sel){let d=sel;for(let i=1;i<arguments.length;i++){const a=arguments[i];if(typeof a==="string"&&a.length===42)d+=WA(a);else if(typeof a==="string")d+=a;else d+=W(a);}return "0x"+d;}
+function fmt(n,d){if(n===null||n===undefined||isNaN(n))return "—";return Number(n).toLocaleString("id-ID",{minimumFractionDigits:d,maximumFractionDigits:d});}
+function usd(raw){return "$"+fmt(Number(raw)/1e6,4);}
+function tokf(raw){return fmt(Number(raw)/1e18,2);}
+function log(m){const el=document.getElementById("log");el.textContent+="\n"+new Date().toLocaleTimeString("id-ID")+" "+m;el.scrollTop=el.scrollHeight;}
+let S=null, account=null, busy=false, rpcIdx=0, refreshing=false, simBuyRes=null, simSellRes=null, simExcessRes=null;
+
+async function rpc(method,params){
+  let last=null;
+  for(let k=0;k<RPCS.length;k++){
+    const u=RPCS[(rpcIdx+k)%RPCS.length];
+    try{
+      const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+      const j=await r.json();
+      if(j.result!==undefined){rpcIdx=(rpcIdx+k)%RPCS.length;return j.result;}
+      if(j.error){last=j.error;if(j.error.code===3||/revert/i.test(j.error.message||""))throw new Error("REVERT: "+(j.error.data||j.error.message||""));}
+    }catch(e){last=e;if(String(e.message||e).startsWith("REVERT"))throw e;}
+  }
+  throw new Error("RPC gagal: "+(last&&last.message?last.message:last));
+}
+async function batchRpc(calls){
+  const payload=calls.map((c,i)=>({jsonrpc:"2.0",id:i,method:c[0],params:c[1]}));
+  for(let k=0;k<RPCS.length;k++){
+    const u=RPCS[(rpcIdx+k)%RPCS.length];
+    try{
+      const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+      const j=await r.json();
+      if(Array.isArray(j)&&j.length===calls.length){rpcIdx=(rpcIdx+k)%RPCS.length;const by={};j.forEach(x=>by[x.id]=x);return calls.map((c,i)=>by[i]&&by[i].result!==undefined?by[i].result:null);}
+    }catch(e){}
+  }
+  return calls.map(()=>null);
+}
+function U(x){if(x===null||x===undefined)return null;if(x==="0x")return 0n;return BigInt(x);}
+function words(x){if(!x||x==="0x")return[];const h=x.slice(2);const o=[];for(let i=0;i+64<=h.length;i+=64)o.push(BigInt("0x"+h.slice(i,i+64)));return o;}
+async function simulate(calls){
+  const sim={blockStateCalls:[{calls}],validation:false,traceTransfers:false};
+  const r=await fetch(SIMRPC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_simulateV1",params:[sim,"latest"]})});
+  const j=await r.json();
+  if(!j.result)throw new Error("simulateV1 gagal: "+JSON.stringify(j.error||j).slice(0,200));
+  return j.result[0].calls;
+}
+
+async function refresh(){
+  if(refreshing)return; refreshing=true;
+  try{
+    const calls=[
+      ["eth_call",[{to:HOOK,data:cd(SEL.pendDiv,TOK,USDC)},"latest"]],
+      ["eth_call",[{to:HOOK,data:cd(SEL.thr,TOK)},"latest"]],
+      ["eth_call",[{to:POOL,data:cd(SEL.rpt,TOK,USDC)},"latest"]],
+      ["eth_call",[{to:USDC,data:cd(SEL.bal,POOL)},"latest"]],
+      ["eth_call",[{to:USDC,data:cd(SEL.bal,HOOK)},"latest"]],
+      ["eth_call",[{to:TOK,data:cd(SEL.bal,W659)},"latest"]],
+      ["eth_call",[{to:USDC,data:cd(SEL.bal,W659)},"latest"]],
+      ["eth_call",[{to:POOL,data:cd(SEL.pend,TOK,USDC,W659)},"latest"]],
+      ["eth_call",[{to:POOL,data:cd(SEL.paid,TOK,USDC,W659)},"latest"]],
+      ["eth_call",[{to:SV,data:"0x"+SEL.slot0+POOLID},"latest"]],
+      ["eth_call",[{to:USDC,data:cd(SEL.allow,W659,HELPER)},"latest"]],
+      ["eth_call",[{to:TOK,data:cd(SEL.allow,W659,HELPER)},"latest"]],
+      ["eth_getCode",[HELPER,"latest"]],
+      ["eth_blockNumber",[]]
+    ];
+    const r=await batchRpc(calls);
+    const slot=words(r[9]);
+    const sqrtP=slot.length?Number(slot[0])/2**96:0;
+    S={pendingDiv:U(r[0]),thr:U(r[1]),rpt:U(r[2]),poolBal:U(r[3]),hookBal:U(r[4]),tokBal:U(r[5]),usdcBal:U(r[6]),pend:U(r[7]),paid:U(r[8]),price:sqrtP*sqrtP*1e12,allowU:U(r[10]),allowT:U(r[11]),helperCode:(r[12]&&r[12]!=="0x"),head:r[13]?parseInt(r[13],16):null,ts:Date.now()};
+    render();
+  }catch(e){log("refresh gagal: "+e.message);}
+  refreshing=false;
+}
+
+function earnedCapBal(){ // max bal agar earned <= thr+poolBal
+  if(!S||S.rpt===null||S.rpt===0n)return null;
+  return ((S.thr+S.poolBal)*10n**18n)/S.rpt;
+}
+function guards(){
+  const g=[];
+  if(!S)return g;
+  g.push(["pendingDiv ≥ $20", S.pendingDiv!==null&&S.pendingDiv>=PENDING_MIN, usd(S.pendingDiv)+" / thr "+usd(S.thr)]);
+  g.push(["RPT = 48", S.rpt===RPT_EXP, "RPT="+S.rpt]);
+  g.push(["threshold = $50", S.thr===THR_EXP, usd(S.thr)]);
+  const pd=S.price?Math.abs(S.price-PRICE_REF)/PRICE_REF:1;
+  g.push(["harga ±10% ref", pd<=0.10, "$"+S.price.toExponential(4)+" (dev "+fmt(pd*100,2)+"%)"]);
+  const cap=earnedCapBal();
+  g.push(["earned(TARGET) ≤ pool pasca-flush", cap!==null&&TARGET<=cap, "cap "+tokf(cap)+" tok"]);
+  g.push(["hookBal ≥ $5 (anti-drain)", S.hookBal!==null&&S.hookBal>=5000000n, usd(S.hookBal)]);
+  g.push(["helper ter-deploy", !!S.helperCode, S.helperCode?"ada":"belum — langkah Deploy"]);
+  g.push(["sim buy lolos", !!(simBuyRes&&simBuyRes.ok), simBuyRes?(simBuyRes.ok?("spent "+usd(simBuyRes.spent)+", received "+tokf(simBuyRes.received)+" tok"):"gagal: "+simBuyRes.err):"belum di-sim"]);
+  if(simBuyRes&&simBuyRes.ok){
+    g.push(["saldo USDC ≥ spent×1,02 + gas", S.usdcBal!==null&&S.usdcBal>=simBuyRes.maxIn+50000n, usd(S.usdcBal)+" vs perlu "+usd(simBuyRes.maxIn+50000n)]);
+  }
+  return g;
+}
+function buyReady(){ return S&&S.helperCode&&S.tokBal===0n&&guards().every(g=>g[1]); }
+
+async function runSimBuy(){
+  simBuyRes=null; render();
+  try{
+    const maxInSim=6500000n;
+    const calls=[];
+    if(!S.helperCode)calls.push({from:W659,to:PROXY,data:"0x"+SALT+INITCODE});
+    calls.push({from:W659,to:USDC,data:cd(SEL.approve,HELPER,maxInSim)});
+    calls.push({from:W659,to:HELPER,data:cd(SEL.buy,TARGET,maxInSim,0n)});
+    calls.push({from:W659,to:POOL,data:cd(SEL.pend,TOK,USDC,W659)});
+    const res=await simulate(calls);
+    const bi=calls.length-2;
+    if(res[bi].status!=="0x1")throw new Error("buy revert: "+JSON.stringify(res[bi].error||res[bi].returnData).slice(0,160));
+    const w=words(res[bi].returnData);
+    const spent=w[0], received=w[1];
+    const pend=U(res[calls.length-1].returnData);
+    const maxIn=(spent*102n)/100n+1000n;
+    simBuyRes={ok:true,spent,received,pend,maxIn,gas:parseInt(res[bi].gasUsed,16)};
+    log("sim buy LOLOS: spent "+usd(spent)+", received "+tokf(received)+" tok, pendingDividend "+usd(pend)+", maxIn "+usd(maxIn)+", gas "+simBuyRes.gas);
+  }catch(e){ simBuyRes={ok:false,err:e.message}; log("sim buy GAGAL: "+e.message); }
+  render();
+}
+async function runSimSell(amount,label){
+  try{
+    const calls=[
+      {from:W659,to:TOK,data:cd(SEL.approve,HELPER,amount)},
+      {from:W659,to:HELPER,data:cd(SEL.sell,amount,0n)}
+    ];
+    const res=await simulate(calls);
+    if(res[1].status!=="0x1")throw new Error("sell revert: "+JSON.stringify(res[1].error||res[1].returnData).slice(0,160));
+    const out=U(res[1].returnData);
+    log("sim "+label+" LOLOS: out "+usd(out)+", gas "+parseInt(res[1].gasUsed,16));
+    return {ok:true,out,gas:parseInt(res[1].gasUsed,16),minOut:(out*98n)/100n};
+  }catch(e){ log("sim "+label+" GAGAL: "+e.message); return {ok:false,err:e.message}; }
+}
+
+function render(){
+  if(!S)return;
+  const pct=S.thr&&S.thr>0n?Math.min(100,Number(S.pendingDiv*10000n/S.thr)/100):0;
+  document.getElementById("panel").innerHTML=
+    "<table>"+
+    "<tr><td>pendingDiv (menuju flush)</td><td class='r'>"+usd(S.pendingDiv)+" / "+usd(S.thr)+" ("+fmt(pct,1)+"%)</td></tr>"+
+    "<tr><td>poolBal (siap claim)</td><td class='r'>"+usd(S.poolBal)+"</td></tr>"+
+    "<tr><td>hookBal</td><td class='r'>"+usd(S.hookBal)+"</td></tr>"+
+    "<tr><td>RPT</td><td class='r'>"+S.rpt+"</td></tr>"+
+    "<tr><td>harga MEMESPAD</td><td class='r'>$"+S.price.toExponential(4)+"</td></tr>"+
+    "<tr><td>659a USDC Arc</td><td class='r'>"+usd(S.usdcBal)+"</td></tr>"+
+    "<tr><td>659a MEMESPAD</td><td class='r'>"+tokf(S.tokBal)+" tok</td></tr>"+
+    "<tr><td>pendingDividend 659a</td><td class='r'>"+usd(S.pend)+"</td></tr>"+
+    "<tr><td>block</td><td class='r'>"+S.head+"</td></tr></table>"+
+    "<div class='bar'><div style='width:"+pct+"%'></div></div>";
+  let posTxt="";
+  if(S.tokBal===0n)posTxt="Belum ada posisi. Ikuti langkah di bawah.";
+  else if(S.paid!==null&&S.rpt!==null&&S.paid>=S.rpt&&S.pend===0n)posTxt="<span class='badge ok'>CLAIM SUDAH MASUK</span> earned 0 — lanjut SELL-BACK.";
+  else if(S.pend>0n&&S.poolBal>=S.pend)posTxt="<span class='badge ok'>CLAIM TERBUKA</span> pool "+usd(S.poolBal)+" ≥ pending "+usd(S.pend)+" — tap CLAIM sekarang.";
+  else if(S.pend>0n&&S.poolBal>0n)posTxt="<span class='badge warnb'>POOL SEBAGIAN</span> pool "+usd(S.poolBal)+" &lt; pending "+usd(S.pend)+" — SELL-EXCESS dulu, lalu CLAIM.";
+  else posTxt="<span class='badge mut'>MENUNGGU FLUSH</span> pendingDiv "+usd(S.pendingDiv)+" / "+usd(S.thr)+". Claimable tidak kedaluwarsa.";
+  document.getElementById("pos").innerHTML=posTxt+
+    "<table><tr><td>saldo token</td><td class='r'>"+tokf(S.tokBal)+"</td></tr>"+
+    "<tr><td>pendingDividend</td><td class='r'>"+usd(S.pend)+"</td></tr>"+
+    "<tr><td>poolBal</td><td class='r'>"+usd(S.poolBal)+"</td></tr>"+
+    "<tr><td>hookBal</td><td class='r'>"+usd(S.hookBal)+"</td></tr></table>";
+  renderSteps();
+}
+
+function stepState(){
+  const hasPos=S.tokBal>0n;
+  const claimed=hasPos&&S.paid!==null&&S.rpt!==null&&S.paid>=S.rpt&&S.pend===0n;
+  const claimOpen=hasPos&&S.pend>0n&&S.poolBal>=S.pend;
+  const excessNeeded=hasPos&&S.pend>0n&&S.poolBal>0n&&S.poolBal<S.pend;
+  const doneAll=S.tokBal===0n&&S.paid!==null&&S.rpt!==null&&S.paid>=S.rpt;
+  return {hasPos,claimed,claimOpen,excessNeeded,doneAll};
+}
+function excessAmt(){
+  if(!S||S.rpt===0n)return 0n;
+  const keep=(S.poolBal*10n**18n)/S.rpt;
+  return S.tokBal>keep?S.tokBal-keep:0n;
+}
+function renderSteps(){
+  const st=stepState();
+  const g=guards();
+  let h="";
+  // Step 1 deploy
+  h+="<div class='step "+(S.helperCode?"done":"active")+"'><b>1 · Deploy helper swap</b> <span class='badge "+(S.helperCode?"ok":"warnb")+"'>"+(S.helperCode?"SELESAI":"BELUM")+"</span><div class='small'>CREATE2 "+HELPER+" — sekali deploy, permanen.</div>"+
+     "<button id='bDeploy' "+(S.helperCode||busy||!account?"disabled":"")+">DEPLOY HELPER</button></div>";
+  // Step 2 buy
+  const buyDone=st.hasPos||st.doneAll;
+  h+="<div class='step "+(buyDone?"done":(S.helperCode?"active":"locked"))+"'><b>2 · BUY 1.041.660 MEMESPAD</b> <span class='badge "+(buyDone?"ok":"mut")+"'>"+(buyDone?"SELESAI":"")+"</span>"+
+     "<div class='small'>"+g.map(x=>(x[1]?"✅ ":"⛔ ")+x[0]+" <span class='num'>("+x[2]+")</span>").join("<br>")+"</div>"+
+     "<button class='smallbtn' id='bSimBuy' "+(busy||buyDone?"disabled":"")+">SIM BUY (live)</button>"+
+     "<button id='bBuy' class='green' "+(buyReady()&&account&&!busy?"":"disabled")+">BUY — tap di Rabby</button></div>";
+  // Step 3 excess (conditional)
+  if(st.excessNeeded||simExcessRes){
+    const ex=excessAmt();
+    h+="<div class='step active'><b>3 · SELL-EXCESS</b> <span class='badge warnb'>POOL SEBAGIAN</span><div class='small'>Jual "+tokf(ex)+" tok agar pending ≤ pool "+usd(S.poolBal)+".</div>"+
+       "<button class='smallbtn' id='bSimExcess' "+(busy?"disabled":"")+">SIM SELL-EXCESS</button>"+
+       "<button id='bExcess' class='warn' "+(simExcessRes&&simExcessRes.ok&&account&&!busy?"":"disabled")+">SELL-EXCESS — tap di Rabby</button></div>";
+  }
+  // Step 4 claim
+  let claimWhy="";
+  if(!st.hasPos)claimWhy="belum ada posisi";
+  else if(st.claimed)claimWhy="sudah claim";
+  else if(S.pend===0n)claimWhy="pending 0";
+  else if(S.poolBal<S.pend)claimWhy="pool "+usd(S.poolBal)+" &lt; pending "+usd(S.pend)+" — kurang "+usd(S.pend-S.poolBal)+" (flush belum / pool sebagian)";
+  h+="<div class='step "+(st.claimed?"done":(st.claimOpen?"active":"locked"))+"'><b>4 · CLAIM dividend</b> <span class='badge "+(st.claimed?"ok":(st.claimOpen?"ok":"mut"))+"'>"+(st.claimed?"SELESAI":(st.claimOpen?"TERBUKA":"TERKUNCI"))+"</span>"+
+     "<div class='small'>"+(st.claimOpen?("claimDividend → "+usd(S.pend)+" USDC ke 659a"):claimWhy)+"</div>"+
+     "<button id='bClaim' class='green' "+(st.claimOpen&&account&&!busy?"":"disabled")+">CLAIM — tap di Rabby</button></div>";
+  // Step 5 sell-back
+  const sellDone=st.doneAll;
+  h+="<div class='step "+(sellDone?"done":(st.hasPos?"active":"locked"))+"'><b>5 · SELL-BACK semua</b> <span class='badge "+(sellDone?"ok":"mut")+"'>"+(sellDone?"SELESAI":"")+"</span>"+
+     "<div class='small'>"+(st.hasPos?("jual "+tokf(S.tokBal)+" tok → USDC"+(simSellRes&&simSellRes.ok?(" · sim out "+usd(simSellRes.out)):"")):"tidak ada token")+"</div>"+
+     "<button class='smallbtn' id='bSimSell' "+(busy||!st.hasPos?"disabled":"")+">SIM SELL-BACK</button>"+
+     "<button id='bSell' class='danger' "+(st.hasPos&&simSellRes&&simSellRes.ok&&account&&!busy?"":"disabled")+">SELL-BACK — tap di Rabby</button></div>";
+  if(st.doneAll)h+="<div class='step done'><b>SELESAI</b> — token 0, claim masuk. Cek saldo USDC di panel atas.</div>";
+  document.getElementById("steps").innerHTML=h;
+  const bind=(id,fn)=>{const el=document.getElementById(id);if(el)el.onclick=fn;};
+  bind("bDeploy",doDeploy); bind("bSimBuy",runSimBuy); bind("bBuy",doBuy);
+  bind("bSimExcess",async()=>{simExcessRes=await runSimSell(excessAmt(),"sell-excess");render();});
+  bind("bExcess",doExcess); bind("bClaim",doClaim);
+  bind("bSimSell",async()=>{simSellRes=await runSimSell(S.tokBal,"sell-back");render();});
+  bind("bSell",doSell);
+}
+
+async function sendTx(to,data,label){
+  if(busy)throw new Error("tx lain sedang berjalan");
+  busy=true; renderSteps();
+  try{
+    let gas;
+    try{ gas=await window.ethereum.request({method:"eth_estimateGas",params:[{from:account,to,data}]}); }
+    catch(e){ throw new Error("estimateGas revert: "+(e.message||e)); }
+    const gasN=BigInt(gas);
+    document.getElementById("preflight").textContent=label+": estimateGas "+gasN.toString()+" — konfirmasi di Rabby…";
+    log(label+" estimateGas "+gasN.toString());
+    const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[{from:account,to,data,gas:"0x"+((gasN*130n)/100n).toString(16)}]});
+    log(label+" tx "+hash);
+    for(let i=0;i<120;i++){
+      const rc=await rpc("eth_getTransactionReceipt",[hash]).catch(()=>null);
+      if(rc){ if(rc.status==="0x1"){log(label+" LANDED block "+parseInt(rc.blockNumber,16));} else {throw new Error(label+" REVERT on-chain "+hash);} break; }
+      await new Promise(r=>setTimeout(r,2000));
+      if(i===119)throw new Error(label+" receipt timeout — cek explorer");
+    }
+  } finally { busy=false; await refresh(); }
+}
+async function ensureApprove(token,amount,label){
+  const allow=U(await rpc("eth_call",[{to:token,data:cd(SEL.allow,W659,HELPER)},"latest"]));
+  if(allow!==null&&allow>=amount){log(label+" allowance cukup");return;}
+  await sendTx(token,cd(SEL.approve,HELPER,amount),label+" APPROVE");
+}
+async function doDeploy(){
+  try{ await sendTx(PROXY,"0x"+SALT+INITCODE,"DEPLOY HELPER"); await runSimBuy(); }
+  catch(e){ log("deploy gagal: "+e.message); }
+}
+async function doBuy(){
+  try{
+    if(!simBuyRes||!simBuyRes.ok)await runSimBuy();
+    if(!buyReady()){log("BUY terblokir guard — lihat langkah 2");return;}
+    await ensureApprove(USDC,simBuyRes.maxIn,"BUY");
+    await sendTx(HELPER,cd(SEL.buy,TARGET,simBuyRes.maxIn,TARGET),"BUY");
+    simBuyRes=null;
+  }catch(e){ log("buy gagal: "+e.message); }
+}
+async function doExcess(){
+  try{
+    const ex=excessAmt();
+    if(!simExcessRes||!simExcessRes.ok)simExcessRes=await runSimSell(ex,"sell-excess");
+    if(!simExcessRes.ok)return;
+    await ensureApprove(TOK,ex,"SELL-EXCESS");
+    await sendTx(HELPER,cd(SEL.sell,ex,simExcessRes.minOut),"SELL-EXCESS");
+    simExcessRes=null;
+  }catch(e){ log("sell-excess gagal: "+e.message); }
+}
+async function doClaim(){
+  try{
+    // preflight eth_call
+    await rpc("eth_call",[{from:W659,to:POOL,data:cd(SEL.claim,TOK,USDC)},"latest"]);
+    log("preflight claim eth_call LOLOS");
+    await sendTx(POOL,cd(SEL.claim,TOK,USDC),"CLAIM");
+  }catch(e){ log("claim gagal: "+e.message); }
+}
+async function doSell(){
+  try{
+    if(!simSellRes||!simSellRes.ok)simSellRes=await runSimSell(S.tokBal,"sell-back");
+    if(!simSellRes.ok)return;
+    await ensureApprove(TOK,S.tokBal,"SELL-BACK");
+    await sendTx(HELPER,cd(SEL.sell,S.tokBal,simSellRes.minOut),"SELL-BACK");
+    simSellRes=null;
+  }catch(e){ log("sell-back gagal: "+e.message); }
+}
+
+async function connect(){
+  if(!window.ethereum){log("window.ethereum tidak ada — buka di browser Rabby");return;}
+  try{
+    const accs=await window.ethereum.request({method:"eth_requestAccounts"});
+    account=accs[0].toLowerCase();
+    const cid=await window.ethereum.request({method:"eth_chainId"});
+    if(parseInt(cid,16)!==CHAIN_ID){
+      try{ await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN_HEX}]}); }
+      catch(e){
+        await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:CHAIN_HEX,chainName:"Arc",nativeCurrency:{name:"USDC",symbol:"USDC",decimals:18},rpcUrls:["https://rpc.mainnet.arc.io"],blockExplorerUrls:["https://explorer.arc.io"]}]});
+      }
+    }
+    document.getElementById("connInfo").textContent="terhubung: "+account+(account===W659?" ✓ 659a":" ⚠ BUKAN 659a — ganti akun di Rabby!");
+    log("connect "+account);
+    render();
+    if(S&&S.tokBal===0n)runSimBuy();
+  }catch(e){ log("connect gagal: "+e.message); }
+}
+document.getElementById("btnConnect").onclick=connect;
+document.getElementById("btnRefresh").onclick=async()=>{await refresh(); if(S&&S.tokBal===0n)runSimBuy();};
+refresh().then(()=>{ if(S&&S.tokBal===0n)runSimBuy(); });
+setInterval(()=>{ if(!busy)refresh(); },30000);
+</script></body></html>
