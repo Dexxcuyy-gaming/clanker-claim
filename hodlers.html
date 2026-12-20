@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crypto Hodlers — drain pool (Ethereum L1)</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e8eefc;margin:0;padding:14px}
+  .wrap{max-width:640px;margin:0 auto}
+  h1{font-size:20px;margin:4px 0 2px}
+  .sub{color:#9db2d8;font-size:13px;margin-bottom:12px}
+  .card{background:#121c33;border:1px solid #24365e;border-radius:14px;padding:14px;margin-bottom:12px}
+  .card h2{font-size:15px;margin:0 0 8px}
+  .row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:14px}
+  .row b{font-variant-numeric:tabular-nums;text-align:right}
+  .ok{color:#4ade80}.bad{color:#f87171}.warn{color:#fbbf24}
+  button{display:block;width:100%;padding:16px;margin:8px 0;border:0;border-radius:12px;background:#2563eb;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+  button:disabled{background:#334155;color:#94a3b8;cursor:not-allowed}
+  button.alt{background:#0ea5e9}
+  button.done{background:#166534}
+  a.btn{display:block;text-align:center;padding:14px;margin:8px 0;border-radius:12px;background:#1e293b;color:#7dd3fc;font-size:15px;font-weight:700;text-decoration:none;border:1px solid #334155}
+  input{width:100%;padding:12px;border-radius:10px;border:1px solid #334155;background:#0b1220;color:#e8eefc;font-size:15px;margin:6px 0}
+  .note{font-size:13px;color:#9db2d8;line-height:1.5}
+  .guard{font-size:13px;padding:2px 0}
+  #log{background:#050a16;border:1px solid #1e293b;border-radius:10px;padding:10px;font-size:12px;white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto}
+  .pill{display:inline-block;padding:2px 8px;border-radius:99px;background:#1e293b;font-size:12px;margin:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Crypto Hodlers — drain royalty pool</h1>
+  <div class="sub">Ethereum L1 · skenario HYBRID (sweep 2 + offer 3) · wallet 659a (Rabby) · satu sesi ±20–30 menit</div>
+
+  <div class="card">
+    <h2>Panel live</h2>
+    <div class="row"><span>Block / baseFee</span><b id="pBlock">memuat…</b></div>
+    <div class="row"><span>ETH 659a (L1)</span><b id="pBal">—</b></div>
+    <div class="row"><span>Full creature di pool</span><b id="pFull">—</b></div>
+    <div class="row"><span>Capture tersisa (creature)</span><b id="pCap">—</b></div>
+    <div class="row"><span>Kunci creature 659a</span><b id="pKeys">—</b></div>
+    <div class="row"><span>Kunci bot 659a</span><b id="pBots">—</b></div>
+    <div class="row"><span>Progres putaran</span><b id="pProg">—</b></div>
+    <div id="guards" style="margin-top:8px"></div>
+    <button id="btnRefresh" class="alt">REFRESH PANEL</button>
+  </div>
+
+  <div class="card">
+    <h2>1 · Connect</h2>
+    <button id="btnConnect">CONNECT 659a (Rabby)</button>
+    <div class="note" id="connInfo">Belum connect. Halaman hanya jalan untuk wallet 659a di Ethereum (chain 0x1).</div>
+  </div>
+
+  <div class="card">
+    <h2>2 · Sweep 2 kunci termurah</h2>
+    <div class="note">Listing creature termurah terverifikasi (drained, isBot=false): <b>#8165 @0,0044 ETH</b> dan <b>#9826 @0,006 ETH</b>. Beli keduanya di OpenSea (tap Buy), lalu balik ke halaman ini — kunci terdeteksi otomatis di panel.</div>
+    <a class="btn" href="https://opensea.io/assets/ethereum/0xe12a2a0fb3fb5089a498386a734df7060c1693b8/8165" target="_blank" rel="noopener">BUKA LISTING #8165 (0,0044)</a>
+    <a class="btn" href="https://opensea.io/assets/ethereum/0xe12a2a0fb3fb5089a498386a734df7060c1693b8/9826" target="_blank" rel="noopener">BUKA LISTING #9826 (0,006)</a>
+    <div class="note">Cek token lain sebelum beli (harus creature + owner bukan pool):</div>
+    <input id="inpToken" inputmode="numeric" placeholder="tokenId, mis. 8165">
+    <button id="btnCheckToken" class="alt">CEK TOKEN</button>
+    <div class="note" id="tokenInfo"></div>
+  </div>
+
+  <div class="card">
+    <h2>3 · Offer 0,0014 × 3 (paralel, opsional)</h2>
+    <div class="note">Pasang WETH offer 0,0014 ETH pada 3 listing creature (prioritaskan yang belum ter-claim). Offer jalan paralel — putaran swap boleh mulai dengan 2 kunci sweep sambil nunggu fill. Kunci dari offer yang terisi otomatis ikut putaran berikutnya.</div>
+    <a class="btn" href="https://opensea.io/collection/crypto-hodlers" target="_blank" rel="noopener">BUKA KOLEKSI DI OPENSEA (pasang offer)</a>
+  </div>
+
+  <div class="card">
+    <h2>4 · Approve pool + claim kunci</h2>
+    <button id="btnApprove" disabled>APPROVE POOL (setApprovalForAll)</button>
+    <button id="btnClaimKeys" disabled>CLAIM KUNCI (claimTokens)</button>
+    <div class="note" id="approveInfo"></div>
+  </div>
+
+  <div class="card">
+    <h2>5 · Putaran swap + claim</h2>
+    <div class="note">Tiap putaran: SWAP kunci creature lu ↔ full creature berikutnya di pool, lalu CLAIM hasil swap-nya. Ulangi sampai full creature habis. Panel di atas nunjukin sisa.</div>
+    <button id="btnSwap" disabled>SWAP PUTARAN INI</button>
+    <button id="btnClaimRound" disabled>CLAIM HASIL SWAP</button>
+    <div class="note" id="roundInfo"></div>
+  </div>
+
+  <div class="card">
+    <h2>6 · Leg bot (bila kunci bot terpegang)</h2>
+    <button id="btnBotSwap" disabled>SWAP BOT</button>
+    <button id="btnBotClaim" disabled>CLAIM BOT</button>
+    <div class="note" id="botInfo">Aktif hanya bila 659a pegang kunci bot.</div>
+  </div>
+
+  <div class="card">
+    <h2>7 · Exit</h2>
+    <div class="note">List kunci di 0,0014–0,0015 ETH atau terima bid berdiri ±0,0013. Reward yang sudah ke-claim nutup modal — exit ini bonus.</div>
+    <a class="btn" href="https://opensea.io/account" target="_blank" rel="noopener">BUKA OPENSEA ACCOUNT (list kunci)</a>
+  </div>
+
+  <div class="card">
+    <h2>Log</h2>
+    <div id="log"></div>
+  </div>
+</div>
+
+<script>
+const NFT="0xe12a2a0fb3fb5089a498386a734df7060c1693b8";
+const POOL="0xf189053BFb95D7d6E758B5e80072a1e4FCb39fe2";
+const REW="0x9e37956b39fa75d95ea822de7311b02413496354";
+const W="0x659a2192F2DB507C5dEd4a859566699b64846E62";
+const MC="0xcA11bde05977b3631167028862bE2a173976CA11";
+const RPCS=["https://eth.drpc.org","https://ethereum-rpc.publicnode.com","https://rpc.ankr.com/eth"];
+const SEL={balanceOf:"0x70a08231",tokenOfOwnerByIndex:"0x2f745c59",ownerOf:"0x6352211e",isApprovedForAll:"0xe985e9c5",setApprovalForAll:"0xa22cb465",balanceOfToken:"0xefd32692",isBot:"0x80b54c6e",claimTokens:"0x2d08265a",swap:"0xa843efee"};
+const $=id=>document.getElementById(id);
+let account=null, chainId=null, ethPrice=1543;
+let S={baseFee:null,bal:null,full:[],fullBots:[],capEth:0,keys:[],botKeys:[],keyBal:{},approved:false,block:null};
+let busy=false, lastSwapTake=[];
+
+function log(m){const el=$("log");el.textContent+=new Date().toLocaleTimeString()+" "+m+"\n";el.scrollTop=el.scrollHeight;}
+function uw(n){return BigInt(n).toString(16).padStart(64,"0");}
+function aw(a){return a.toLowerCase().replace("0x","").padStart(64,"0");}
+function arrW(arr){return uw(arr.length)+arr.map(uw).join("");}
+function claimData(arr){return SEL.claimTokens+uw(32)+arrW(arr);}
+function swapData(give,take){return SEL.swap+aw(NFT)+uw(96)+uw(96+32+32*give.length)+arrW(give)+arrW(take);}
+function u256(h){return BigInt(h);}
+
+async function rpc(method,params){
+  let lastErr;
+  for(const u of RPCS){
+    try{
+      const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+      const j=await r.json();
+      if(j.result!==undefined) return j.result;
+      lastErr=j.error;
+    }catch(e){lastErr=e;}
+  }
+  throw lastErr||new Error("RPC gagal");
+}
+async function multicall(calls){
+  // aggregate3((address,bool,bytes)[])
+  const tuples=calls.map(([to,data])=>{
+    const b=data.slice(2); const pad=(64-b.length%64)%64;
+    return aw(to)+uw(1)+uw(96)+uw(b.length/2)+b+"0".repeat(pad);
+  });
+  let offs="",pos=32*calls.length;
+  for(const t of tuples){offs+=uw(pos);pos+=t.length/2;}
+  const data="0x82ad56cb"+uw(32)+uw(calls.length)+offs+tuples.join("");
+  const res=await rpc("eth_call",[{to:MC,data},"latest"]);
+  const h=res.slice(2); const w=i=>Number(BigInt("0x"+h.slice(i*64,(i+1)*64)));
+  const n=w(1); const out=[];
+  for(let i=0;i<n;i++){
+    const off=w(2+i)/32; const ok=w(2+off)===1; const blen=w(2+off+2);
+    out.push(ok?("0x"+h.slice((2+off+3)*64,(2+off+3)*64+blen*2)):null);
+  }
+  return out;
+}
+async function ethPriceFetch(){
+  try{const r=await fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd");const j=await r.json();if(j.ethereum&&j.ethereum.usd)ethPrice=j.ethereum.usd;}catch(e){}
+}
+async function refresh(){
+  try{
+    const blk=await rpc("eth_getBlockByNumber",["latest",false]);
+    S.block=parseInt(blk.number,16); S.baseFee=Number(BigInt(blk.baseFeePerGas))/1e9;
+    S.bal=Number(BigInt(await rpc("eth_getBalance",[W,"latest"])))/1e18;
+    const r0=await multicall([[NFT,SEL.balanceOf+aw(POOL)],[NFT,SEL.balanceOf+aw(W)],[NFT,SEL.isApprovedForAll+aw(W)+aw(POOL)]]);
+    const poolN=Number(u256(r0[0])), wN=Number(u256(r0[1]));
+    S.approved=u256(r0[2])===1n;
+    const poolIds=(await multicall(Array.from({length:poolN},(_,i)=>[NFT,SEL.tokenOfOwnerByIndex+aw(POOL)+uw(i)]))).map(x=>Number(u256(x)));
+    const bals=(await multicall(poolIds.map(t=>[REW,SEL.balanceOfToken+uw(t)]))).map(x=>u256(x));
+    const bots=(await multicall(poolIds.map(t=>[POOL,SEL.isBot+uw(t)]))).map(x=>u256(x)===1n);
+    const mx=bals.reduce((a,b)=>a>b?a:b,0n);
+    S.full=[];S.fullBots=[];S.capEth=0;
+    poolIds.forEach((t,i)=>{if(bals[i]===mx){if(bots[i])S.fullBots.push(t);else{S.full.push(t);S.capEth+=Number(bals[i])/1e18;}}});
+    if(wN>0){
+      const wIds=(await multicall(Array.from({length:wN},(_,i)=>[NFT,SEL.tokenOfOwnerByIndex+aw(W)+uw(i)]))).map(x=>Number(u256(x)));
+      const wBots=(await multicall(wIds.map(t=>[POOL,SEL.isBot+uw(t)]))).map(x=>u256(x)===1n);
+      const wBals=(await multicall(wIds.map(t=>[REW,SEL.balanceOfToken+uw(t)]))).map(x=>u256(x));
+      S.keys=[];S.botKeys=[];S.keyBal={};
+      wIds.forEach((t,i)=>{S.keyBal[t]=wBals[i]; if(wBots[i])S.botKeys.push(t); else S.keys.push(t);});
+    }else{S.keys=[];S.botKeys=[];S.keyBal={};}
+    render();
+  }catch(e){log("refresh gagal: "+(e.message||e));}
+}
+function guards(){
+  const g=[];
+  g.push(["fullCreature ≥30 ("+S.full.length+")",S.full.length>=30]);
+  g.push(["baseFee ≤1,9 gwei ("+(S.baseFee==null?"—":S.baseFee.toFixed(3))+")",S.baseFee!=null&&S.baseFee<=1.9]);
+  g.push(["saldo 659a ≥0,017 ETH ("+(S.bal==null?"—":S.bal.toFixed(4))+")",S.bal!=null&&S.bal>=0.017]);
+  g.push(["wallet = 659a",account&&account.toLowerCase()===W.toLowerCase()]);
+  g.push(["chain Ethereum 0x1",chainId==="0x1"]);
+  return g;
+}
+function render(){
+  $("pBlock").textContent=(S.block??"—")+" · "+(S.baseFee==null?"—":S.baseFee.toFixed(3)+" gwei");
+  $("pBal").textContent=S.bal==null?"—":S.bal.toFixed(6)+" ETH ($"+(S.bal*ethPrice).toFixed(2)+")";
+  $("pFull").textContent=S.full.length+" creature · "+S.fullBots.length+" bot";
+  $("pCap").textContent=S.capEth.toFixed(6)+" ETH ($"+(S.capEth*ethPrice).toFixed(2)+")";
+  $("pKeys").textContent=S.keys.length?S.keys.map(t=>"#"+t).join(" "):"belum ada";
+  $("pBots").textContent=S.botKeys.length?S.botKeys.map(t=>"#"+t).join(" "):"—";
+  const total0=49; const done=Math.max(0,total0-S.full.length);
+  $("pProg").textContent=S.full.length===0?"SELESAI — pool creature habis":done+" ter-drain · sisa "+S.full.length;
+  const g=guards(); const allOk=g.every(x=>x[1]);
+  $("guards").innerHTML=g.map(x=>'<div class="guard '+(x[1]?"ok":"bad")+'">'+(x[1]?"✅":"⛔")+" "+x[0]+"</div>").join("");
+  const hasKeys=S.keys.length>0;
+  $("btnApprove").disabled=!(allOk&&hasKeys&&!S.approved)||busy;
+  $("btnApprove").textContent=S.approved?"APPROVE POOL — SUDAH ✅":"APPROVE POOL (setApprovalForAll)";
+  if(S.approved)$("btnApprove").classList.add("done");
+  const claimable=S.keys.filter(t=>(S.keyBal[t]||0n)>0n);
+  $("btnClaimKeys").disabled=!(allOk&&claimable.length>0)||busy;
+  $("btnClaimKeys").textContent=claimable.length?("CLAIM KUNCI ("+claimable.length+" NFT, "+(claimable.reduce((a,t)=>a+Number(S.keyBal[t]),0)/1e18).toFixed(6)+" ETH)"):"CLAIM KUNCI (tidak ada saldo)";
+  $("btnSwap").disabled=!(allOk&&S.approved&&hasKeys&&S.full.length>0)||busy;
+  const n=Math.min(S.keys.length,S.full.length);
+  $("btnSwap").textContent="SWAP PUTARAN INI ("+n+" kunci ↔ "+n+" full)";
+  $("btnClaimRound").disabled=!(allOk&&lastSwapTake.length>0)||busy;
+  $("btnBotSwap").disabled=!(allOk&&S.approved&&S.botKeys.length>0&&S.fullBots.length>0)||busy;
+  $("btnBotClaim").disabled=!(allOk&&S.botKeys.some(t=>(S.keyBal[t]||0n)>0n))||busy;
+  $("approveInfo").textContent=S.approved?"Pool sudah di-approve.":"Approve sekali di awal.";
+}
+async function sendTx(to,data,label){
+  if(busy)return; busy=true; render();
+  try{
+    log("kirim "+label+" …");
+    const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[{from:account,to,data}]});
+    log(label+" terkirim: "+hash+" — nunggu konfirmasi…");
+    for(let i=0;i<60;i++){
+      const rc=await rpc("eth_getTransactionReceipt",[hash]);
+      if(rc){log(label+(rc.status==="0x1"?" ✅ sukses":" ⛔ revert")+" block "+parseInt(rc.blockNumber,16));break;}
+      await new Promise(r=>setTimeout(r,3000));
+    }
+  }catch(e){log(label+" gagal: "+(e.message||e));}
+  busy=false; await refresh();
+}
+$("btnConnect").onclick=async()=>{
+  if(!window.ethereum){log("wallet tidak terdeteksi — buka di Rabby browser");return;}
+  try{
+    const accs=await window.ethereum.request({method:"eth_requestAccounts"});
+    account=accs[0];
+    chainId=await window.ethereum.request({method:"eth_chainId"});
+    if(chainId!=="0x1"){await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x1"}]});chainId=await window.ethereum.request({method:"eth_chainId"});}
+    $("connInfo").textContent="Terhubung: "+account+" · chain "+chainId+(account.toLowerCase()===W.toLowerCase()?" ✅ 659a":" ⛔ bukan 659a — ganti wallet!");
+    log("connect "+account);
+    render();
+  }catch(e){log("connect gagal: "+(e.message||e));}
+};
+$("btnRefresh").onclick=()=>refresh();
+$("btnCheckToken").onclick=async()=>{
+  const id=parseInt($("inpToken").value,10);
+  if(isNaN(id)){$("tokenInfo").textContent="isi tokenId dulu";return;}
+  try{
+    const r=await multicall([[NFT,SEL.ownerOf+uw(id)],[POOL,SEL.isBot+uw(id)],[REW,SEL.balanceOfToken+uw(id)]]);
+    const owner="0x"+r[0].slice(-40), bot=u256(r[1])===1n, bal=Number(u256(r[2]))/1e18;
+    $("tokenInfo").textContent="#"+id+" · "+(bot?"BOT ⛔ (bukan kunci creature)":"creature ✅")+" · reward "+bal.toFixed(6)+" ETH"+(bal>0.0004?" (belum ter-claim — bagus buat offer)":" (drained)")+" · owner "+owner+(owner.toLowerCase()===POOL.toLowerCase()?" = POOL (sudah di pool, jangan beli)":"");
+  }catch(e){$("tokenInfo").textContent="cek gagal: "+(e.message||e);}
+};
+$("btnApprove").onclick=()=>sendTx(NFT,SEL.setApprovalForAll+aw(POOL)+uw(1),"APPROVE POOL");
+$("btnClaimKeys").onclick=()=>{
+  const c=S.keys.filter(t=>(S.keyBal[t]||0n)>0n);
+  if(c.length)sendTx(REW,claimData(c),"CLAIM KUNCI");
+};
+$("btnSwap").onclick=()=>{
+  const n=Math.min(S.keys.length,S.full.length);
+  const give=S.keys.slice(0,n), take=S.full.slice(0,n);
+  lastSwapTake=take;
+  $("roundInfo").textContent="Swap: kasih "+give.map(t=>"#"+t).join(" ")+" → ambil "+take.map(t=>"#"+t).join(" ");
+  sendTx(POOL,swapData(give,take),"SWAP");
+};
+$("btnClaimRound").onclick=()=>{if(lastSwapTake.length){const t=lastSwapTake;lastSwapTake=[];sendTx(REW,claimData(t),"CLAIM HASIL SWAP");}};
+$("btnBotSwap").onclick=()=>{
+  const n=Math.min(S.botKeys.length,S.fullBots.length);
+  const give=S.botKeys.slice(0,n), take=S.fullBots.slice(0,n);
+  lastSwapTake=take;
+  sendTx(POOL,swapData(give,take),"SWAP BOT");
+};
+$("btnBotClaim").onclick=()=>{
+  const c=S.botKeys.filter(t=>(S.keyBal[t]||0n)>0n);
+  if(c.length)sendTx(REW,claimData(c),"CLAIM BOT");
+};
+ethPriceFetch().then(refresh);
+setInterval(refresh,30000);
+</script>
+</body>
+</html>
