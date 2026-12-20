@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosmo COIN — pre-position $5 (Robinhood)</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e8eefc;margin:0;padding:14px}
+  .wrap{max-width:640px;margin:0 auto}
+  h1{font-size:20px;margin:4px 0 2px}
+  .sub{color:#9db2d8;font-size:13px;margin-bottom:12px}
+  .card{background:#121c33;border:1px solid #24365e;border-radius:14px;padding:14px;margin-bottom:12px}
+  .card h2{font-size:15px;margin:0 0 8px}
+  .row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:14px}
+  .row b{font-variant-numeric:tabular-nums;text-align:right}
+  .ok{color:#4ade80}.bad{color:#f87171}.warn{color:#fbbf24}
+  button{display:block;width:100%;padding:16px;margin:8px 0;border:0;border-radius:12px;background:#2563eb;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+  button:disabled{background:#334155;color:#94a3b8;cursor:not-allowed}
+  button.alt{background:#0ea5e9}
+  button.done{background:#166534}
+  button.danger{background:#b91c1c}
+  .note{font-size:13px;color:#9db2d8;line-height:1.5}
+  .guard{font-size:13px;padding:2px 0}
+  #log{background:#050a16;border:1px solid #1e293b;border-radius:10px;padding:10px;font-size:12px;white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto}
+  .bar{height:10px;background:#1e293b;border-radius:99px;overflow:hidden;margin:6px 0}
+  .bar i{display:block;height:100%;background:#4ade80;width:0%}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Kosmo COIN — pre-position $5</h1>
+  <div class="sub">Robinhood Chain (4663) · wallet 659a (Rabby) · snapshot-round: pegang COIN saat keeper jalanin round → nangkap pot</div>
+
+  <div class="card">
+    <h2>Panel live</h2>
+    <div class="row"><span>Block / gas</span><b id="pBlock">memuat…</b></div>
+    <div class="row"><span>ETH 659a (RH)</span><b id="pBal">—</b></div>
+    <div class="row"><span>COIN 659a</span><b id="pCoin">—</b></div>
+    <div class="row"><span>Pot holder</span><b id="pPot">—</b></div>
+    <div class="bar"><i id="pBar"></i></div>
+    <div class="row"><span>Ambang keeper</span><b>0,01 ETH</b></div>
+    <div class="row"><span>Eligible supply</span><b id="pElig">—</b></div>
+    <div class="row"><span>Share 659a</span><b id="pShare">—</b></div>
+    <div class="row"><span>Rival terbesar</span><b id="pRival">—</b></div>
+    <div class="row"><span>Capture @pot kini</span><b id="pCapNow">—</b></div>
+    <div class="row"><span>Capture @0,01 ETH</span><b id="pCapThr">—</b></div>
+    <div class="row"><span>Sell-back sekarang (est.)</span><b id="pSell">—</b></div>
+    <div class="row"><span>Owed (claimable)</span><b id="pOwed">—</b></div>
+    <div id="guards" style="margin-top:8px"></div>
+    <button id="btnRefresh" class="alt">REFRESH PANEL</button>
+  </div>
+
+  <div class="card">
+    <h2>1 · Connect</h2>
+    <button id="btnConnect">CONNECT 659a (Rabby)</button>
+    <div class="note" id="connInfo">Belum connect. Halaman hanya jalan untuk wallet 659a di Robinhood Chain (0x1237).</div>
+  </div>
+
+  <div class="card">
+    <h2>2 · Buy $5 (pre-position)</h2>
+    <div class="note" id="buyInfo">Buy ±$5 COIN via UniversalRouter. Posisi yang sudah masuk tidak perlu buy lagi — tombol mati otomatis bila saldo COIN &gt; 0.</div>
+    <button id="btnBuy" disabled>BUY $5 COIN</button>
+  </div>
+
+  <div class="card">
+    <h2>3 · Sesudah round bayar</h2>
+    <div class="note">Round bayar otomatis ke holder (push). Bila ada sisa tertunda (owed &gt; 0), claim dulu, lalu sell-back seluruh COIN.</div>
+    <button id="btnClaim" disabled>CLAIM OWED</button>
+  </div>
+
+  <div class="card">
+    <h2>4 · Sell-back (exit / abort)</h2>
+    <div class="note">Tiga tap berurutan: approve token → approve Permit2 → sell seluruh saldo COIN ke ETH. Abort bila: rival &gt;500 token, atau 14 hari pot tidak naik sama sekali.</div>
+    <button id="btnApprove" disabled>1 · APPROVE COIN → Permit2</button>
+    <button id="btnP2" disabled>2 · APPROVE Permit2 → Router</button>
+    <button id="btnSell" class="danger" disabled>3 · SELL-BACK SEMUA COIN</button>
+    <div class="note" id="sellInfo"></div>
+  </div>
+
+  <div class="card">
+    <h2>Log</h2>
+    <div id="log"></div>
+  </div>
+</div>
+
+<script>
+const COIN="0x8de7448eac1a1744bbebae3a8823f9a111815F3c";
+const SPLIT="0x36680d83A86F8DDF6c8c5629caC5Db5186eB464A";
+const UR="0x8876789976decbfcbbbe364623c63652db8c0904";
+const PERMIT2="0x000000000022D473030F116dDEE9F6B43aC78BA3";
+const PM="0x8366a39cc670b4001a1121b8f6a443a643e40951";
+const HOOK="0x230f70f868d8e55c757984aead865018f92460cc";
+const ZERO="0x0000000000000000000000000000000000000000";
+const W="0x659a2192F2DB507C5dEd4a859566699b64846E62";
+const RIVAL="0x25ccff436f17d0203c1cf4cfa56de1a9c59de314";
+const RPCS=["https://rpc.mainnet.chain.robinhood.com","https://robinhood.drpc.org"];
+const SEL={balanceOf:"0x70a08231",totalSupply:"0x18160ddd",pools:"0xa4063dbc",owed:"0x28079e4a",claimOwed:"0xe3f4740b",approve:"0x095ea7b3",allowance:"0xdd62ed3e",p2approve:"0x87517c45",p2allowance:"0x927da105",extsload:"0x1e2eaeaf"};
+const POOL_STATE_SLOT_HEX="a4b31ce08c13cb4c8c31b1bdc60bc72baaa77904422b483deb0d2df70a19dd26"; // keccak256(poolId||6) PoolManager pools slot0
+const $=id=>document.getElementById(id);
+let account=null, chainId=null, ethPrice=1548, busy=false;
+let S={block:null,gas:null,balEth:null,balCoin:0n,pot:0n,elig:0n,rival:0n,owed:0n,price:0,allow:0n,p2allow:0n};
+
+function log(m){const el=$("log");el.textContent+=new Date().toLocaleTimeString()+" "+m+"\n";el.scrollTop=el.scrollHeight;}
+function uw(n){return BigInt(n).toString(16).padStart(64,"0");}
+function aw(a){return a.toLowerCase().replace("0x","").padStart(64,"0");}
+function encBytes(hex){
+  const b=hex.startsWith("0x")?hex.slice(2):hex;
+  const len=b.length/2, pad=(32-len%32)%32;
+  return uw(len)+b+"00".repeat(pad);
+}
+function poolKey(){return aw(ZERO)+aw(COIN)+uw(0)+uw(60)+aw(HOOK);}
+function ssp(zfo,amt,minOut){return uw(32)+poolKey()+uw(zfo?1:0)+uw(amt)+uw(minOut)+uw(0)+uw(320)+uw(0);}
+function settleAll(cur,amt){return aw(cur)+uw(amt);}
+function takeAll(cur,amt){return aw(cur)+uw(amt);}
+function v4Input(actions,params){
+  const ab=encBytes(actions), offA=64, offB=offA+ab.length/2;
+  let arr=uw(params.length), offs="", pos=32*params.length, bodies="";
+  for(const p of params){const e=encBytes(p); offs+=uw(pos); pos+=e.length/2; bodies+=e;}
+  return uw(offA)+uw(offB)+ab+arr+offs+bodies;
+}
+function urExecute(actions,params){
+  const inp=v4Input(actions,params), cmd=encBytes("10");
+  const arr=uw(1)+uw(32)+encBytes(inp);
+  const deadline=Math.floor(Date.now()/1000)+3600;
+  return "0x3593564c"+uw(96)+uw(96+cmd.length/2)+uw(deadline)+cmd+arr;
+}
+function buyData(amtWei,minOut){return urExecute("060c0f",[ssp(true,amtWei,minOut),settleAll(ZERO,amtWei),takeAll(COIN,minOut)]);}
+function sellData(amtRaw,minOut){return urExecute("060c0f",[ssp(false,amtRaw,minOut),settleAll(COIN,amtRaw),takeAll(ZERO,minOut)]);}
+
+async function rpc(method,params){
+  let lastErr;
+  for(const u of RPCS){
+    try{
+      const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+      const j=await r.json();
+      if(j.result!==undefined) return j.result;
+      lastErr=j.error;
+    }catch(e){lastErr=e;}
+  }
+  throw lastErr||new Error("RPC gagal");
+}
+async function call(to,data){return rpc("eth_call",[{to,data},"latest"]);}
+function W0(h,i){return BigInt("0x"+h.slice(2+i*64,2+(i+1)*64));}
+
+async function refresh(){
+  try{
+    S.block=parseInt(await rpc("eth_blockNumber",[]),16);
+    S.gas=Number(BigInt(await rpc("eth_gasPrice",[])))/1e9;
+    S.balEth=Number(BigInt(await rpc("eth_getBalance",[W,"latest"])))/1e18;
+    S.balCoin=W0(await call(COIN,SEL.balanceOf+aw(W)),0);
+    const pmBal=W0(await call(COIN,SEL.balanceOf+aw(PM)),0);
+    const supply=W0(await call(COIN,SEL.totalSupply),0);
+    S.elig=supply-pmBal;
+    S.rival=W0(await call(COIN,SEL.balanceOf+aw(RIVAL)),0);
+    const pools=await call(SPLIT,SEL.pools+aw(COIN));
+    S.pot=W0(pools,4);
+    S.owed=W0(await call(SPLIT,SEL.owed+aw(COIN)+aw(W)),0);
+    S.allow=W0(await call(COIN,SEL.allowance+aw(W)+aw(PERMIT2)),0);
+    const p2=await call(PERMIT2,SEL.p2allowance+aw(W)+aw(COIN)+aw(UR));
+    S.p2allow=W0(p2,0);
+    const slot0=await call(PM,SEL.extsload+POOL_STATE_SLOT_HEX);
+    const sqrtP=W0(slot0,0)&((1n<<160n)-1n);
+    S.price=(Number(sqrtP)/2**96)**2; // COIN per ETH
+    render();
+  }catch(e){log("refresh gagal: "+(e.message||e));}
+}
+function fmt(n,d){return n.toLocaleString("id-ID",{minimumFractionDigits:d,maximumFractionDigits:d});}
+function guards(){
+  const g=[];
+  g.push(["wallet = 659a",!!account&&account.toLowerCase()===W.toLowerCase()]);
+  g.push(["chain Robinhood 0x1237",chainId==="0x1237"]);
+  g.push(["ETH 659a ≥0,001 (gas)",S.balEth!=null&&S.balEth>=0.001]);
+  g.push(["rival ≤500 token ("+fmt(Number(S.rival)/1e18,2)+")",Number(S.rival)/1e18<=500]);
+  return g;
+}
+function render(){
+  $("pBlock").textContent=(S.block??"—")+" · "+(S.gas==null?"—":S.gas.toFixed(3)+" gwei");
+  $("pBal").textContent=S.balEth==null?"—":fmt(S.balEth,6)+" ETH ($"+fmt(S.balEth*ethPrice,2)+")";
+  const coinN=Number(S.balCoin)/1e18, eligN=Number(S.elig)/1e18, potN=Number(S.pot)/1e18;
+  $("pCoin").textContent=fmt(coinN,2)+" COIN";
+  $("pPot").textContent=fmt(potN,6)+" ETH ($"+fmt(potN*ethPrice,2)+")";
+  $("pBar").style.width=Math.min(100,potN/0.01*100).toFixed(1)+"%";
+  $("pElig").textContent=fmt(eligN,2)+" COIN";
+  const share=eligN>0?coinN/eligN:0;
+  $("pShare").textContent=(share*100).toFixed(2)+"%";
+  $("pRival").textContent=fmt(Number(S.rival)/1e18,2)+" COIN";
+  $("pCapNow").textContent="$"+fmt(potN*share*ethPrice,2);
+  $("pCapThr").textContent="$"+fmt(0.01*share*ethPrice,2);
+  const sellEst=S.price>0?coinN/S.price*0.96:0;
+  $("pSell").textContent=fmt(sellEst,6)+" ETH ($"+fmt(sellEst*ethPrice,2)+")";
+  $("pOwed").textContent=fmt(Number(S.owed)/1e18,6)+" ETH";
+  const g=guards(), allOk=g.every(x=>x[1]);
+  $("guards").innerHTML=g.map(x=>'<div class="guard '+(x[1]?"ok":"bad")+'">'+(x[1]?"✅":"⛔")+" "+x[0]+"</div>").join("");
+  const connected=!!account&&account.toLowerCase()===W.toLowerCase()&&chainId==="0x1237";
+  const hasPos=S.balCoin>0n;
+  $("btnBuy").disabled=!(connected&&allOk&&!hasPos)||busy;
+  $("btnBuy").textContent=hasPos?"BUY $5 — POSISI SUDAH MASUK ✅":"BUY $5 COIN";
+  if(hasPos)$("btnBuy").classList.add("done"); else $("btnBuy").classList.remove("done");
+  $("buyInfo").textContent=hasPos?("Posisi masuk: "+fmt(coinN,2)+" COIN, share "+(share*100).toFixed(2)+"%. Tunggu pot ≥0,01 ETH — keeper jalanin round, payout push otomatis. Jangan buy lagi."):("Buy ±$5 COIN via UniversalRouter. Estimasi dapat ±"+fmt(S.price>0?(5/ethPrice)*S.price*0.96:0,0)+" COIN.");
+  $("btnClaim").disabled=!(connected&&S.owed>0n)||busy;
+  $("btnClaim").textContent=S.owed>0n?("CLAIM OWED "+fmt(Number(S.owed)/1e18,6)+" ETH"):"CLAIM OWED (kosong)";
+  const needApprove=S.allow<S.balCoin;
+  const needP2=S.p2allow<S.balCoin;
+  $("btnApprove").disabled=!(connected&&hasPos&&needApprove)||busy;
+  $("btnApprove").textContent=needApprove?"1 · APPROVE COIN → Permit2":"1 · APPROVE COIN — SUDAH ✅";
+  if(!needApprove&&hasPos)$("btnApprove").classList.add("done");
+  $("btnP2").disabled=!(connected&&hasPos&&!needApprove&&needP2)||busy;
+  $("btnP2").textContent=needP2?"2 · APPROVE Permit2 → Router":"2 · APPROVE Permit2 — SUDAH ✅";
+  if(!needP2&&hasPos)$("btnP2").classList.add("done");
+  $("btnSell").disabled=!(connected&&hasPos&&!needApprove&&!needP2)||busy;
+  $("sellInfo").textContent=hasPos?("Sell-back seluruh "+fmt(coinN,2)+" COIN → est. "+fmt(sellEst,6)+" ETH ($"+fmt(sellEst*ethPrice,2)+")."):"Tidak ada posisi.";
+}
+async function sendTx(to,data,value,label){
+  if(busy)return; busy=true; render();
+  try{
+    log("kirim "+label+" …");
+    const tx={from:account,to,data};
+    if(value)tx.value=value;
+    const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[tx]});
+    log(label+" terkirim: "+hash+" — nunggu konfirmasi…");
+    for(let i=0;i<60;i++){
+      const rc=await rpc("eth_getTransactionReceipt",[hash]);
+      if(rc){log(label+(rc.status==="0x1"?" ✅ sukses":" ⛔ revert")+" block "+parseInt(rc.blockNumber,16));break;}
+      await new Promise(r=>setTimeout(r,3000));
+    }
+  }catch(e){log(label+" gagal: "+(e.message||e));}
+  busy=false; await refresh();
+}
+$("btnConnect").onclick=async()=>{
+  if(!window.ethereum){log("wallet tidak terdeteksi — buka di Rabby browser");return;}
+  try{
+    const accs=await window.ethereum.request({method:"eth_requestAccounts"});
+    account=accs[0];
+    chainId=await window.ethereum.request({method:"eth_chainId"});
+    if(chainId!=="0x1237"){
+      try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x1237"}]});}
+      catch(e){await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:"0x1237",chainName:"Robinhood Chain",nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},rpcUrls:["https://rpc.mainnet.chain.robinhood.com"]}]});}
+      chainId=await window.ethereum.request({method:"eth_chainId"});
+    }
+    $("connInfo").textContent="Terhubung: "+account+" · chain "+chainId+(account.toLowerCase()===W.toLowerCase()?" ✅ 659a":" ⛔ bukan 659a — ganti wallet!");
+    log("connect "+account);
+    render(); refresh();
+  }catch(e){log("connect gagal: "+(e.message||e));}
+};
+$("btnRefresh").onclick=()=>refresh();
+$("btnBuy").onclick=async()=>{
+  await refresh();
+  if(S.balCoin>0n){log("posisi sudah masuk — buy dibatalkan");return;}
+  const amtWei=BigInt(Math.floor(5/ethPrice*1e18));
+  const expected=S.price>0?Number(amtWei)/1e18*S.price*0.96:0;
+  const minOut=BigInt(Math.floor(expected*0.92*1e18));
+  log("buy "+(Number(amtWei)/1e18).toFixed(6)+" ETH, minOut "+(Number(minOut)/1e18).toFixed(2)+" COIN");
+  sendTx(UR,buyData(amtWei,minOut),"0x"+amtWei.toString(16),"BUY $5");
+};
+$("btnClaim").onclick=()=>sendTx(SPLIT,SEL.claimOwed+aw(COIN)+aw(W),null,"CLAIM OWED");
+$("btnApprove").onclick=()=>sendTx(COIN,SEL.approve+aw(PERMIT2)+uw(2n**256n-1n),null,"APPROVE COIN");
+$("btnP2").onclick=()=>sendTx(PERMIT2,SEL.p2approve+aw(COIN)+aw(UR)+uw(S.balCoin)+uw(2n**48n-1n),null,"APPROVE Permit2");
+$("btnSell").onclick=async()=>{
+  await refresh();
+  const amt=S.balCoin;
+  if(amt===0n){log("saldo COIN 0");return;}
+  const expectedEth=S.price>0?Number(amt)/1e18/S.price*0.96:0;
+  const minOut=BigInt(Math.floor(expectedEth*0.92*1e18));
+  log("sell "+(Number(amt)/1e18).toFixed(2)+" COIN, minOut "+(Number(minOut)/1e18).toFixed(6)+" ETH");
+  sendTx(UR,sellData(amt,minOut),null,"SELL-BACK");
+};
+fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd").then(r=>r.json()).then(j=>{if(j.ethereum&&j.ethereum.usd)ethPrice=j.ethereum.usd;}).catch(()=>{}).finally(()=>refresh());
+setInterval(refresh,30000);
+</script>
+</body>
+</html>
