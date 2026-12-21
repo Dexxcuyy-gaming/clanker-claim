@@ -34,14 +34,19 @@
 <body>
 <div class="wrap">
   <h1>myntdotlol — claim → mint → redeem</h1>
-  <div class="sub">Robinhood Chain (4663) · wallet 659a (Rabby) · 3 tx satu sesi, berurutan tanpa jeda. Fee trading numpuk di escrow; vault berhak atasnya dan siapa pun boleh menariknya, 70% jadi backing NFT. Supply NFT 0 — mint 1 NFT = satu-satunya holder, lalu burn NFT terima seluruh backing + uang mint balik.</div>
+  <div class="sub">Robinhood Chain (4663) · wallet 659a (Rabby). Halaman ini membaca mode koleksi live: hanya mode <b>Backed NFT</b> yang mengubah fee claim jadi backing NFT. Mode <b>Fees to creator</b> mengirim fee claim ke creator — bukan ke holder NFT — jadi mint diblokir bila net live &lt; $5. Panel di bawah menghitung net dari backing redeemable riil (<code>internalEthBalance</code>), bukan dari saldo vault mentah.</div>
 
   <div class="card">
     <h2>Panel live</h2>
     <div class="row"><span>Block / gas price</span><b id="pBlock">memuat…</b></div>
     <div class="row"><span>Harga ETH (USD)</span><b id="pEthUsd">—</b></div>
     <div class="row"><span>Escrow fee belum diambil</span><b id="pEscrow">—</b></div>
-    <div class="row"><span>Backing di vault (internalEthBalance)</span><b id="pInternal">—</b></div>
+    <div class="row"><span>Mode koleksi</span><b id="pMode">—</b></div>
+    <div class="row"><span>Backing redeemable (internalEthBalance)</span><b id="pInternal">—</b></div>
+    <div class="row"><span>Fee creator terakru (bukan backing)</span><b id="pCreatorFees">—</b></div>
+    <div class="row"><span>Fee protokol terakru</span><b id="pProtocolFees">—</b></div>
+    <div class="row"><span>ETH di vault (mentah)</span><b id="pVaultEth">—</b></div>
+    <div class="row"><span>Live floor (liveFloorPrice)</span><b id="pLiveFloor">—</b></div>
     <div class="row"><span>Supply NFT</span><b id="pSupply">—</b></div>
     <div class="row"><span>Harga mint</span><b id="pMintPrice">—</b></div>
     <div class="row"><span>Payout redeem est. (mint sekarang)</span><b id="pPayout">—</b></div>
@@ -63,22 +68,24 @@
 
   <div class="card">
     <h2>2 · Claim fee dari escrow</h2>
-    <div class="note"><code>claimPonsFees()</code> di vault — menarik seluruh escrow ke backing vault (70% backing NFT). Permissionless. Bila escrow sudah 0 dan backing sudah terisi, langkah ini otomatis selesai.</div>
+    <div class="note"><code>claimPonsFees()</code> di vault — menarik escrow ke vault lalu sweep membaginya sesuai mode: Backed NFT = 70% backing + 30% protokol; Fees to creator = 100% ke creator (backing 0). Permissionless. Bila escrow sudah 0 dan hasil claim sudah tercatat di vault, langkah ini otomatis selesai. Tombol sweep hanya untuk ETH vault yang belum ter-sweep pada mode Backed NFT.</div>
     <button id="btnClaim" disabled>CLAIM PONS FEES</button>
+    <button id="btnSweep" class="alt" disabled>SWEEP VAULT (mode Backed saja)</button>
     <div class="note" id="claimInfo"></div>
   </div>
 
   <div class="risk">
     <h2>⚠ RISIKO — baca sebelum mint</h2>
     <p><b>Max loss $7,53</b> (modal mint 0,005 ETH) — modal bisa <b>hangus penuh</b> bila redeem gagal permanen.</p>
-    <p>Redeem kontrak V3 ini <b>belum pernah terbukti end-to-end</b>: supply NFT 0 sebelum mint ini, jadi belum ada satu pun redeem yang pernah jalan di koleksi ini. Sim claim + mint sudah terbukti; redeem belum.</p>
+    <p><b>Cek mode dulu:</b> pada mode Fees to creator, fee yang sudah di-claim masuk ke creator, bukan backing NFT. Mint + redeem sesudah itu hanya mengembalikan uang mint sendiri dikurangi gas — net negatif. Halaman memblokir mint selama net live &lt; $5.</p>
+    <p>Redeem sudah dibuktikan via <code>eth_simulateV1</code> mint→redeem (21 Des 14:19 WIB): payout persis <code>internalEthBalance / totalSupply</code>. Sim sesudah mint tetap wajib sebelum redeem beneran.</p>
     <p>Mitigasi halaman ini: sesudah mint, halaman <b>menjalankan sim redeem live</b> (eth_call) sebelum tombol redeem aktif. Tombol redeem hanya aktif bila sim saat itu sukses <b>dan</b> net live ≥ $5. Bila sim gagal: berhenti, jangan paksa — NFT tetap memegang klaim atas backing di vault dan bisa di-redeem kapan saja bila kontrak berfungsi; laporkan ke Muse.</p>
     <p>Rival bisa mint di tengah jalan sebelum redeem kita — payout turun (share backing dibagi supply). Kerjakan 3 tx berurutan tanpa jeda.</p>
   </div>
 
   <div class="card">
     <h2>3 · Mint 1 NFT (0,005 ETH)</h2>
-    <div class="note"><code>mint()</code> di koleksi, value = harga mint live. TokenId diambil otomatis dari receipt. Tombol nonaktif bila net live &lt; $5, escrow &lt; 0,0048 ETH, supply &gt; 0, atau langkah claim belum selesai — alasannya tertulis di panel guard.</div>
+    <div class="note"><code>mint()</code> di koleksi, value = harga mint live. TokenId diambil otomatis dari receipt. Tombol nonaktif bila net live &lt; $5, supply &gt; 0, claim belum selesai, atau mode koleksi mengirim fee ke creator — alasannya tertulis di panel guard.</div>
     <button id="btnMint" disabled>MINT 1 NFT — 0,005 ETH</button>
     <div class="note" id="mintInfo"></div>
   </div>
@@ -104,7 +111,7 @@
     <div id="log"></div>
   </div>
 
-  <div class="note">Kontrak: koleksi 0x4ae189985985bed4f6e1cd7ffe8b00b120f368f7 · vault 0x597fc5c149065f6efbfbeda082f647271cb5a5b8 · escrow 0xd3afeb2a57f70ef218aa82451c51b2fb0416ac9e. Angka acuan census 12:43 WIB: escrow 0,005794927525437353 ETH ($8,73), net +$6,10, modal $7,53. Panel di atas membaca ulang semuanya live — angka panel yang berlaku.</div>
+  <div class="note">Kontrak: koleksi 0x4ae189985985bed4f6e1cd7ffe8b00b120f368f7 · vault 0x597fc5c149065f6efbfbeda082f647271cb5a5b8 · escrow 0xd3afeb2a57f70ef218aa82451c51b2fb0416ac9e. Koreksi 21 Des 14:19 WIB: claim landing (tx 0x03a690ea…c25e, block 143156515) membuktikan koleksi ini mode Fees to creator — FeesSwept [0,005794927525437353, 0, 0], backing NFT tetap 0. Sim mint→redeem payout 0,005 ETH (uang mint sendiri). Angka census lama +$6,10 gugur; panel live yang berlaku.</div>
 </div>
 
 <script>
@@ -114,8 +121,8 @@ const ESCROW='0xd3afeb2a57f70ef218aa82451c51b2fb0416ac9e';
 const W659='0x659a2192f2db507c5ded4a859566699b64846e62';
 const CHAIN_HEX='0x1237';
 const RPCS=['https://rpc.mainnet.chain.robinhood.com','https://robinhood.drpc.org'];
-const SEL={claim:'0xaad36152',mint:'0x1249c58b',redeem:'0xdb006a75',supply:'0x18160ddd',mintPrice:'0x6817c76c',internal:'0xeb30125d',balOf:'0x70a08231',ownerOf:'0x6352211e',tokenOfOwner:'0x2f745c59'};
-const GAS={claim:80944n,mint:203371n,redeem:144756n};
+const SEL={claim:'0xaad36152',sweep:'0x35faa416',mint:'0x1249c58b',redeem:'0xdb006a75',supply:'0x18160ddd',mintPrice:'0x6817c76c',internal:'0xeb30125d',accruedCreator:'0xa1c67591',accruedProtocol:'0x0cd1a5b6',feesToCreator:'0x01152789',liveFloor:'0xa29446c0',protocolBps:'0x35659fb8',balOf:'0x70a08231',ownerOf:'0x6352211e',tokenOfOwner:'0x2f745c59'};
+const GAS={claim:80944n,sweep:40000n,mint:203371n,redeem:144756n};
 const TRANSFER_TOPIC='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const ZERO_TOPIC='0x0000000000000000000000000000000000000000000000000000000000000000';
 const $=id=>document.getElementById(id);
@@ -128,7 +135,7 @@ function usdStr(wei,price){if(wei===null||!price)return'—';const v=Number(wei)
 function wibNow(){return new Date().toLocaleString('id-ID',{timeZone:'Asia/Jakarta',hour12:false})+' WIB';}
 
 let account=null, ethUsd=null, ethUsdStale=false;
-let S={escrow:null,internal:null,supply:null,mintPrice:null,gasPrice:null,block:null,bal:null,nftBal:null,tokenId:null,claimDone:false,mintDone:false,simOk:null,simData:null,payout:null,netRedeem:null,netNow:null};
+let S={escrow:null,internal:null,accruedCreator:null,accruedProtocol:null,feesToCreator:null,liveFloor:null,protocolBps:null,vaultEth:null,unswept:null,backingAfter:null,supply:null,mintPrice:null,gasPrice:null,block:null,bal:null,nftBal:null,tokenId:null,claimDone:false,mintDone:false,simOk:null,simData:null,payout:null,netRedeem:null,netNow:null};
 let busy=false;
 
 async function rpc(method,params){
@@ -165,13 +172,19 @@ async function fetchEthUsd(){
 function remainingGasUnits(){
   let g=0n;
   if(!S.claimDone)g+=GAS.claim;
+  if(S.feesToCreator===false&&S.unswept!==null&&S.unswept>0n&&S.escrow===0n)g+=GAS.sweep;
   if(!S.mintDone)g+=GAS.mint;
   g+=GAS.redeem;
   return g;
 }
 function computeNetNow(){
-  if(S.escrow===null||S.internal===null||S.supply===null||S.mintPrice===null||S.gasPrice===null)return null;
-  const backingAfter=S.internal + (S.escrow*70n)/100n;
+  if(S.escrow===null||S.internal===null||S.accruedCreator===null||S.accruedProtocol===null||S.feesToCreator===null||S.protocolBps===null||S.vaultEth===null||S.supply===null||S.mintPrice===null||S.gasPrice===null)return null;
+  const accounted=S.internal+S.accruedProtocol+S.accruedCreator;
+  S.unswept=S.vaultEth>accounted?S.vaultEth-accounted:0n;
+  const incoming=S.escrow+S.unswept;
+  const backingAdd=S.feesToCreator?0n:(incoming*(10000n-S.protocolBps))/10000n;
+  const backingAfter=S.internal+backingAdd;
+  S.backingAfter=backingAfter;
   const supplyAfter=S.supply+1n;
   const payout=(backingAfter+S.mintPrice)/supplyAfter;
   S.payout=payout;
@@ -187,7 +200,9 @@ function guardList(){
   g.push({ok:!!account,txt:account?('Wallet terhubung: '+account):'Wallet belum terhubung'});
   if(account&&account.toLowerCase()!==W659)g.push({ok:false,warn:true,txt:'Wallet bukan 659a — halaman ditargetkan untuk 659a Rabby'});
   g.push({ok:S.supply===0n||S.mintDone,txt:S.supply===null?'Supply belum terbaca':(S.supply===0n?'Supply NFT 0 — mint = holder satu-satunya':('Supply NFT '+S.supply.toString()+(S.mintDone?' (termasuk NFT kita)':' — sudah ada holder lain, net dihitung ulang live')))});
-  g.push({ok:S.escrow!==null&&S.escrow>=4800000000000000n||S.claimDone,txt:S.escrow===null?'Escrow belum terbaca':('Escrow '+ethStr(S.escrow)+' (ambang mint ≥ 0,0048 ETH)'+(S.claimDone?' — sudah di-claim':''))});
+  g.push({ok:S.feesToCreator===false,txt:S.feesToCreator===null?'Mode koleksi belum terbaca':(S.feesToCreator?'Mode Fees to creator — fee claim masuk ke creator, BUKAN backing NFT':'Mode Backed NFT — fee claim jadi backing')});
+  g.push({ok:S.claimDone,txt:S.escrow===null?'Escrow belum terbaca':(S.claimDone?'Claim selesai — escrow 0, hasil claim tercatat di vault':('Escrow '+ethStr(S.escrow)+' belum di-claim'))});
+  g.push({ok:S.backingAfter!==null&&S.backingAfter>0n,txt:S.backingAfter===null?'Backing proyeksi belum terhitung':('Backing redeemable proyeksi '+ethStr(S.backingAfter)+' · '+usdStr(S.backingAfter,ethUsd))});
   g.push({ok:netU!==null&&netU>=5,txt:netU===null?'Net belum terhitung':'Net live '+usdStr(S.netNow,ethUsd)+' (ambang mint ≥ $5)'});
   g.push({ok:S.bal!==null&&S.mintPrice!==null&&S.bal>=S.mintPrice+(S.gasPrice||0n)*remainingGasUnits(),txt:S.bal===null?'Saldo wallet belum terbaca (connect dulu)':'Saldo cukup untuk mint + gas 3 tx'});
   return g;
@@ -197,7 +212,12 @@ function render(){
   $('pBlock').textContent=S.block!==null?('#'+S.block.toString()+' · '+(S.gasPrice!==null?Number(S.gasPrice).toLocaleString('id-ID')+' wei':'gas ?')):'memuat…';
   $('pEthUsd').textContent=ethUsd?('$'+ethUsd.toLocaleString('en-US',{maximumFractionDigits:2})+(ethUsdStale?' (cadangan 12:23 WIB)':'')):'—';
   $('pEscrow').textContent=S.escrow!==null?(ethStr(S.escrow)+' · '+usdStr(S.escrow,ethUsd)):'—';
+  $('pMode').innerHTML=S.feesToCreator===null?'—':(S.feesToCreator?'<span class="bad">Fees to creator</span>':'<span class="ok">Backed NFT</span>');
   $('pInternal').textContent=S.internal!==null?(ethStr(S.internal)+' · '+usdStr(S.internal,ethUsd)):'—';
+  $('pCreatorFees').textContent=S.accruedCreator!==null?(ethStr(S.accruedCreator)+' · '+usdStr(S.accruedCreator,ethUsd)):'—';
+  $('pProtocolFees').textContent=S.accruedProtocol!==null?(ethStr(S.accruedProtocol)+' · '+usdStr(S.accruedProtocol,ethUsd)):'—';
+  $('pVaultEth').textContent=S.vaultEth!==null?(ethStr(S.vaultEth)+' · '+usdStr(S.vaultEth,ethUsd)):'—';
+  $('pLiveFloor').textContent=S.liveFloor!==null?(ethStr(S.liveFloor)+' · '+usdStr(S.liveFloor,ethUsd)):'—';
   $('pSupply').textContent=S.supply!==null?S.supply.toString():'—';
   $('pMintPrice').textContent=S.mintPrice!==null?(ethStr(S.mintPrice)+' · '+usdStr(S.mintPrice,ethUsd)):'—';
   $('pPayout').textContent=S.payout!==null?(ethStr(S.payout)+' · '+usdStr(S.payout,ethUsd)):'—';
@@ -214,10 +234,17 @@ function render(){
   const bc=$('btnClaim'),bm=$('btnMint'),br=$('btnRedeem'),bs=$('btnSim');
   if(S.claimDone){bc.disabled=true;bc.className='done';bc.textContent='CLAIM SELESAI ✓';}
   else{bc.className='';bc.textContent='CLAIM PONS FEES';bc.disabled=!account||busy;}
+  const bsw=$('btnSweep');
+  const sweepOk=account&&S.feesToCreator===false&&S.unswept!==null&&S.unswept>0n&&!S.mintDone;
+  bsw.disabled=!sweepOk||busy;
+  bsw.textContent=S.feesToCreator?'SWEEP NONAKTIF — mode Fees to creator':'SWEEP VAULT'+(S.unswept!==null&&S.unswept>0n?' — '+ethStr(S.unswept)+' belum ter-sweep':'');
   const netU=netUsd(S.netNow);
   const mintGuardOk=account&&S.claimDone&&!S.mintDone&&S.supply===0n&&netU!==null&&netU>=5;
   if(S.mintDone){bm.disabled=true;bm.className='done';bm.textContent='MINT SELESAI ✓'+(S.tokenId!==null?' · tokenId '+S.tokenId.toString():'');}
-  else{bm.className='';bm.textContent='MINT 1 NFT — '+(S.mintPrice!==null?ethStr(S.mintPrice):'0,005 ETH');bm.disabled=!mintGuardOk||busy;}
+  else{bm.className='';bm.textContent='MINT 1 NFT — '+(S.mintPrice!==null?ethStr(S.mintPrice):'0,005 ETH');bm.disabled=!mintGuardOk||busy;
+    if(S.feesToCreator===true)$('mintInfo').innerHTML='<span class="bad">Mint diblokir: mode Fees to creator — fee claim bukan backing NFT, net live di bawah $5. Jangan mint.</span>';
+    else if(S.claimDone&&netU!==null&&netU<5)$('mintInfo').innerHTML='<span class="bad">Mint diblokir: net live '+usdStr(S.netNow,ethUsd)+' &lt; $5.</span>';
+  }
   $('rTokenId').textContent=S.tokenId!==null?S.tokenId.toString():'—';
   $('rSim').innerHTML=S.simOk===null?'belum jalan':(S.simOk?'<span class="ok">SUKSES</span>':'<span class="bad">REVERT</span>');
   $('rPayout').textContent=S.payout!==null?(ethStr(S.payout)+' · '+usdStr(S.payout,ethUsd)):'—';
@@ -233,16 +260,22 @@ function render(){
 async function refresh(){
   try{
     await fetchEthUsd();
-    const [blk,gp,esc,internal,supply,mp]=await Promise.all([
+    const [blk,gp,esc,internal,accCreator,accProtocol,feesCreator,liveFloor,bps,vaultEth,supply,mp]=await Promise.all([
       rpc('eth_blockNumber',[]),
       rpc('eth_gasPrice',[]),
       ethCall(ESCROW,SEL.balOf+pad(VAULT)),
       ethCall(VAULT,SEL.internal),
+      ethCall(VAULT,SEL.accruedCreator),
+      ethCall(VAULT,SEL.accruedProtocol),
+      ethCall(VAULT,SEL.feesToCreator),
+      ethCall(VAULT,SEL.liveFloor),
+      ethCall(VAULT,SEL.protocolBps),
+      rpc('eth_getBalance',[VAULT,'latest']),
       ethCall(COLL,SEL.supply),
       ethCall(COLL,SEL.mintPrice)
     ]);
-    S.block=u256(blk);S.gasPrice=u256(gp);S.escrow=u256(esc);S.internal=u256(internal);S.supply=u256(supply);S.mintPrice=u256(mp);
-    if(S.escrow===0n&&S.internal!==null&&S.internal>0n&&!S.mintDone){S.claimDone=true;$('claimInfo').textContent='Escrow 0 dan backing sudah terisi — claim dianggap selesai.';}
+    S.block=u256(blk);S.gasPrice=u256(gp);S.escrow=u256(esc);S.internal=u256(internal);S.accruedCreator=u256(accCreator);S.accruedProtocol=u256(accProtocol);S.feesToCreator=u256(feesCreator)!==null?u256(feesCreator)!==0n:null;S.liveFloor=u256(liveFloor);S.protocolBps=u256(bps);S.vaultEth=u256(vaultEth);S.supply=u256(supply);S.mintPrice=u256(mp);
+    if(S.escrow===0n&&((S.internal!==null&&S.internal>0n)||(S.accruedCreator!==null&&S.accruedCreator>0n)||(S.accruedProtocol!==null&&S.accruedProtocol>0n)||(S.vaultEth!==null&&S.vaultEth>0n))&&!S.mintDone){S.claimDone=true;$('claimInfo').textContent=S.feesToCreator?'Escrow 0 — claim selesai. Hasil claim tercatat sebagai fee creator, bukan backing NFT.':'Escrow 0 dan backing sudah terisi — claim dianggap selesai.';}
     if(account){
       S.bal=u256(await rpc('eth_getBalance',[account,'latest']));
       S.nftBal=u256(await ethCall(COLL,SEL.balOf+pad(account)));
@@ -333,6 +366,16 @@ async function doClaim(){
   const rc=await sendTx(VAULT,SEL.claim,null,'CLAIM');
   if(rc){S.claimDone=true;$('claimInfo').innerHTML='<span class="ok">Claim selesai. Lanjut mint sekarang — jangan jeda lama.</span>';await refresh();}
 }
+async function doSweep(){
+  await refresh();
+  if(!(S.feesToCreator===false&&S.unswept!==null&&S.unswept>0n)){log('Sweep tidak diperlukan / mode bukan Backed — sweep dibatalkan.');return;}
+  try{
+    await ethCall(VAULT,SEL.sweep,account);
+    log('Sim sweep sukses.');
+  }catch(e){log('Sim sweep REVERT: '+((e&&e.data)||e.message||e)+' — sweep dibatalkan.');return;}
+  const rc=await sendTx(VAULT,SEL.sweep,null,'SWEEP');
+  if(rc){$('claimInfo').innerHTML='<span class="ok">Sweep selesai — backing diperbarui.</span>';await refresh();}
+}
 async function doMint(){
   await refresh();
   const netU=netUsd(S.netNow);
@@ -393,6 +436,7 @@ async function doRedeem(){
 $('btnConnect').onclick=connect;
 $('btnRefresh').onclick=refresh;
 $('btnClaim').onclick=doClaim;
+$('btnSweep').onclick=doSweep;
 $('btnMint').onclick=doMint;
 $('btnSim').onclick=doSimRedeem;
 $('btnRedeem').onclick=doRedeem;
