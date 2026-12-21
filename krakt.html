@@ -107,6 +107,7 @@ async function rpc(method,params){
   throw lastErr||new Error("RPC gagal");
 }
 async function call(to,data){return rpc("eth_call",[{to,data},"latest"]);}
+async function callFrom(to,data){return rpc("eth_call",[{from:W,to,data},"latest"]);}
 async function simulate(blocks){
   const sim={blockStateCalls:blocks,validation:false,traceTransfers:true};
   return rpc("eth_simulateV1",[sim,"latest"]);
@@ -145,6 +146,14 @@ function multicallData(calls){
 }
 const PATH_IN=encPath([WETH,USDG,WTSLA],[10000,500]);
 const PATH_OUT=encPath([WTSLA,USDG,WETH],[500,10000]);
+
+// Quote sell HARUS dari wallet asli (from=W): eth_call tanpa from revert karena router menarik token dari 0x0.
+async function freshSellQuote(tok,amt){const r=await callFrom(ROUTER,sellData(tok,amt,1n));return W0(r,1);}
+async function freshWtslaQuote(amt){const r=await callFrom(SR,exactInputData(PATH_OUT,W,amt,1n));return W0(r,0);}
+function quoteGuard(fresh,disp,label){
+  if(disp>0n&&fresh*100n<disp*95n){log(label+" ditahan: quote segar "+fmt(Number(fresh)/1e18,6)+" jatuh >5% dari tampilan "+fmt(Number(disp)/1e18,6)+" — panel sudah di-refresh, cek angka baru lalu tap lagi bila setuju");return false;}
+  return true;
+}
 
 async function simEthQuote(t){
   const blocks=[
@@ -262,6 +271,13 @@ async function refresh(){
         else T[t.sym].sim=await simInkt();
       }catch(e){ T[t.sym].sim={ok:false,err:String(e&&e.message||e)}; log("sim "+t.sym+" gagal: "+(e&&e.message||e)); }
     }));
+    // quote sell tampilan (dari wallet asli) — dasar guard anti-rugi saat tap
+    try{ G.kraktSellQuote=G.balKrakt>0n?await freshSellQuote(KRAKT,G.balKrakt):0n; }catch(e){ G.kraktSellQuote=0n; }
+    try{ G.wtslaSellQuote=G.balWtsla>0n?await freshWtslaQuote(G.balWtsla):0n; }catch(e){ G.wtslaSellQuote=0n; }
+    await Promise.all(TOKENS.map(async t=>{
+      const s=T[t.sym]; if(!s)return;
+      try{ s.sellQuote=s.bal>0n?await freshSellQuote(t.ca,s.bal):0n; }catch(e){ s.sellQuote=0n; }
+    }));
     G.time=nowWIB();
     render();
   }catch(e){ log("refresh gagal: "+(e&&e.message||e)); }
@@ -370,6 +386,15 @@ function cardHtml(t){
     <div class="row"><span>Target saldo KRAKT (maxQuoteIn × 1,10)</span><b>${kraktTarget?fmt(Number(kraktTarget)/1e18,6)+" KRAKT":"—"}</b></div>
     <div class="row"><span>${kraktShortfall>0n?"Kekurangan KRAKT":"Buffer KRAKT di atas maxQuoteIn"}</span><b class="${kraktShortfall>0n?"bad":"ok"}">${fmt(Number(kraktShortfall>0n?kraktShortfall:(G.balKrakt-kraktMaxQ))/1e18,6)} KRAKT</b></div>
     ${kraktShortfall>0n?`<div class="row"><span>Top-up ke target</span><b>${fmt(Number(kraktTopup)/1e18,6)} KRAKT · max ${fmt(Number(sim.topupMaxEth||0n)/1e18,6)} ETH</b></div>`:""}`:"";
+  const sellKraktInfo=(t.quote==="KRAKT"&&G.balKrakt>0n)?`
+    <div class="row"><span>Quote sell KRAKT → ETH (refresh)</span><b>${G.kraktSellQuote?fmt(Number(G.kraktSellQuote)/1e18,6)+" ETH":"gagal baca — refresh panel"}</b></div>
+    <div class="row"><span>minOut langkah 7 (quote × 97%)</span><b>${G.kraktSellQuote?fmt(Number((G.kraktSellQuote*97n)/100n)/1e18,6)+" ETH":"—"}</b></div>`:"";
+  const sellInfo=hasPos?`
+    <div class="row"><span>Quote sell-back ${t.sym} (refresh)</span><b>${s.sellQuote?fmt(Number(s.sellQuote)/1e18,t.quote==="ETH"?6:2)+" "+t.quote:"gagal baca — refresh panel"}</b></div>
+    <div class="row"><span>minOut sell-back (quote × 97%)</span><b>${s.sellQuote?fmt(Number((s.sellQuote*97n)/100n)/1e18,t.quote==="ETH"?6:2)+" "+t.quote:"—"}</b></div>`:"";
+  const wtslaInfo=(t.quote==="wTSLAx"&&G.balWtsla>0n)?`
+    <div class="row"><span>Quote sell wTSLAx → ETH (refresh)</span><b>${G.wtslaSellQuote?fmt(Number(G.wtslaSellQuote)/1e18,6)+" ETH":"gagal baca — refresh panel"}</b></div>
+    <div class="row"><span>minOut langkah 8 (quote × 97%)</span><b>${G.wtslaSellQuote?fmt(Number((G.wtslaSellQuote*97n)/100n)/1e18,6)+" ETH":"—"}</b></div>`:"";
   return `<div class="card">
     <h2>${t.sym} <span class="note">${t.ca}</span></h2>
     <div class="row"><span>Pot holder (${t.quote})</span><b>${s.potQuote!=null?fmt(Number(s.potQuote)/1e18,6):"—"} ($${fmt(pot,2)})</b></div>
@@ -379,6 +404,9 @@ function cardHtml(t){
     <div class="row"><span>Share capture sim</span><b>${fmt(share,2)}%</b></div>
     <div class="row"><span>Saldo ${t.sym} 659a</span><b>${s.bal!=null?fmt(Number(s.bal)/1e18,2):"—"}</b></div>
     ${kraktInfo}
+    ${sellKraktInfo}
+    ${sellInfo}
+    ${wtslaInfo}
     <div class="row"><span>Net sim (urutan penuh)</span><b class="${n!=null&&n>=5.2?"ok":"bad"}">${n==null?"sim gagal":"$"+fmt(n,2)}</b></div>
     <div class="row"><span>Baca + sim</span><b>${G.time||"—"}</b></div>
     <div style="margin:6px 0">${g.map(x=>'<div class="guard '+(x[1]?"ok":"bad")+'">'+(x[1]?"✅":"⛔")+" "+x[0]+"</div>").join("")}
@@ -422,6 +450,8 @@ async function sendTx(to,data,value,label,sym){
 }
 async function act(kind,sym){
   const t=TOKENS.find(x=>x.sym===sym);
+  // snapshot quote tampilan SEBELUM refresh — dasar guard anti-rugi (bandingkan quote tap vs yang user lihat)
+  const disp={krakt:G.kraktSellQuote||0n,wtsla:G.wtslaSellQuote||0n,tok:(T[sym]&&T[sym].sellQuote)||0n};
   await refresh();
   const s=T[sym], sim=s.sim||{};
   const g=guardsFor(t,s), gOk=g.every(x=>x[1]);
@@ -455,17 +485,13 @@ async function act(kind,sym){
   }
   else if(kind==="sell"){
     if(s.bal===0n){log("saldo "+sym+" 0");return;}
-    let minOut;
-    try{
-      const r=await call(ROUTER,sellData(t.ca,s.bal,1n));
-      minOut=(W0(r,1)*97n)/100n;
-    }catch(e){
-      const est=t.quote==="ETH"?sim.sellOut:(t.quote==="KRAKT"?sim.sellSK:sim.sellOut);
-      minOut=est?(est*92n)/100n:1n;
-      log("sim sell live gagal, pakai estimasi sim refresh");
-    }
-    if(minOut===0n)minOut=1n;
-    log("SELL "+sym+" minOut "+minOut.toString());
+    let quote;
+    try{ quote=await freshSellQuote(t.ca,s.bal); }
+    catch(e){ log("SELL "+sym+" ditahan: quote segar gagal ("+(e&&e.message||e)+") — refresh panel, jangan paksa"); return; }
+    if(!quote||quote===0n){log("SELL "+sym+" ditahan: quote segar 0 — refresh panel");return;}
+    if(!quoteGuard(quote,disp.tok,"SELL "+sym))return;
+    const minOut=(quote*97n)/100n;
+    log("SELL "+sym+" quote segar "+fmt(Number(quote)/1e18,6)+" "+t.quote+" · minOut (97%) "+fmt(Number(minOut)/1e18,6)+" "+t.quote);
     await sendTx(ROUTER,sellData(t.ca,s.bal,minOut),null,"SELL "+sym,sym);
   }
   else if(kind==="buyKrakt"){
@@ -486,17 +512,22 @@ async function act(kind,sym){
   }
   else if(kind==="sellKrakt"){
     if(G.balKrakt===0n)return;
-    let minOut;
-    try{ const r=await call(ROUTER,sellData(KRAKT,G.balKrakt,1n)); minOut=(W0(r,1)*97n)/100n; }
-    catch(e){ minOut=sim.sellKEth?(sim.sellKEth*92n)/100n:1n; }
-    if(minOut===0n)minOut=1n;
+    let quote;
+    try{ quote=await freshSellQuote(KRAKT,G.balKrakt); }
+    catch(e){ log("SELL KRAKT ditahan: quote segar gagal ("+(e&&e.message||e)+") — refresh panel, jangan paksa"); return; }
+    if(!quote||quote===0n){log("SELL KRAKT ditahan: quote segar 0 — refresh panel");return;}
+    if(!quoteGuard(quote,disp.krakt,"SELL KRAKT"))return;
+    const minOut=(quote*97n)/100n;
+    log("SELL KRAKT "+fmt(Number(G.balKrakt)/1e18,6)+" · quote segar "+fmt(Number(quote)/1e18,6)+" ETH · minOut (97%) "+fmt(Number(minOut)/1e18,6)+" ETH");
     await sendTx(ROUTER,sellData(KRAKT,G.balKrakt,minOut),null,"SELL KRAKT",sym);
   }
   else if(kind==="buyWtsla"){
     if(!gOk){log("guard gagal");return;}
     const amtIn=10n**15n;
-    let minOut=1n;
-    try{ const r=await call(SR,exactInputData(PATH_IN,W,amtIn,1n)); minOut=(W0(r,0)*97n)/100n; }catch(e){ log("sim wTSLAx gagal: "+(e&&e.message||e)); }
+    let minOut;
+    try{ const r=await callFrom(SR,exactInputData(PATH_IN,W,amtIn,1n)); minOut=(W0(r,0)*97n)/100n; }
+    catch(e){ log("BUY wTSLAx ditahan: quote segar gagal ("+(e&&e.message||e)+") — refresh panel, jangan paksa"); return; }
+    if(!minOut||minOut===0n){log("BUY wTSLAx ditahan: quote segar 0 — refresh panel");return;}
     await sendTx(SR,exactInputData(PATH_IN,W,amtIn,minOut),"0x"+amtIn.toString(16),"BUY wTSLAx",sym);
   }
   else if(kind==="approveWtsla"){
@@ -507,8 +538,13 @@ async function act(kind,sym){
   }
   else if(kind==="sellWtsla"){
     if(G.balWtsla===0n)return;
-    let minOut=1n;
-    try{ const r=await call(SR,exactInputData(PATH_OUT,W,G.balWtsla,1n)); minOut=(W0(r,0)*97n)/100n; }catch(e){ log("sim sell wTSLAx gagal"); }
+    let quote;
+    try{ quote=await freshWtslaQuote(G.balWtsla); }
+    catch(e){ log("SELL wTSLAx ditahan: quote segar gagal ("+(e&&e.message||e)+") — refresh panel, jangan paksa"); return; }
+    if(!quote||quote===0n){log("SELL wTSLAx ditahan: quote segar 0 — refresh panel");return;}
+    if(!quoteGuard(quote,disp.wtsla,"SELL wTSLAx"))return;
+    const minOut=(quote*97n)/100n;
+    log("SELL wTSLAx quote segar "+fmt(Number(quote)/1e18,6)+" ETH · minOut (97%) "+fmt(Number(minOut)/1e18,6)+" ETH");
     const eiOut=exactInputData(PATH_OUT,SR,G.balWtsla,minOut);
     const unwrap=SEL.unwrapWETH9+uw(0)+aw(W);
     await sendTx(SR,multicallData([eiOut,unwrap]),null,"SELL wTSLAx",sym);
