@@ -113,6 +113,8 @@ async function simulate(blocks){
 }
 function simWords(c){const rd=c.returnData||"0x";const out=[];for(let i=0;i*64+2<rd.length;i++)out.push(BigInt("0x"+rd.slice(2+i*64,2+(i+1)*64)));return out;}
 function simGas(blocks){let g=0n;for(const b of blocks)for(const c of b.calls)g+=BigInt(c.gasUsed||"0x0");return g;}
+function ceilPct(n,p){return (n*BigInt(p)+99n)/100n;}
+const GAS_RESERVE=500000000000000n;
 
 function buyData(tok,tokensOut,maxQuoteIn){
   const deadline=Math.floor(Date.now()/1000)+600;
@@ -165,11 +167,15 @@ async function simInkstar(){
   ];
   const p=await simulate(probe);
   const kCost=simWords(p[0].calls[0])[0], sCost=simWords(p[1].calls[1])[0], claimK=simWords(p[2].calls[0])[0], sellSK=simWords(p[3].calls[1])[1], finalK=simWords(p[3].calls[2])[0];
-  const kraktBuy=(sCost*106n)/100n;
-  const finalK2=finalK-(30000n*10n**18n-kraktBuy);
+  const maxQuoteIn=ceilPct(sCost,108);
+  const kraktTarget=ceilPct(maxQuoteIn,110);
+  const kraktBuy=kraktTarget;
+  const kraktShortfall=maxQuoteIn>G.balKrakt?maxQuoteIn-G.balKrakt:0n;
+  const kraktTopup=kraktTarget>G.balKrakt?kraktTarget-G.balKrakt:0n;
+  const finalK2=finalK-(30000n*10n**18n-kraktTarget);
   const full=[
-    {stateOverrides:{[W]:{balance:"0x"+(10n**18n).toString(16)}},calls:[{from:W,to:ROUTER,data:buyData(KRAKT,kraktBuy,10n**16n),value:"0x"+(10n**16n).toString(16)}]},
-    {calls:[{from:W,to:KRAKT,data:approveData(ROUTER,2n**256n-1n)},{from:W,to:ROUTER,data:buyData(TOKENS[1].ca,TOKENS[1].buyTok,kraktBuy)}]},
+    {stateOverrides:{[W]:{balance:"0x"+(10n**18n).toString(16)}},calls:[{from:W,to:ROUTER,data:buyData(KRAKT,kraktTarget,10n**16n),value:"0x"+(10n**16n).toString(16)}]},
+    {calls:[{from:W,to:KRAKT,data:approveData(ROUTER,2n**256n-1n)},{from:W,to:ROUTER,data:buyData(TOKENS[1].ca,TOKENS[1].buyTok,maxQuoteIn)}]},
     {calls:[{from:W,to:TOKENS[1].mod,data:SEL.claimAll+aw(W)}]},
     {calls:[{from:W,to:TOKENS[1].ca,data:approveData(ROUTER,2n**256n-1n)},{from:W,to:ROUTER,data:sellData(TOKENS[1].ca,TOKENS[1].buyTok,1n)}]},
     {calls:[{from:W,to:ROUTER,data:sellData(KRAKT,finalK2,1n)}]},
@@ -177,8 +183,15 @@ async function simInkstar(){
   const r=await simulate(full);
   const ok=r.every(b=>b.calls.every(c=>c.status==="0x1"));
   const kCost2=simWords(r[0].calls[0])[0], sellKEth=simWords(r[4].calls[0])[1];
+  let topupCost=0n, topupMaxEth=0n, topupOk=true;
+  if(kraktTopup>0n){
+    const tr=await simulate([{stateOverrides:{[W]:{balance:"0x"+(10n**18n).toString(16)}},calls:[{from:W,to:ROUTER,data:buyData(KRAKT,kraktTopup,10n**16n),value:"0x"+(10n**16n).toString(16)}]}]);
+    topupOk=tr[0].calls[0].status==="0x1";
+    topupCost=simWords(tr[0].calls[0])[0]||0n;
+    topupMaxEth=topupOk?ceilPct(topupCost,108):0n;
+  }
   const gas=simGas(r)*G.gasWei;
-  return {ok,kraktBuy,kCost:kCost2,sCost,claimK,sellSK,finalK:finalK2,sellKEth,netWei:sellKEth-kCost2-gas,gasWei:gas,kraktPriceEth:Number(kCost)/30000e18};
+  return {ok,kraktBuy,kraktTarget,maxQuoteIn,kraktShortfall,kraktTopup,topupCost,topupMaxEth,topupOk,kCost:kCost2,sCost,claimK,sellSK,finalK:finalK2,sellKEth,netWei:sellKEth-kCost2-gas,gasWei:gas,kraktPriceEth:Number(kCost)/30000e18};
 }
 async function simInkt(){
   const amtIn=10n**15n;
@@ -277,9 +290,15 @@ function guardsFor(t,s){
 }
 function fundingOk(t,s){
   if(!s.sim||!s.sim.ok) return false;
-  if(t.quote==="ETH") return G.balEth>=(s.sim.buyCost*108n)/100n+500000000000000n;
-  if(t.quote==="KRAKT") return G.balEth>=(s.sim.kCost*108n)/100n+500000000000000n;
-  return G.balEth>=10n**15n+500000000000000n;
+  if(t.quote==="ETH") return G.balEth>=(s.sim.buyCost*108n)/100n+GAS_RESERVE;
+  if(t.quote==="KRAKT"){
+    const maxQ=s.sim.maxQuoteIn||0n;
+    const needKraktPurchase=maxQ>G.balKrakt;
+    if(needKraktPurchase&&s.sim.topupOk===false) return false;
+    const ethNeed=needKraktPurchase?(s.sim.topupMaxEth||0n):0n;
+    return G.balEth>=ethNeed+GAS_RESERVE;
+  }
+  return G.balEth>=10n**15n+GAS_RESERVE;
 }
 function connected(){return !!account&&account.toLowerCase()===W.toLowerCase()&&chainId==="0xdef1";}
 
@@ -295,6 +314,13 @@ function cardHtml(t){
   const bb=buyBlock[t.sym];
   const claimReady=hasPos&&(bb==null||G.block>bb);
   const claimDone=!!claimed[t.sym]||(hasPos&&s.potQuote===0n);
+  const kraktMaxQ=t.quote==="KRAKT"?(sim.maxQuoteIn||0n):0n;
+  const kraktTarget=t.quote==="KRAKT"?(sim.kraktTarget||sim.kraktBuy||0n):0n;
+  const kraktShortfall=kraktMaxQ>G.balKrakt?kraktMaxQ-G.balKrakt:0n;
+  const kraktTopup=kraktTarget>G.balKrakt?kraktTarget-G.balKrakt:0n;
+  const kraktHasEnough=kraktMaxQ>0n&&G.balKrakt>=kraktMaxQ;
+  const kraktApproved=kraktMaxQ>0n&&G.allowKraktRouter>=kraktMaxQ;
+  const kraktTopupEthOk=sim.topupOk!==false&&G.balEth>=(sim.topupMaxEth||0n)+GAS_RESERVE;
   let steps="";
   const dis=x=>x?"":"disabled";
   if(t.quote==="ETH"){
@@ -304,13 +330,11 @@ function cardHtml(t){
     steps+=`<button data-act="approveTok" data-sym="${t.sym}" class="${hasPos&&!needAppr?"done":""}" ${dis(connected()&&hasPos&&needAppr&&!busy)}>${hasPos&&!needAppr?"3 · APPROVE — SUDAH ✅":"3 · APPROVE "+t.sym+" → ROUTER"}</button>`;
     steps+=`<button data-act="sell" data-sym="${t.sym}" class="danger" ${dis(connected()&&hasPos&&!needAppr&&!busy)}>4 · SELL-BACK SEMUA ${t.sym}</button>`;
   }else if(t.quote==="KRAKT"){
-    const needK=sim.kraktBuy||0n;
-    const hasK=G.balKrakt>=needK&&needK>0n;
-    const apprK=G.allowKraktRouter>=needK&&needK>0n;
     const needApprS=s.allowRouter<s.bal;
-    steps+=`<button data-act="buyKrakt" data-sym="${t.sym}" class="${hasK?"done":""}" ${dis(connected()&&gOk&&fund&&!hasK&&!hasPos&&!busy)}>${hasK?"1 · BELI KRAKT — CUKUP ✅":"1 · BELI KRAKT "+(needK?fmt(Number(needK)/1e18,0):"—")}</button>`;
-    steps+=`<button data-act="approveKrakt" data-sym="${t.sym}" class="${apprK?"done":""}" ${dis(connected()&&hasK&&!apprK&&!busy)}>${apprK?"2 · APPROVE KRAKT — SUDAH ✅":"2 · APPROVE KRAKT → ROUTER"}</button>`;
-    steps+=`<button data-act="buy" data-sym="${t.sym}" class="${hasPos?"done":""}" ${dis(connected()&&gOk&&hasK&&apprK&&!hasPos&&!busy)}>${hasPos?"3 · BUY INKSTAR — POSISI MASUK ✅":"3 · BUY 600.000 INKSTAR"}</button>`;
+    const topupLabel=G.balKrakt>0n?"TOP-UP KRAKT":"BELI KRAKT";
+    steps+=`<button data-act="buyKrakt" data-sym="${t.sym}" class="${kraktHasEnough?"done":""}" ${dis(connected()&&gOk&&fund&&kraktTopupEthOk&&!kraktHasEnough&&!hasPos&&!busy)}>${kraktHasEnough?"1 · KRAKT CUKUP ✅":"1 · "+topupLabel+" "+(kraktTopup?fmt(Number(kraktTopup)/1e18,2):"—")}</button>`;
+    steps+=`<button data-act="approveKrakt" data-sym="${t.sym}" class="${kraktApproved?"done":""}" ${dis(connected()&&kraktHasEnough&&!kraktApproved&&!busy)}>${kraktApproved?"2 · APPROVE KRAKT — SUDAH ✅":"2 · APPROVE KRAKT → ROUTER"}</button>`;
+    steps+=`<button data-act="buy" data-sym="${t.sym}" class="${hasPos?"done":""}" ${dis(connected()&&gOk&&kraktHasEnough&&kraktApproved&&!hasPos&&!busy)}>${hasPos?"3 · BUY INKSTAR — POSISI MASUK ✅":"3 · BUY 600.000 INKSTAR"}</button>`;
     steps+=`<button data-act="claim" data-sym="${t.sym}" class="${claimDone?"done":""}" ${dis(connected()&&claimReady&&!claimDone&&!busy)}>${claimDone?"4 · CLAIM — SELESAI ✅":(hasPos&&!claimReady?"4 · CLAIM — TUNGGU BLOCK BERIKUTNYA…":"4 · CLAIM ALL")}</button>`;
     steps+=`<button data-act="approveTok" data-sym="${t.sym}" class="${hasPos&&!needApprS?"done":""}" ${dis(connected()&&hasPos&&needApprS&&!busy)}>${hasPos&&!needApprS?"5 · APPROVE INKSTAR — SUDAH ✅":"5 · APPROVE INKSTAR → ROUTER"}</button>`;
     steps+=`<button data-act="sell" data-sym="${t.sym}" class="danger" ${dis(connected()&&hasPos&&!needApprS&&!busy)}>6 · SELL-BACK INKSTAR</button>`;
@@ -334,6 +358,18 @@ function cardHtml(t){
   if(!connected())buyReasons.push("belum connect 659a di Ink");
   if(!gOk)buyReasons.push("guard gagal (lihat daftar)");
   if(!fund)buyReasons.push("funding ETH Ink kurang");
+  if(t.quote==="KRAKT"&&!hasPos){
+    if(kraktMaxQ===0n) buyReasons.push("maxQuoteIn KRAKT belum terbaca — refresh panel");
+    else if(kraktShortfall>0n) buyReasons.push("KRAKT kurang "+fmt(Number(kraktShortfall)/1e18,2)+" — tap tombol 1 · TOP-UP KRAKT dulu");
+    if(kraktShortfall>0n&&sim.topupOk===false) buyReasons.push("quote top-up KRAKT gagal — refresh panel, jangan paksa");
+    if(kraktHasEnough&&!kraktApproved) buyReasons.push("allowance KRAKT kurang — tap tombol 2 · APPROVE KRAKT");
+  }
+  const kraktInfo=t.quote==="KRAKT"?`
+    <div class="row"><span>Saldo KRAKT 659a</span><b>${fmt(Number(G.balKrakt)/1e18,6)} KRAKT</b></div>
+    <div class="row"><span>maxQuoteIn segar</span><b>${kraktMaxQ?fmt(Number(kraktMaxQ)/1e18,6)+" KRAKT":"—"}</b></div>
+    <div class="row"><span>Target saldo KRAKT (maxQuoteIn × 1,10)</span><b>${kraktTarget?fmt(Number(kraktTarget)/1e18,6)+" KRAKT":"—"}</b></div>
+    <div class="row"><span>${kraktShortfall>0n?"Kekurangan KRAKT":"Buffer KRAKT di atas maxQuoteIn"}</span><b class="${kraktShortfall>0n?"bad":"ok"}">${fmt(Number(kraktShortfall>0n?kraktShortfall:(G.balKrakt-kraktMaxQ))/1e18,6)} KRAKT</b></div>
+    ${kraktShortfall>0n?`<div class="row"><span>Top-up ke target</span><b>${fmt(Number(kraktTopup)/1e18,6)} KRAKT · max ${fmt(Number(sim.topupMaxEth||0n)/1e18,6)} ETH</b></div>`:""}`:"";
   return `<div class="card">
     <h2>${t.sym} <span class="note">${t.ca}</span></h2>
     <div class="row"><span>Pot holder (${t.quote})</span><b>${s.potQuote!=null?fmt(Number(s.potQuote)/1e18,6):"—"} ($${fmt(pot,2)})</b></div>
@@ -342,6 +378,7 @@ function cardHtml(t){
     <div class="row"><span>Rival eligible</span><b>${fmt(rival,2)} tok</b></div>
     <div class="row"><span>Share capture sim</span><b>${fmt(share,2)}%</b></div>
     <div class="row"><span>Saldo ${t.sym} 659a</span><b>${s.bal!=null?fmt(Number(s.bal)/1e18,2):"—"}</b></div>
+    ${kraktInfo}
     <div class="row"><span>Net sim (urutan penuh)</span><b class="${n!=null&&n>=5.2?"ok":"bad"}">${n==null?"sim gagal":"$"+fmt(n,2)}</b></div>
     <div class="row"><span>Baca + sim</span><b>${G.time||"—"}</b></div>
     <div style="margin:6px 0">${g.map(x=>'<div class="guard '+(x[1]?"ok":"bad")+'">'+(x[1]?"✅":"⛔")+" "+x[0]+"</div>").join("")}
@@ -393,7 +430,16 @@ async function act(kind,sym){
     if(s.bal>0n){log("posisi "+sym+" sudah masuk");return;}
     let maxIn,value=null;
     if(t.quote==="ETH"){ maxIn=(sim.buyCost*108n)/100n; value="0x"+maxIn.toString(16); }
-    else if(t.quote==="KRAKT"){ maxIn=(sim.sCost*108n)/100n; if(G.balKrakt<maxIn){log("KRAKT kurang untuk maxQuoteIn");return;} }
+    else if(t.quote==="KRAKT"){
+      maxIn=sim.maxQuoteIn||ceilPct(sim.sCost||0n,108);
+      if(maxIn===0n){log("BUY INKSTAR ditahan: maxQuoteIn segar belum terbaca — refresh panel");return;}
+      if(G.balKrakt<maxIn){
+        const shortfall=maxIn-G.balKrakt;
+        log("BUY INKSTAR ditahan: KRAKT kurang "+fmt(Number(shortfall)/1e18,6)+" (saldo "+fmt(Number(G.balKrakt)/1e18,6)+", maxQuoteIn segar "+fmt(Number(maxIn)/1e18,6)+"). Tap tombol 1 · TOP-UP KRAKT dulu.");
+        return;
+      }
+      if(G.allowKraktRouter<maxIn){log("BUY INKSTAR ditahan: allowance KRAKT kurang untuk maxQuoteIn segar. Tap tombol 2 · APPROVE KRAKT dulu.");return;}
+    }
     else { maxIn=G.balWtsla; if(maxIn<(sim.buyCost*108n)/100n){log("wTSLAx kurang");return;} }
     log("BUY "+sym+" maxQuoteIn "+maxIn.toString());
     await sendTx(ROUTER,buyData(t.ca,t.buyTok,maxIn),value,"BUY "+sym,sym);
@@ -424,8 +470,16 @@ async function act(kind,sym){
   }
   else if(kind==="buyKrakt"){
     if(!gOk){log("guard gagal");return;}
-    const maxIn=(sim.kCost*108n)/100n;
-    await sendTx(ROUTER,buyData(KRAKT,sim.kraktBuy,maxIn),"0x"+maxIn.toString(16),"BUY KRAKT",sym);
+    const maxQ=sim.maxQuoteIn||0n;
+    const target=sim.kraktTarget||sim.kraktBuy||0n;
+    if(maxQ===0n||target===0n){log("TOP-UP KRAKT ditahan: maxQuoteIn/target belum terbaca — refresh panel");return;}
+    if(G.balKrakt>=maxQ){log("KRAKT sudah cukup untuk maxQuoteIn segar ("+fmt(Number(G.balKrakt)/1e18,6)+" ≥ "+fmt(Number(maxQ)/1e18,6)+") — lanjut APPROVE/BUY INKSTAR");return;}
+    const topup=target>G.balKrakt?target-G.balKrakt:0n;
+    if(topup===0n){log("TOP-UP KRAKT ditahan: jumlah top-up 0 — refresh panel");return;}
+    if(sim.topupOk===false||!sim.topupMaxEth){log("TOP-UP KRAKT ditahan: quote top-up gagal — refresh panel, jangan paksa");return;}
+    if(G.balEth<sim.topupMaxEth+GAS_RESERVE){log("TOP-UP KRAKT ditahan: ETH Ink kurang. Butuh max "+fmt(Number(sim.topupMaxEth)/1e18,6)+" ETH + cadangan gas; saldo "+fmt(Number(G.balEth)/1e18,6)+" ETH.");return;}
+    log("TOP-UP KRAKT "+fmt(Number(topup)/1e18,6)+" (saldo "+fmt(Number(G.balKrakt)/1e18,6)+", maxQuoteIn segar "+fmt(Number(maxQ)/1e18,6)+", target "+fmt(Number(target)/1e18,6)+", max ETH "+fmt(Number(sim.topupMaxEth)/1e18,6)+")");
+    await sendTx(ROUTER,buyData(KRAKT,topup,sim.topupMaxEth),"0x"+sim.topupMaxEth.toString(16),G.balKrakt>0n?"TOP-UP KRAKT":"BUY KRAKT",sym);
   }
   else if(kind==="approveKrakt"){
     await sendTx(KRAKT,approveData(ROUTER,2n**256n-1n),null,"APPROVE KRAKT",sym);
