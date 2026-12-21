@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>myntdotlol — claim → mint → redeem (Robinhood)</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e8eefc;margin:0;padding:14px}
+  .wrap{max-width:640px;margin:0 auto}
+  h1{font-size:20px;margin:4px 0 2px}
+  .sub{color:#9db2d8;font-size:13px;margin-bottom:12px;line-height:1.5}
+  .card{background:#121c33;border:1px solid #24365e;border-radius:14px;padding:14px;margin-bottom:12px}
+  .card h2{font-size:15px;margin:0 0 8px}
+  .row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:14px}
+  .row b{font-variant-numeric:tabular-nums;text-align:right}
+  .ok{color:#4ade80}.bad{color:#f87171}.warn{color:#fbbf24}
+  button{display:block;width:100%;padding:16px;margin:8px 0;border:0;border-radius:12px;background:#2563eb;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+  button:disabled{background:#334155;color:#94a3b8;cursor:not-allowed}
+  button.alt{background:#0ea5e9}
+  button.done{background:#166534}
+  button.danger{background:#b91c1c}
+  .note{font-size:13px;color:#9db2d8;line-height:1.5}
+  .guard{font-size:13px;padding:2px 0}
+  .risk{background:#2a1215;border:1px solid #7f1d1d;border-radius:14px;padding:14px;margin-bottom:12px}
+  .risk h2{color:#fca5a5;font-size:15px;margin:0 0 6px}
+  .risk p{font-size:13.5px;line-height:1.55;margin:4px 0;color:#fecaca}
+  #log{background:#050a16;border:1px solid #1e293b;border-radius:10px;padding:10px;font-size:12px;white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto}
+  input[type=text]{width:100%;padding:12px;border-radius:10px;border:1px solid #24365e;background:#0b1220;color:#e8eefc;font-size:15px;margin:6px 0}
+  label.chk{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;line-height:1.45;margin:8px 0}
+  label.chk input{width:20px;height:20px;margin-top:1px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>myntdotlol — claim → mint → redeem</h1>
+  <div class="sub">Robinhood Chain (4663) · wallet 659a (Rabby) · 3 tx satu sesi, berurutan tanpa jeda. Fee trading numpuk di escrow; vault berhak atasnya dan siapa pun boleh menariknya, 70% jadi backing NFT. Supply NFT 0 — mint 1 NFT = satu-satunya holder, lalu burn NFT terima seluruh backing + uang mint balik.</div>
+
+  <div class="card">
+    <h2>Panel live</h2>
+    <div class="row"><span>Block / gas price</span><b id="pBlock">memuat…</b></div>
+    <div class="row"><span>Harga ETH (USD)</span><b id="pEthUsd">—</b></div>
+    <div class="row"><span>Escrow fee belum diambil</span><b id="pEscrow">—</b></div>
+    <div class="row"><span>Backing di vault (internalEthBalance)</span><b id="pInternal">—</b></div>
+    <div class="row"><span>Supply NFT</span><b id="pSupply">—</b></div>
+    <div class="row"><span>Harga mint</span><b id="pMintPrice">—</b></div>
+    <div class="row"><span>Payout redeem est. (mint sekarang)</span><b id="pPayout">—</b></div>
+    <div class="row"><span>Gas 3 tx est.</span><b id="pGas">—</b></div>
+    <div class="row"><span><b>NET (satu angka pasti)</b></span><b id="pNet">—</b></div>
+    <div class="row"><span>Jam baca</span><b id="pTime">—</b></div>
+    <div class="row"><span>ETH wallet terhubung</span><b id="pBal">—</b></div>
+    <div class="row"><span>NFT di wallet</span><b id="pNft">—</b></div>
+    <div id="guards" style="margin-top:8px"></div>
+    <button id="btnRefresh" class="alt">REFRESH PANEL</button>
+  </div>
+
+  <div class="card">
+    <h2>1 · Connect</h2>
+    <div class="note">Connect wallet <b>659a</b> di Rabby, jaringan Robinhood Chain. Tombol langkah menyala begitu connect; guard angka dicek live di panel.</div>
+    <button id="btnConnect">CONNECT 659a</button>
+    <div class="note" id="connInfo">Belum terhubung.</div>
+  </div>
+
+  <div class="card">
+    <h2>2 · Claim fee dari escrow</h2>
+    <div class="note"><code>claimPonsFees()</code> di vault — menarik seluruh escrow ke backing vault (70% backing NFT). Permissionless. Bila escrow sudah 0 dan backing sudah terisi, langkah ini otomatis selesai.</div>
+    <button id="btnClaim" disabled>CLAIM PONS FEES</button>
+    <div class="note" id="claimInfo"></div>
+  </div>
+
+  <div class="risk">
+    <h2>⚠ RISIKO — baca sebelum mint</h2>
+    <p><b>Max loss $7,53</b> (modal mint 0,005 ETH) — modal bisa <b>hangus penuh</b> bila redeem gagal permanen.</p>
+    <p>Redeem kontrak V3 ini <b>belum pernah terbukti end-to-end</b>: supply NFT 0 sebelum mint ini, jadi belum ada satu pun redeem yang pernah jalan di koleksi ini. Sim claim + mint sudah terbukti; redeem belum.</p>
+    <p>Mitigasi halaman ini: sesudah mint, halaman <b>menjalankan sim redeem live</b> (eth_call) sebelum tombol redeem aktif. Tombol redeem hanya aktif bila sim saat itu sukses <b>dan</b> net live ≥ $5. Bila sim gagal: berhenti, jangan paksa — NFT tetap memegang klaim atas backing di vault dan bisa di-redeem kapan saja bila kontrak berfungsi; laporkan ke Muse.</p>
+    <p>Rival bisa mint di tengah jalan sebelum redeem kita — payout turun (share backing dibagi supply). Kerjakan 3 tx berurutan tanpa jeda.</p>
+  </div>
+
+  <div class="card">
+    <h2>3 · Mint 1 NFT (0,005 ETH)</h2>
+    <div class="note"><code>mint()</code> di koleksi, value = harga mint live. TokenId diambil otomatis dari receipt. Tombol nonaktif bila net live &lt; $5, escrow &lt; 0,0048 ETH, supply &gt; 0, atau langkah claim belum selesai — alasannya tertulis di panel guard.</div>
+    <button id="btnMint" disabled>MINT 1 NFT — 0,005 ETH</button>
+    <div class="note" id="mintInfo"></div>
+  </div>
+
+  <div class="card">
+    <h2>4 · Sim redeem live → Redeem</h2>
+    <div class="note">Sesudah mint, halaman otomatis menjalankan <code>redeem(tokenId)</code> sebagai eth_call dari wallet lu. Hasil sim + payout live + net live tampil di bawah. Redeem membakar NFT dan membayar backing share + uang mint balik.</div>
+    <div class="row"><span>TokenId</span><b id="rTokenId">—</b></div>
+    <div class="row"><span>Sim redeem (eth_call)</span><b id="rSim">belum jalan</b></div>
+    <div class="row"><span>Payout live (backing ÷ supply)</span><b id="rPayout">—</b></div>
+    <div class="row"><span>Net live sesudah redeem</span><b id="rNet">—</b></div>
+    <div class="note" id="redeemInfo"></div>
+    <button id="btnSim" class="alt" disabled>JALANKAN SIM REDEEM LAGI</button>
+    <button id="btnRedeem" disabled>REDEEM (BURN NFT → TERIMA ETH)</button>
+    <label class="chk" id="overrideWrap" style="display:none"><input type="checkbox" id="chkOverride"><span>Sim sukses tapi net live &lt; $5 (mis. rival ikut mint). Gw paham: redeem tetap mengembalikan modal + untung kecil di atas; tanpa redeem modal terkunci di NFT. Aktifkan tombol redeem.</span></label>
+    <div class="note">TokenId tidak terdeteksi otomatis? Isi manual (lihat receipt mint / explorer), lalu jalankan sim:</div>
+    <input type="text" id="inpTokenId" inputmode="numeric" placeholder="tokenId, mis. 8">
+    <button id="btnUseTokenId" class="alt">PAKAI TOKENID INI</button>
+  </div>
+
+  <div class="card">
+    <h2>Log</h2>
+    <div id="log"></div>
+  </div>
+
+  <div class="note">Kontrak: koleksi 0x4ae189985985bed4f6e1cd7ffe8b00b120f368f7 · vault 0x597fc5c149065f6efbfbeda082f647271cb5a5b8 · escrow 0xd3afeb2a57f70ef218aa82451c51b2fb0416ac9e. Angka acuan census 12:43 WIB: escrow 0,005794927525437353 ETH ($8,73), net +$6,10, modal $7,53. Panel di atas membaca ulang semuanya live — angka panel yang berlaku.</div>
+</div>
+
+<script>
+const COLL='0x4ae189985985bed4f6e1cd7ffe8b00b120f368f7';
+const VAULT='0x597fc5c149065f6efbfbeda082f647271cb5a5b8';
+const ESCROW='0xd3afeb2a57f70ef218aa82451c51b2fb0416ac9e';
+const W659='0x659a2192f2db507c5ded4a859566699b64846e62';
+const CHAIN_HEX='0x1237';
+const RPCS=['https://rpc.mainnet.chain.robinhood.com','https://robinhood.drpc.org'];
+const SEL={claim:'0xaad36152',mint:'0x1249c58b',redeem:'0xdb006a75',supply:'0x18160ddd',mintPrice:'0x6817c76c',internal:'0xeb30125d',balOf:'0x70a08231',ownerOf:'0x6352211e',tokenOfOwner:'0x2f745c59'};
+const GAS={claim:80944n,mint:203371n,redeem:144756n};
+const TRANSFER_TOPIC='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const ZERO_TOPIC='0x0000000000000000000000000000000000000000000000000000000000000000';
+const $=id=>document.getElementById(id);
+const logEl=$('log');
+function log(m){const t=new Date().toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'});logEl.textContent+=`[${t}] ${m}\n`;logEl.scrollTop=logEl.scrollHeight;}
+function pad(a){return a.toLowerCase().replace(/^0x/,'').padStart(64,'0');}
+function u256(hex){if(!hex||hex==='0x')return null;try{return BigInt(hex);}catch(e){return null;}}
+function ethStr(wei){if(wei===null||wei===undefined)return'—';const neg=wei<0n;const a=neg?-wei:wei;const whole=a/1000000000000000000n;const frac=(a%1000000000000000000n).toString().padStart(18,'0').slice(0,8).replace(/0+$/,'');return (neg?'-':'')+whole.toString()+(frac?','+frac:'')+' ETH';}
+function usdStr(wei,price){if(wei===null||!price)return'—';const v=Number(wei)/1e18*price;return (v<0?'-$':'$')+Math.abs(v).toFixed(2).replace('.',',');}
+function wibNow(){return new Date().toLocaleString('id-ID',{timeZone:'Asia/Jakarta',hour12:false})+' WIB';}
+
+let account=null, ethUsd=null, ethUsdStale=false;
+let S={escrow:null,internal:null,supply:null,mintPrice:null,gasPrice:null,block:null,bal:null,nftBal:null,tokenId:null,claimDone:false,mintDone:false,simOk:null,simData:null,payout:null,netRedeem:null,netNow:null};
+let busy=false;
+
+async function rpc(method,params){
+  let lastErr=null;
+  for(const url of RPCS){
+    try{
+      const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+      const j=await r.json();
+      if(j.error) throw new Error(j.error.message||JSON.stringify(j.error));
+      return j.result;
+    }catch(e){lastErr=e;}
+  }
+  throw lastErr||new Error('RPC gagal');
+}
+async function ethCall(to,data,from,value){
+  const tx={to,data};
+  if(from)tx.from=from;
+  if(value!==undefined&&value!==null)tx.value='0x'+value.toString(16);
+  if(window.ethereum&&account){
+    try{return await window.ethereum.request({method:'eth_call',params:[tx,'latest']});}
+    catch(e){ if(e&&e.data) throw e; }
+  }
+  return rpc('eth_call',[tx,'latest']);
+}
+async function fetchEthUsd(){
+  try{
+    const r=await fetch('https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd');
+    const j=await r.json();
+    if(j&&j.ethereum&&j.ethereum.usd){ethUsd=j.ethereum.usd;ethUsdStale=false;return;}
+    throw new Error('no price');
+  }catch(e){ ethUsd=1505.24; ethUsdStale=true; }
+}
+
+function remainingGasUnits(){
+  let g=0n;
+  if(!S.claimDone)g+=GAS.claim;
+  if(!S.mintDone)g+=GAS.mint;
+  g+=GAS.redeem;
+  return g;
+}
+function computeNetNow(){
+  if(S.escrow===null||S.internal===null||S.supply===null||S.mintPrice===null||S.gasPrice===null)return null;
+  const backingAfter=S.internal + (S.escrow*70n)/100n;
+  const supplyAfter=S.supply+1n;
+  const payout=(backingAfter+S.mintPrice)/supplyAfter;
+  S.payout=payout;
+  const gas=S.gasPrice*remainingGasUnits();
+  S.netNow=payout - S.mintPrice - gas;
+  return S.netNow;
+}
+function netUsd(wei){return wei===null||!ethUsd?null:Number(wei)/1e18*ethUsd;}
+
+function guardList(){
+  const g=[];
+  const netU=netUsd(S.netNow);
+  g.push({ok:!!account,txt:account?('Wallet terhubung: '+account):'Wallet belum terhubung'});
+  if(account&&account.toLowerCase()!==W659)g.push({ok:false,warn:true,txt:'Wallet bukan 659a — halaman ditargetkan untuk 659a Rabby'});
+  g.push({ok:S.supply===0n||S.mintDone,txt:S.supply===null?'Supply belum terbaca':(S.supply===0n?'Supply NFT 0 — mint = holder satu-satunya':('Supply NFT '+S.supply.toString()+(S.mintDone?' (termasuk NFT kita)':' — sudah ada holder lain, net dihitung ulang live')))});
+  g.push({ok:S.escrow!==null&&S.escrow>=4800000000000000n||S.claimDone,txt:S.escrow===null?'Escrow belum terbaca':('Escrow '+ethStr(S.escrow)+' (ambang mint ≥ 0,0048 ETH)'+(S.claimDone?' — sudah di-claim':''))});
+  g.push({ok:netU!==null&&netU>=5,txt:netU===null?'Net belum terhitung':'Net live '+usdStr(S.netNow,ethUsd)+' (ambang mint ≥ $5)'});
+  g.push({ok:S.bal!==null&&S.mintPrice!==null&&S.bal>=S.mintPrice+(S.gasPrice||0n)*remainingGasUnits(),txt:S.bal===null?'Saldo wallet belum terbaca (connect dulu)':'Saldo cukup untuk mint + gas 3 tx'});
+  return g;
+}
+
+function render(){
+  $('pBlock').textContent=S.block!==null?('#'+S.block.toString()+' · '+(S.gasPrice!==null?Number(S.gasPrice).toLocaleString('id-ID')+' wei':'gas ?')):'memuat…';
+  $('pEthUsd').textContent=ethUsd?('$'+ethUsd.toLocaleString('en-US',{maximumFractionDigits:2})+(ethUsdStale?' (cadangan 12:23 WIB)':'')):'—';
+  $('pEscrow').textContent=S.escrow!==null?(ethStr(S.escrow)+' · '+usdStr(S.escrow,ethUsd)):'—';
+  $('pInternal').textContent=S.internal!==null?(ethStr(S.internal)+' · '+usdStr(S.internal,ethUsd)):'—';
+  $('pSupply').textContent=S.supply!==null?S.supply.toString():'—';
+  $('pMintPrice').textContent=S.mintPrice!==null?(ethStr(S.mintPrice)+' · '+usdStr(S.mintPrice,ethUsd)):'—';
+  $('pPayout').textContent=S.payout!==null?(ethStr(S.payout)+' · '+usdStr(S.payout,ethUsd)):'—';
+  const gasWei=S.gasPrice!==null?S.gasPrice*remainingGasUnits():null;
+  $('pGas').textContent=gasWei!==null?(ethStr(gasWei)+' · '+usdStr(gasWei,ethUsd)):'—';
+  const netEl=$('pNet');
+  netEl.textContent=S.netNow!==null?(usdStr(S.netNow,ethUsd)+' ('+ethStr(S.netNow)+')'):'—';
+  netEl.className=(netUsd(S.netNow)!==null&&netUsd(S.netNow)>=5)?'ok':'bad';
+  $('pBal').textContent=S.bal!==null?(ethStr(S.bal)+' · '+usdStr(S.bal,ethUsd)):'—';
+  $('pNft').textContent=S.nftBal!==null?S.nftBal.toString():'—';
+  const gl=guardList();
+  $('guards').innerHTML=gl.map(x=>'<div class="guard '+(x.ok?'ok':(x.warn?'warn':'bad'))+'">'+(x.ok?'✓ ':'✗ ')+x.txt+'</div>').join('');
+  // buttons
+  const bc=$('btnClaim'),bm=$('btnMint'),br=$('btnRedeem'),bs=$('btnSim');
+  if(S.claimDone){bc.disabled=true;bc.className='done';bc.textContent='CLAIM SELESAI ✓';}
+  else{bc.className='';bc.textContent='CLAIM PONS FEES';bc.disabled=!account||busy;}
+  const netU=netUsd(S.netNow);
+  const mintGuardOk=account&&S.claimDone&&!S.mintDone&&S.supply===0n&&netU!==null&&netU>=5;
+  if(S.mintDone){bm.disabled=true;bm.className='done';bm.textContent='MINT SELESAI ✓'+(S.tokenId!==null?' · tokenId '+S.tokenId.toString():'');}
+  else{bm.className='';bm.textContent='MINT 1 NFT — '+(S.mintPrice!==null?ethStr(S.mintPrice):'0,005 ETH');bm.disabled=!mintGuardOk||busy;}
+  $('rTokenId').textContent=S.tokenId!==null?S.tokenId.toString():'—';
+  $('rSim').innerHTML=S.simOk===null?'belum jalan':(S.simOk?'<span class="ok">SUKSES</span>':'<span class="bad">REVERT</span>');
+  $('rPayout').textContent=S.payout!==null?(ethStr(S.payout)+' · '+usdStr(S.payout,ethUsd)):'—';
+  const rnU=netUsd(S.netRedeem);
+  $('rNet').textContent=S.netRedeem!==null?(usdStr(S.netRedeem,ethUsd)+' ('+ethStr(S.netRedeem)+')'):'—';
+  bs.disabled=!(account&&S.tokenId!==null)||busy;
+  const override=$('chkOverride').checked;
+  const redeemOk=account&&S.tokenId!==null&&S.simOk===true&&rnU!==null&&(rnU>=5||(override&&rnU>0));
+  br.disabled=!redeemOk||busy;
+  $('overrideWrap').style.display=(S.simOk===true&&rnU!==null&&rnU<5&&rnU>0)?'flex':'none';
+}
+
+async function refresh(){
+  try{
+    await fetchEthUsd();
+    const [blk,gp,esc,internal,supply,mp]=await Promise.all([
+      rpc('eth_blockNumber',[]),
+      rpc('eth_gasPrice',[]),
+      ethCall(ESCROW,SEL.balOf+pad(VAULT)),
+      ethCall(VAULT,SEL.internal),
+      ethCall(COLL,SEL.supply),
+      ethCall(COLL,SEL.mintPrice)
+    ]);
+    S.block=u256(blk);S.gasPrice=u256(gp);S.escrow=u256(esc);S.internal=u256(internal);S.supply=u256(supply);S.mintPrice=u256(mp);
+    if(S.escrow===0n&&S.internal!==null&&S.internal>0n&&!S.mintDone){S.claimDone=true;$('claimInfo').textContent='Escrow 0 dan backing sudah terisi — claim dianggap selesai.';}
+    if(account){
+      S.bal=u256(await rpc('eth_getBalance',[account,'latest']));
+      S.nftBal=u256(await ethCall(COLL,SEL.balOf+pad(account)));
+      if(S.nftBal!==null&&S.nftBal>0n&&S.tokenId===null){
+        try{
+          const t=u256(await ethCall(COLL,SEL.tokenOfOwner+pad(account)+'0'.repeat(64)));
+          if(t!==null){S.tokenId=t;S.mintDone=true;log('NFT terdeteksi di wallet: tokenId '+t.toString());}
+        }catch(e){/* enumerable mungkin tidak ada; pakai input manual */}
+      }
+      if(S.nftBal!==null&&S.nftBal>0n)S.mintDone=true;
+    }
+    computeNetNow();
+    if(S.tokenId!==null&&S.supply!==null&&S.supply>0n&&S.internal!==null){
+      S.payout=S.internal/S.supply;
+      const rg=S.gasPrice!==null?S.gasPrice*GAS.redeem:0n;
+      S.netRedeem=S.payout-(S.mintPrice||0n)-rg;
+    }
+    $('pTime').textContent=wibNow();
+    render();
+  }catch(e){log('Refresh gagal: '+(e.message||e));}
+}
+
+async function ensureChain(){
+  const cid=await window.ethereum.request({method:'eth_chainId'});
+  if(cid!==CHAIN_HEX){
+    try{await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:CHAIN_HEX}]});}
+    catch(e){
+      if(e&&e.code===4902){
+        await window.ethereum.request({method:'wallet_addEthereumChain',params:[{chainId:CHAIN_HEX,chainName:'Robinhood Chain',nativeCurrency:{name:'Ether',symbol:'ETH',decimals:18},rpcUrls:RPCS,blockExplorerUrls:['https://robinhoodchain.blockscout.com']}]});
+      }else throw e;
+    }
+  }
+}
+async function connect(){
+  if(!window.ethereum){log('Wallet tidak ditemukan — buka halaman ini di browser Rabby.');return;}
+  try{
+    const accs=await window.ethereum.request({method:'eth_requestAccounts'});
+    account=accs[0];
+    await ensureChain();
+    $('connInfo').innerHTML='Terhubung: <b>'+account+'</b>'+(account.toLowerCase()===W659?' <span class="ok">(659a ✓)</span>':' <span class="warn">(bukan 659a!)</span>');
+    $('btnConnect').className='done';$('btnConnect').textContent='TERHUBUNG ✓';
+    log('Connect: '+account);
+    render();
+    await refresh();
+  }catch(e){log('Connect gagal: '+(e.message||e));}
+}
+async function waitReceipt(hash){
+  for(let i=0;i<90;i++){
+    const r=await rpc('eth_getTransactionReceipt',[hash]);
+    if(r)return r;
+    await new Promise(res=>setTimeout(res,2000));
+  }
+  throw new Error('receipt timeout: '+hash);
+}
+async function sendTx(to,data,value,label){
+  if(busy){log('Tx lain sedang jalan — tunggu.');return null;}
+  busy=true;render();
+  try{
+    await ensureChain();
+    const tx={from:account,to,data};
+    if(value!==undefined&&value!==null)tx.value='0x'+value.toString(16);
+    log(label+': kirim tx…');
+    const hash=await window.ethereum.request({method:'eth_sendTransaction',params:[tx]});
+    log(label+': tx '+hash+' — menunggu receipt…');
+    const rc=await waitReceipt(hash);
+    if(rc.status!=='0x1'){log(label+': TX REVERT on-chain ('+hash+')');busy=false;render();await refresh();return null;}
+    log(label+': sukses, block '+parseInt(rc.blockNumber,16));
+    busy=false;
+    return rc;
+  }catch(e){
+    log(label+' gagal: '+(e.message||e));
+    busy=false;render();
+    return null;
+  }
+}
+async function doClaim(){
+  // sim dulu
+  try{
+    const sim=await ethCall(VAULT,SEL.claim,account);
+    const amt=u256(sim);
+    log('Sim claimPonsFees sukses, return '+(amt!==null?ethStr(amt):sim));
+    $('claimInfo').textContent='Sim claim sukses: '+(amt!==null?ethStr(amt)+' · '+usdStr(amt,ethUsd):'');
+  }catch(e){
+    log('Sim claim REVERT: '+((e&&e.data)||e.message||e)+' — escrow mungkin sudah 0. Refresh panel.');
+    $('claimInfo').innerHTML='<span class="bad">Sim claim revert — jangan paksa. Refresh panel; bila escrow 0 dan backing terisi, langkah ini selesai.</span>';
+    await refresh();return;
+  }
+  const rc=await sendTx(VAULT,SEL.claim,null,'CLAIM');
+  if(rc){S.claimDone=true;$('claimInfo').innerHTML='<span class="ok">Claim selesai. Lanjut mint sekarang — jangan jeda lama.</span>';await refresh();}
+}
+async function doMint(){
+  await refresh();
+  const netU=netUsd(S.netNow);
+  if(!(S.claimDone&&S.supply===0n&&netU!==null&&netU>=5)){log('Guard mint tidak lolos sesudah refresh — mint dibatalkan. Lihat panel guard.');return;}
+  try{
+    const sim=await ethCall(COLL,SEL.mint,account,S.mintPrice);
+    log('Sim mint sukses, tokenId prediksi: '+(u256(sim)!==null?u256(sim).toString():sim));
+  }catch(e){log('Sim mint REVERT: '+((e&&e.data)||e.message||e)+' — mint dibatalkan.');return;}
+  const rc=await sendTx(COLL,SEL.mint,S.mintPrice,'MINT');
+  if(rc){
+    S.mintDone=true;
+    let tid=null;
+    for(const lg of (rc.logs||[])){
+      if(lg.address&&lg.address.toLowerCase()===COLL&&lg.topics&&lg.topics[0]===TRANSFER_TOPIC&&lg.topics[1]===ZERO_TOPIC&&lg.topics.length>=4){tid=BigInt(lg.topics[3]);}
+    }
+    if(tid!==null){S.tokenId=tid;$('mintInfo').innerHTML='<span class="ok">Mint selesai. TokenId '+tid.toString()+' — sim redeem jalan otomatis sekarang.</span>';}
+    else{$('mintInfo').innerHTML='<span class="warn">Mint selesai tapi tokenId tidak terbaca dari receipt — isi tokenId manual dari explorer, lalu jalankan sim.</span>';}
+    await refresh();
+    if(S.tokenId!==null)await doSimRedeem();
+  }
+}
+async function doSimRedeem(){
+  if(S.tokenId===null){log('TokenId belum ada.');return;}
+  const data=SEL.redeem+S.tokenId.toString(16).padStart(64,'0');
+  try{
+    const res=await ethCall(COLL,data,account);
+    S.simOk=true;S.simData=res;
+    log('Sim redeem(tokenId '+S.tokenId.toString()+') SUKSES. Return: '+res);
+    $('redeemInfo').innerHTML='<span class="ok">Sim redeem sukses saat ini.</span> Cek net live di atas — tombol redeem aktif bila net ≥ $5.';
+  }catch(e){
+    S.simOk=false;S.simData=(e&&e.data)||null;
+    log('Sim redeem REVERT. Data: '+JSON.stringify(S.simData)+' msg: '+(e.message||e));
+    $('redeemInfo').innerHTML='<span class="bad">Sim redeem REVERT — tombol redeem dikunci. Berhenti di sini, jangan paksa. NFT tetap memegang klaim backing; catat data revert di log dan laporkan ke Muse.</span>';
+  }
+  await refresh();
+  render();
+}
+async function doRedeem(){
+  if(S.tokenId===null)return;
+  // sim ulang tepat sebelum kirim
+  await doSimRedeem();
+  const rnU=netUsd(S.netRedeem);
+  const override=$('chkOverride').checked;
+  if(!(S.simOk===true&&rnU!==null&&(rnU>=5||(override&&rnU>0)))){log('Guard redeem tidak lolos — redeem dibatalkan.');return;}
+  const balBefore=S.bal;
+  const data=SEL.redeem+S.tokenId.toString(16).padStart(64,'0');
+  const rc=await sendTx(COLL,data,null,'REDEEM');
+  if(rc){
+    await refresh();
+    const delta=(S.bal!==null&&balBefore!==null)?(S.bal-balBefore):null;
+    $('redeemInfo').innerHTML='<span class="ok">REDEEM SELESAI ✓</span> Saldo ETH berubah '+(delta!==null?ethStr(delta)+' · '+usdStr(delta,ethUsd):'—')+'. Kabari Muse "done" untuk verifikasi on-chain.';
+    log('Redeem selesai. Delta saldo: '+(delta!==null?ethStr(delta):'—'));
+    S.tokenId=null;S.simOk=null;
+    render();
+  }
+}
+
+$('btnConnect').onclick=connect;
+$('btnRefresh').onclick=refresh;
+$('btnClaim').onclick=doClaim;
+$('btnMint').onclick=doMint;
+$('btnSim').onclick=doSimRedeem;
+$('btnRedeem').onclick=doRedeem;
+$('chkOverride').onchange=render;
+$('btnUseTokenId').onclick=async()=>{
+  const v=$('inpTokenId').value.trim();
+  if(!/^\d+$/.test(v)){log('TokenId harus angka.');return;}
+  S.tokenId=BigInt(v);S.mintDone=true;S.simOk=null;
+  log('TokenId manual: '+v);
+  await refresh();await doSimRedeem();
+};
+if(window.ethereum){
+  window.ethereum.on&&window.ethereum.on('accountsChanged',a=>{account=a&&a[0]?a[0]:null;log('Akun berubah: '+account);refresh();});
+  window.ethereum.on&&window.ethereum.on('chainChanged',()=>{log('Chain berubah — refresh.');refresh();});
+}
+log('Halaman dimuat. Membaca panel live…');
+refresh();
+</script>
+</body>
+</html>
