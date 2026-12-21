@@ -24,7 +24,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td{padding:3px 0}td.r{t
 <div class="small">Wallet wajib: <b>659a</b> <span class="num">0x659a2192F2DB507C5dEd4a859566699b64846E62</span> (Rabby) · Chain <b>Robinhood (4663)</b>.<br>
 Token <span class="num">0x3c56784d1334b4102d30246c10878ed7526c36bc</span> · Distributor <span class="num">0x8f0021eba26907870a3c33d2576ca21fcd9afb9e</span> · Curve <span class="num">0xb8e02cb693796ac1be0c154da2baea09002238a8</span> · Quote CBBTC <span class="num">0xCEC185eB182c47d1bA1EFc84e6959e18cd620Be4</span> · SwapRouter02 <span class="num">0xcaf681a66d020601342297493863e78c959e5cb2</span>.<br>
 Mekanik: fee holder Pons di-push per epoch (snapshot balance×time dari launch sampai publish, gate ≥1M token). Epoch0 <b>belum publish</b> — buy sekarang = masuk snapshot epoch0. <b>Jangan sell sebelum epoch publish + payout push mendarat</b> (sell duluan = share hangus).</div>
-<div class="risk small">⚠ <b>Risiko publisher-only:</b> payout hanya jalan bila keeper Pons publish epoch0. Preseden epoch dormant lain publish di umur 64–70 jam; epoch0 ini sudah ±45 jam. Tidak tergaransi. Abort: epoch belum publish s/d <b>Rabu 23 Des 2026 17:00 WIB</b> atau rival ≥20M token → SELL-BACK (max loss ±$1,0 sizing $50).</div>
+<div class="risk small">⚠ <b>Risiko publisher-only:</b> payout hanya jalan bila keeper Pons publish epoch0. Preseden epoch dormant lain publish di umur 64–70 jam; epoch0 ini sudah ±45 jam. Tidak tergaransi. Abort: epoch belum publish s/d <b>Selasa 22 Des 2026 22:03 WIB</b> atau rival ≥20M token → SELL-BACK (max loss ±$1,0 sizing $50).</div>
 <div id="panel" class="small" style="margin-top:10px">memuat data live…</div>
 <button id="btnConnect">CONNECT 659a (Rabby)</button>
 <button id="btnRefresh" class="smallbtn">Refresh data live</button>
@@ -38,7 +38,7 @@ Mekanik: fee holder Pons di-push per epoch (snapshot balance×time dari launch s
 
 <div class="card"><h2>Stop rule</h2><div class="small">
 • <b>Epoch0 publish (epochCount ≥1)</b> → payout push menyusul ke holder snapshot. Tahan posisi sampai CBBTC payout terverifikasi masuk ke 659a, baru SELL-BACK.<br>
-• <b>Belum publish s/d Rabu 23 Des 17:00 WIB</b> → SELL-BACK (abort).<br>
+• <b>Belum publish s/d Selasa 22 Des 22:03 WIB</b> → SELL-BACK (abort).<br>
 • <b>Rival ≥20M token</b> → SELL-BACK (abort).<br>
 • <b>Epoch publish SEBELUM buy lu masuk</b> → buy terblokir otomatis (capture epoch0 = $0).<br>
 • Payout sudah mendarat → SELL-BACK token + swap CBBTC→ETH di halaman ini.</div></div>
@@ -276,7 +276,7 @@ function render(){
     "<tr><td>block</td><td class='r'>"+S.head+"</td></tr></table>";
   let posTxt="";
   if(S.epoch!==null&&S.epoch>0n)posTxt="<span class='badge ok'>EPOCH PUBLISH</span> epochCount "+S.epoch.toString()+" — payout push menyusul; tahan sampai CBBTC masuk, lalu SELL-BACK.";
-  else if(bought())posTxt="<span class='badge ok'>POSISI MASUK</span> "+fmt(Number(S.tokBal)/1e18,0)+" CRYPTOCAT — tahan sampai publish+payout (abort Rabu 17:00).";
+  else if(bought())posTxt="<span class='badge ok'>POSISI MASUK</span> "+fmt(Number(S.tokBal)/1e18,0)+" CRYPTOCAT — tahan sampai publish+payout (stop Selasa 22:03).";
   else posTxt="<span class='badge warnb'>EPOCH0 BELUM PUBLISH</span> umur ±"+fmt(ageH,1)+" jam (preseden publish 64–70 jam). Buy sekarang masuk snapshot.";
   document.getElementById("pos").innerHTML=posTxt+
     "<table><tr><td>epochCount</td><td class='r'>"+(S.epoch===null?"—":S.epoch.toString())+"</td></tr>"+
@@ -302,7 +302,7 @@ function renderSteps(){
        "<button class='smallbtn' id='bSim"+k+"' "+(busy||hasPos?"disabled":"")+">SIM BUY "+k+" (live)</button>"+
        "<button id='bBuy"+k+"' class='green' "+(buyReady(k)&&account&&!busy?"":"disabled")+">BUY "+k+" — tap di Rabby</button></div>";
   });
-  h+="<div class='step "+(hasPos?"active":"locked")+"'><b>3 · TAHAN sampai publish + payout</b><div class='small'>Watch per jam memantau epochCount + rival. Publish → payout push CBBTC ke 659a (cek saldo CBBTC naik). <b>Jangan sell sebelum payout mendarat.</b> Abort Rabu 23 Des 17:00 WIB / rival ≥20M.</div></div>";
+  h+="<div class='step "+(hasPos?"active":"locked")+"'><b>3 · TAHAN sampai publish + payout</b><div class='small'>Watch per jam memantau epochCount + rival. Publish → payout push CBBTC ke 659a (cek saldo CBBTC naik). <b>Jangan sell sebelum payout mendarat.</b> Abort Selasa 22 Des 22:03 WIB / rival ≥20M.</div></div>";
   const has=S.tokBal!==null&&S.tokBal>0n;
   h+="<div class='step "+(has?"active":"locked")+"'><b>4 · SELL-BACK</b> <span class='badge mut'>"+(has?fmt(Number(S.tokBal)/1e18,0)+" tok":"tidak ada posisi")+"</span>"+
      "<div class='small'>Urutan: approve token → sell curve (→CBBTC) → approve CBBTC → swap CBBTC→ETH (multicall+unwrap). "+
