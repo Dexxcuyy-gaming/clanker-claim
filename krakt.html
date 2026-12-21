@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Krakt — capture pot 5 token (Ink)</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e8eefc;margin:0;padding:14px}
+  .wrap{max-width:640px;margin:0 auto}
+  h1{font-size:20px;margin:4px 0 2px}
+  .sub{color:#9db2d8;font-size:13px;margin-bottom:12px;line-height:1.5}
+  .card{background:#121c33;border:1px solid #24365e;border-radius:14px;padding:14px;margin-bottom:12px}
+  .card h2{font-size:16px;margin:0 0 8px}
+  .row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:14px}
+  .row b{font-variant-numeric:tabular-nums;text-align:right}
+  .ok{color:#4ade80}.bad{color:#f87171}.warn{color:#fbbf24}
+  button{display:block;width:100%;padding:16px;margin:8px 0;border:0;border-radius:12px;background:#2563eb;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+  button:disabled{background:#334155;color:#94a3b8;cursor:not-allowed}
+  button.alt{background:#0ea5e9}
+  button.done{background:#166534}
+  button.danger{background:#b91c1c}
+  .note{font-size:13px;color:#9db2d8;line-height:1.5}
+  .guard{font-size:13px;padding:2px 0}
+  #log{background:#050a16;border:1px solid #1e293b;border-radius:10px;padding:10px;font-size:12px;white-space:pre-wrap;word-break:break-all;max-height:240px;overflow:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Krakt — capture pot 5 token</h1>
+  <div class="sub">Ink (57073) · wallet 659a (Rabby) · fee kreator tertahan di FeeVault → buy token → block berikutnya claimAll → sell-back. Angka pot &amp; net dibaca live on-chain + sim penuh (eth_simulateV1) tiap refresh — satu angka pasti, bukan rentang.</div>
+
+  <div class="card">
+    <h2>Panel live</h2>
+    <div class="row"><span>Block / gas</span><b id="pBlock">memuat…</b></div>
+    <div class="row"><span>ETH 659a (Ink)</span><b id="pBal">—</b></div>
+    <div class="row"><span>Funding dibutuhkan</span><b>0,002 ETH</b></div>
+    <div class="row"><span>Status funding</span><b id="pFund">—</b></div>
+    <div class="row"><span>Harga ETH acuan</span><b id="pEthUsd">—</b></div>
+    <div class="row"><span>Baca terakhir</span><b id="pTime">—</b></div>
+    <button id="btnRefresh" class="alt">REFRESH PANEL + SIM</button>
+    <div class="note">Funding: kirim 0,002 ETH ke 659a di jaringan Ink (bridge dari chain lain / withdraw exchange ke Ink). Tanpa ETH di Ink, semua tombol buy mati.</div>
+  </div>
+
+  <div class="card">
+    <h2>1 · Connect</h2>
+    <button id="btnConnect">CONNECT 659a (Rabby)</button>
+    <div class="note" id="connInfo">Belum connect. Halaman hanya jalan untuk wallet 659a di Ink (0xdef1).</div>
+  </div>
+
+  <div id="cards"></div>
+
+  <div class="card">
+    <h2>Log</h2>
+    <div id="log"></div>
+  </div>
+</div>
+
+<script>
+const CORE="0xe2bcde55174c5029b88a226743b396ca7cf92f4d";
+const ROUTER="0xb68a4ba9c58656e7d442309eb24ae471cb4607f7";
+const FVAULT="0x95f8227c06157cc136b573f3827e6b340ee1dd77";
+const KRAKT="0xebadb0ec09651afc67db9038393fc7d3fcba9668";
+const WTSLA="0xc3fdbe3a68ee5de461d30415a8165cf9aefe1171";
+const WETH="0x4200000000000000000000000000000000000006";
+const USDG="0xe343167631d89b6ffc58b88d6b7fb0228795491d";
+const SR="0x177778F19E89dD1012BdBe603F144088A95C4B53";
+const W="0x659a2192F2DB507C5dEd4a859566699b64846E62";
+const ZERO="0x0000000000000000000000000000000000000000";
+const RPCS=["https://rpc-gel.inkonchain.com","https://ink.drpc.org"];
+const SEL={balanceOf:"0x70a08231",approve:"0x095ea7b3",allowance:"0xdd62ed3e",projectOwed:"0xcac3cbee",reserves:"0x75172a8b",laneConfig:"0x6420f6f6",eligibleSupply:"0x6ade07b0",rewardsOn:"0xf6c5aeb2",buyExactOutput:"0x8bf53853",sellExactInput:"0x284ae604",claimAll:"0x77329f35",exactInput:"0xb858183f",multicall:"0xac9650d8",unwrapWETH9:"0x49404b7c"};
+const TOKENS=[
+ {sym:"INKHOUSE",ca:"0x773be13b5b8fda08e7e21c37ae17a7a25b16084e",mod:"0x2a8d7aeaa9001750799c310c8812447e3e1111d4",quote:"ETH",buyTok:20000n*10n**18n,rivalMax:2000},
+ {sym:"INKSTAR",ca:"0x3dcf60b26e409dc0b9c09a9da192d78505d45388",mod:"0x13fc05b80b167ab725d856cce8fb3155f07b3d94",quote:"KRAKT",buyTok:600000n*10n**18n,rivalMax:66000},
+ {sym:"INKPILL",ca:"0x2e5c910be366447112fbfdcf51371a65b19bb24d",mod:"0x85003552bb3b4718b8051a159d34d11b8e9d7487",quote:"ETH",buyTok:20000n*10n**18n,rivalMax:2000},
+ {sym:"BLK",ca:"0xd34a90fb272916b2d0ccebb808be96c93575316d",mod:"0x9a7dd8a60c2134ba0a59e64ac63dc5a8ce8ccc15",quote:"ETH",buyTok:20000n*10n**18n,rivalMax:2000},
+ {sym:"INKT",ca:"0x3c21ec75ca290cd01cf023e59086e5be5d6ad544",mod:"0xe3bbe53502518450a3764693bac67df86326c8db",quote:"wTSLAx",buyTok:20000n*10n**18n,rivalMax:1000},
+];
+const $=id=>document.getElementById(id);
+let account=null, chainId=null, ethPrice=1504, busy=false;
+let G={block:null,gasWei:0n,balEth:0n,balKrakt:0n,balWtsla:0n,allowKraktRouter:0n,allowWtslaRouter:0n,allowWtslaSR:0n,time:null};
+let T={}; // per sym state
+let buyBlock={}; // sym -> block number of buy receipt
+let claimed={}; // sym -> true after claim receipt success
+
+function log(m){const el=$("log");el.textContent+=new Date().toLocaleTimeString("id-ID")+" "+m+"\n";el.scrollTop=el.scrollHeight;}
+function uw(n){return BigInt(n).toString(16).padStart(64,"0");}
+function aw(a){return a.toLowerCase().replace("0x","").padStart(64,"0");}
+function W0(h,i){return BigInt("0x"+h.slice(2+i*64,2+(i+1)*64));}
+function fmt(n,d){return n.toLocaleString("id-ID",{minimumFractionDigits:d,maximumFractionDigits:d});}
+function nowWIB(){return new Date().toLocaleString("id-ID",{timeZone:"Asia/Jakarta",hour12:false})+" WIB";}
+
+async function rpc(method,params){
+  let lastErr;
+  for(const u of RPCS){
+    for(let attempt=0;attempt<2;attempt++){
+      try{
+        const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),20000);
+        const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:ctl.signal});
+        clearTimeout(to);
+        const j=await r.json();
+        if(j.result!==undefined) return j.result;
+        lastErr=j.error;
+      }catch(e){lastErr=e;}
+    }
+  }
+  throw lastErr||new Error("RPC gagal");
+}
+async function call(to,data){return rpc("eth_call",[{to,data},"latest"]);}
+async function simulate(blocks){
+  const sim={blockStateCalls:blocks,validation:false,traceTransfers:true};
+  return rpc("eth_simulateV1",[sim,"latest"]);
+}
+function simWords(c){const rd=c.returnData||"0x";const out=[];for(let i=0;i*64+2<rd.length;i++)out.push(BigInt("0x"+rd.slice(2+i*64,2+(i+1)*64)));return out;}
+function simGas(blocks){let g=0n;for(const b of blocks)for(const c of b.calls)g+=BigInt(c.gasUsed||"0x0");return g;}
+
+function buyData(tok,tokensOut,maxQuoteIn){
+  const deadline=Math.floor(Date.now()/1000)+600;
+  return SEL.buyExactOutput+aw(tok)+uw(tokensOut)+uw(maxQuoteIn)+aw(W)+uw(deadline)+aw(ZERO);
+}
+function sellData(tok,amt,minOut){
+  const deadline=Math.floor(Date.now()/1000)+600;
+  return SEL.sellExactInput+aw(tok)+uw(amt)+uw(minOut)+aw(W)+uw(deadline);
+}
+function approveData(spender,amt){return SEL.approve+aw(spender)+uw(amt);}
+function encPath(addrs,fees){
+  let h="";
+  addrs.forEach((a,i)=>{h+=a.toLowerCase().replace("0x","");if(i<fees.length)h+=fees[i].toString(16).padStart(6,"0");});
+  return h;
+}
+function exactInputData(pathHex,recipient,amtIn,minOut){
+  const len=pathHex.length/2, pad=(32-len%32)%32;
+  return SEL.exactInput+uw(32)+uw(128)+aw(recipient)+uw(amtIn)+uw(minOut)+uw(len)+pathHex+"00".repeat(pad);
+}
+function multicallData(calls){
+  let offs="",pos=32*calls.length,bodies="";
+  for(const c of calls){
+    const b=c.slice(2),len=b.length/2,pad=(32-len%32)%32;
+    const e=uw(len)+b+"00".repeat(pad);
+    offs+=uw(pos);pos+=e.length/2;bodies+=e;
+  }
+  return SEL.multicall+uw(32)+uw(calls.length)+offs+bodies;
+}
+const PATH_IN=encPath([WETH,USDG,WTSLA],[10000,500]);
+const PATH_OUT=encPath([WTSLA,USDG,WETH],[500,10000]);
+
+async function simEthQuote(t){
+  const blocks=[
+    {stateOverrides:{[W]:{balance:"0x"+(10n**18n).toString(16)}},calls:[{from:W,to:ROUTER,data:buyData(t.ca,t.buyTok,10n**15n),value:"0x"+(10n**15n).toString(16)}]},
+    {calls:[{from:W,to:t.mod,data:SEL.claimAll+aw(W)}]},
+    {calls:[{from:W,to:t.ca,data:approveData(ROUTER,2n**256n-1n)},{from:W,to:ROUTER,data:sellData(t.ca,t.buyTok,1n)}]},
+  ];
+  const r=await simulate(blocks);
+  const buy=simWords(r[0].calls[0]), claim=simWords(r[1].calls[0]), sell=simWords(r[2].calls[1]);
+  const ok=r[0].calls[0].status==="0x1"&&r[1].calls[0].status==="0x1"&&r[2].calls[1].status==="0x1";
+  const gas=simGas(r)*G.gasWei;
+  return {ok,buyCost:buy[0],claimOut:claim[0],sellOut:sell[1],netWei:claim[0]+sell[1]-buy[0]-gas,gasWei:gas};
+}
+async function simInkstar(){
+  const probe=[
+    {stateOverrides:{[W]:{balance:"0x"+(10n**18n).toString(16)}},calls:[{from:W,to:ROUTER,data:buyData(KRAKT,30000n*10n**18n,10n**16n),value:"0x"+(10n**16n).toString(16)}]},
+    {calls:[{from:W,to:KRAKT,data:approveData(ROUTER,2n**256n-1n)},{from:W,to:ROUTER,data:buyData(TOKENS[1].ca,TOKENS[1].buyTok,30000n*10n**18n)}]},
+    {calls:[{from:W,to:TOKENS[1].mod,data:SEL.claimAll+aw(W)}]},
+    {calls:[{from:W,to:TOKENS[1].ca,data:approveData(ROUTER,2n**256n-1n)},{from:W,to:ROUTER,data:sellData(TOKENS[1].ca,TOKENS[1].buyTok,1n)},{from:W,to:KRAKT,data:SEL.balanceOf+aw(W)}]},
+  ];
+  const p=await simulate(probe);
+  const kCost=simWords(p[0].calls[0])[0], sCost=simWords(p[1].calls[1])[0], claimK=simWords(p[2].calls[0])[0], sellSK=simWords(p[3].calls[1])[1], finalK=simWords(p[3].calls[2])[0];
+  const kraktBuy=(sCost*106n)/100n;
+  const finalK2=finalK-(30000n*10n**18n-kraktBuy);
+  const full=[
+    {stateOverrides:{[W]:{balance:"0x"+(10n**18n).toString(16)}},calls:[{from:W,to:ROUTER,data:buyData(KRAKT,kraktBuy,10n**16n),value:"0x"+(10n**16n).toString(16)}]},
+    {calls:[{from:W,to:KRAKT,data:approveData(ROUTER,2n**256n-1n)},{from:W,to:ROUTER,data:buyData(TOKENS[1].ca,TOKENS[1].buyTok,kraktBuy)}]},
+    {calls:[{from:W,to:TOKENS[1].mod,data:SEL.claimAll+aw(W)}]},
+    {calls:[{from:W,to:TOKENS[1].ca,data:approveData(ROUTER,2n**256n-1n)},{from:W,to:ROUTER,data:sellData(TOKENS[1].ca,TOKENS[1].buyTok,1n)}]},
+    {calls:[{from:W,to:ROUTER,data:sellData(KRAKT,finalK2,1n)}]},
+  ];
+  const r=await simulate(full);
+  const ok=r.every(b=>b.calls.every(c=>c.status==="0x1"));
+  const kCost2=simWords(r[0].calls[0])[0], sellKEth=simWords(r[4].calls[0])[1];
+  const gas=simGas(r)*G.gasWei;
+  return {ok,kraktBuy,kCost:kCost2,sCost,claimK,sellSK,finalK:finalK2,sellKEth,netWei:sellKEth-kCost2-gas,gasWei:gas,kraktPriceEth:Number(kCost)/30000e18};
+}
+async function simInkt(){
+  const amtIn=10n**15n;
+  const ei=exactInputData(PATH_IN,W,amtIn,1n);
+  const phase1=[
+    {stateOverrides:{[W]:{balance:"0x"+(10n**18n).toString(16)}},calls:[{from:W,to:SR,data:ei,value:"0x"+amtIn.toString(16)}]},
+  ];
+  const p1=await simulate(phase1);
+  const wOut=simWords(p1[0].calls[0])[0];
+  const mk=(withSell,wFinal)=>{
+    const blocks=[
+      {stateOverrides:{[W]:{balance:"0x"+(10n**18n).toString(16)}},calls:[{from:W,to:SR,data:ei,value:"0x"+amtIn.toString(16)}]},
+      {calls:[{from:W,to:WTSLA,data:approveData(ROUTER,2n**256n-1n)},{from:W,to:ROUTER,data:buyData(TOKENS[4].ca,TOKENS[4].buyTok,wOut)}]},
+      {calls:[{from:W,to:TOKENS[4].mod,data:SEL.claimAll+aw(W)}]},
+      {calls:[{from:W,to:TOKENS[4].ca,data:approveData(ROUTER,2n**256n-1n)},{from:W,to:ROUTER,data:sellData(TOKENS[4].ca,TOKENS[4].buyTok,1n)},{from:W,to:WTSLA,data:SEL.balanceOf+aw(W)}]},
+    ];
+    if(withSell){
+      const eiOut=exactInputData(PATH_OUT,SR,wFinal,1n);
+      const unwrap=SEL.unwrapWETH9+uw(0)+aw(W);
+      blocks.push({calls:[{from:W,to:WTSLA,data:approveData(SR,2n**256n-1n)},{from:W,to:SR,data:multicallData([eiOut,unwrap])}]});
+    }
+    return blocks;
+  };
+  const a=await simulate(mk(false,0n));
+  const buyCost=simWords(a[1].calls[1])[0], claimOut=simWords(a[2].calls[0])[0], sellOut=simWords(a[3].calls[1])[1], wFinal=simWords(a[3].calls[2])[0];
+  const b=await simulate(mk(true,wFinal));
+  const ok=b.every(x=>x.calls.every(c=>c.status==="0x1"));
+  const mw=simWords(b[4].calls[1]);
+  const base=Number(mw[0]/32n), elem0=base+1+Number(mw[base+1]/32n);
+  const ethOut=mw[elem0+1];
+  const gas=simGas(b)*G.gasWei;
+  return {ok,wOut,buyCost,claimOut,sellOut,wFinal,ethOut,netWei:ethOut-amtIn-gas,gasWei:gas,wtslaPriceEth:Number(amtIn)/Number(wOut)};
+}
+
+async function refresh(){
+  try{
+    const [blk,balEth,balK,balW,alK,alW,alWSR]=await Promise.all([
+      rpc("eth_blockNumber",[]),rpc("eth_getBalance",[W,"latest"]),
+      call(KRAKT,SEL.balanceOf+aw(W)),call(WTSLA,SEL.balanceOf+aw(W)),
+      call(KRAKT,SEL.allowance+aw(W)+aw(ROUTER)),call(WTSLA,SEL.allowance+aw(W)+aw(ROUTER)),call(WTSLA,SEL.allowance+aw(W)+aw(SR))]);
+    G.block=parseInt(blk,16); G.balEth=BigInt(balEth);
+    try{ G.gasWei=BigInt(await rpc("eth_gasPrice",[])); }
+    catch(e){
+      try{ const b=await rpc("eth_getBlockByNumber",["latest",false]); G.gasWei=BigInt(b.baseFeePerGas||"0x122e6a")+1000000n; }
+      catch(e2){ G.gasWei=1200000n; }
+    }
+    G.balKrakt=W0(balK,0); G.balWtsla=W0(balW,0);
+    G.allowKraktRouter=W0(alK,0); G.allowWtslaRouter=W0(alW,0); G.allowWtslaSR=W0(alWSR,0);
+    await Promise.all(TOKENS.map(async t=>{
+      try{
+        const s={};
+        const [owed,res,lane,elig,rw,bal,allow]=await Promise.all([
+          call(FVAULT,SEL.projectOwed+aw(t.ca)),call(t.mod,SEL.reserves),call(t.mod,SEL.laneConfig),
+          call(t.ca,SEL.eligibleSupply),call(t.ca,SEL.rewardsOn),call(t.ca,SEL.balanceOf+aw(W)),call(t.ca,SEL.allowance+aw(W)+aw(ROUTER))]);
+        s.owed=W0(owed,0); s.rewardWaiting=W0(res,2);
+        s.payoutBps=Number(W0(lane,0)); s.rewardBps=Number(W0(lane,1));
+        s.elig=W0(elig,0); s.rewardsOn=Number(W0(rw,0)); s.bal=W0(bal,0); s.allowRouter=W0(allow,0);
+        s.potQuote=(s.owed*BigInt(s.rewardBps))/10000n+s.rewardWaiting;
+        s.sim=(T[t.sym]||{}).sim;
+        T[t.sym]=s;
+      }catch(e){ log("baca "+t.sym+" gagal: "+(e&&e.message||e)); if(!T[t.sym])T[t.sym]={bal:0n,allowRouter:0n,potQuote:0n,elig:0n,rewardsOn:0,owed:0n,rewardWaiting:0n,rewardBps:0}; }
+    }));
+    // sims (paralel)
+    await Promise.all(TOKENS.map(async t=>{
+      try{
+        if(t.quote==="ETH") T[t.sym].sim=await simEthQuote(t);
+        else if(t.quote==="KRAKT") T[t.sym].sim=await simInkstar();
+        else T[t.sym].sim=await simInkt();
+      }catch(e){ T[t.sym].sim={ok:false,err:String(e&&e.message||e)}; log("sim "+t.sym+" gagal: "+(e&&e.message||e)); }
+    }));
+    G.time=nowWIB();
+    render();
+  }catch(e){ log("refresh gagal: "+(e&&e.message||e)); }
+}
+
+function potUsd(t,s){
+  const q=Number(s.potQuote)/1e18;
+  if(t.quote==="ETH") return q*ethPrice;
+  if(t.quote==="KRAKT"){
+    const p=s.sim&&s.sim.ok&&s.sim.finalK>0n? Number(s.sim.sellKEth)/Number(s.sim.finalK) : (s.sim&&s.sim.kraktPriceEth||0);
+    return q*p*ethPrice;
+  }
+  const p=s.sim&&s.sim.ok&&s.sim.wFinal>0n? Number(s.sim.ethOut)/Number(s.sim.wFinal) : (s.sim&&s.sim.wtslaPriceEth||0);
+  return q*p*ethPrice;
+}
+function netUsd(s){ return s.sim&&s.sim.ok? Number(s.sim.netWei)/1e18*ethPrice : null; }
+function guardsFor(t,s){
+  const g=[];
+  g.push(["rewardsOn = 1",s.rewardsOn===1]);
+  const rival=Number(s.elig)/1e18;
+  g.push(["rival eligible "+fmt(rival,2)+" tok ≤ "+fmt(t.rivalMax,0),rival<=t.rivalMax]);
+  const n=netUsd(s);
+  g.push(["net sim "+(n==null?"—":"$"+fmt(n,2))+" ≥ $5,20",n!=null&&n>=5.2]);
+  g.push(["sim urutan penuh sukses",!!(s.sim&&s.sim.ok)]);
+  return g;
+}
+function fundingOk(t,s){
+  if(!s.sim||!s.sim.ok) return false;
+  if(t.quote==="ETH") return G.balEth>=(s.sim.buyCost*108n)/100n+500000000000000n;
+  if(t.quote==="KRAKT") return G.balEth>=(s.sim.kCost*108n)/100n+500000000000000n;
+  return G.balEth>=10n**15n+500000000000000n;
+}
+function connected(){return !!account&&account.toLowerCase()===W.toLowerCase()&&chainId==="0xdef1";}
+
+function cardHtml(t){
+  const s=T[t.sym]||{};
+  const sim=s.sim||{};
+  const pot=potUsd(t,s), n=netUsd(s);
+  const rival=s.elig!=null?Number(s.elig)/1e18:0;
+  const share=s.elig!=null? Number(t.buyTok)/(Number(s.elig)+Number(t.buyTok))*100:0;
+  const g=guardsFor(t,s), gOk=g.every(x=>x[1]);
+  const fund=fundingOk(t,s);
+  const hasPos=s.bal>0n;
+  const bb=buyBlock[t.sym];
+  const claimReady=hasPos&&(bb==null||G.block>bb);
+  const claimDone=!!claimed[t.sym]||(hasPos&&s.potQuote===0n);
+  let steps="";
+  const dis=x=>x?"":"disabled";
+  if(t.quote==="ETH"){
+    steps+=`<button data-act="buy" data-sym="${t.sym}" class="${hasPos?"done":""}" ${dis(connected()&&gOk&&fund&&!hasPos&&!busy)}>${hasPos?"1 · BUY — POSISI MASUK ✅":"1 · BUY "+fmt(Number(t.buyTok)/1e18,0)+" "+t.sym}</button>`;
+    steps+=`<button data-act="claim" data-sym="${t.sym}" class="${claimDone?"done":""}" ${dis(connected()&&claimReady&&!claimDone&&!busy)}>${claimDone?"2 · CLAIM — SELESAI ✅":(hasPos&&!claimReady?"2 · CLAIM — TUNGGU BLOCK BERIKUTNYA…":"2 · CLAIM ALL")}</button>`;
+    const needAppr=s.allowRouter<s.bal;
+    steps+=`<button data-act="approveTok" data-sym="${t.sym}" class="${hasPos&&!needAppr?"done":""}" ${dis(connected()&&hasPos&&needAppr&&!busy)}>${hasPos&&!needAppr?"3 · APPROVE — SUDAH ✅":"3 · APPROVE "+t.sym+" → ROUTER"}</button>`;
+    steps+=`<button data-act="sell" data-sym="${t.sym}" class="danger" ${dis(connected()&&hasPos&&!needAppr&&!busy)}>4 · SELL-BACK SEMUA ${t.sym}</button>`;
+  }else if(t.quote==="KRAKT"){
+    const needK=sim.kraktBuy||0n;
+    const hasK=G.balKrakt>=needK&&needK>0n;
+    const apprK=G.allowKraktRouter>=needK&&needK>0n;
+    const needApprS=s.allowRouter<s.bal;
+    steps+=`<button data-act="buyKrakt" data-sym="${t.sym}" class="${hasK?"done":""}" ${dis(connected()&&gOk&&fund&&!hasK&&!hasPos&&!busy)}>${hasK?"1 · BELI KRAKT — CUKUP ✅":"1 · BELI KRAKT "+(needK?fmt(Number(needK)/1e18,0):"—")}</button>`;
+    steps+=`<button data-act="approveKrakt" data-sym="${t.sym}" class="${apprK?"done":""}" ${dis(connected()&&hasK&&!apprK&&!busy)}>${apprK?"2 · APPROVE KRAKT — SUDAH ✅":"2 · APPROVE KRAKT → ROUTER"}</button>`;
+    steps+=`<button data-act="buy" data-sym="${t.sym}" class="${hasPos?"done":""}" ${dis(connected()&&gOk&&hasK&&apprK&&!hasPos&&!busy)}>${hasPos?"3 · BUY INKSTAR — POSISI MASUK ✅":"3 · BUY 600.000 INKSTAR"}</button>`;
+    steps+=`<button data-act="claim" data-sym="${t.sym}" class="${claimDone?"done":""}" ${dis(connected()&&claimReady&&!claimDone&&!busy)}>${claimDone?"4 · CLAIM — SELESAI ✅":(hasPos&&!claimReady?"4 · CLAIM — TUNGGU BLOCK BERIKUTNYA…":"4 · CLAIM ALL")}</button>`;
+    steps+=`<button data-act="approveTok" data-sym="${t.sym}" class="${hasPos&&!needApprS?"done":""}" ${dis(connected()&&hasPos&&needApprS&&!busy)}>${hasPos&&!needApprS?"5 · APPROVE INKSTAR — SUDAH ✅":"5 · APPROVE INKSTAR → ROUTER"}</button>`;
+    steps+=`<button data-act="sell" data-sym="${t.sym}" class="danger" ${dis(connected()&&hasPos&&!needApprS&&!busy)}>6 · SELL-BACK INKSTAR</button>`;
+    steps+=`<button data-act="sellKrakt" data-sym="${t.sym}" class="danger" ${dis(connected()&&G.balKrakt>0n&&!hasPos&&G.allowKraktRouter>=G.balKrakt&&!busy)}>7 · SELL SEMUA KRAKT → ETH</button>`;
+  }else{
+    const needW=sim.buyCost?(sim.buyCost*108n)/100n:0n;
+    const hasW=G.balWtsla>=needW&&needW>0n;
+    const apprW=G.allowWtslaRouter>=needW&&needW>0n;
+    const needApprI=s.allowRouter<s.bal;
+    const apprSR=G.allowWtslaSR>=G.balWtsla&&G.balWtsla>0n;
+    steps+=`<button data-act="buyWtsla" data-sym="${t.sym}" class="${hasW?"done":""}" ${dis(connected()&&gOk&&fund&&!hasW&&!hasPos&&!busy)}>${hasW?"1 · BELI wTSLAx — CUKUP ✅":"1 · BELI wTSLAx (0,001 ETH)"}</button>`;
+    steps+=`<button data-act="approveWtsla" data-sym="${t.sym}" class="${apprW?"done":""}" ${dis(connected()&&hasW&&!apprW&&!busy)}>${apprW?"2 · APPROVE wTSLAx — SUDAH ✅":"2 · APPROVE wTSLAx → ROUTER KRAKT"}</button>`;
+    steps+=`<button data-act="buy" data-sym="${t.sym}" class="${hasPos?"done":""}" ${dis(connected()&&gOk&&hasW&&apprW&&!hasPos&&!busy)}>${hasPos?"3 · BUY INKT — POSISI MASUK ✅":"3 · BUY 20.000 INKT"}</button>`;
+    steps+=`<button data-act="claim" data-sym="${t.sym}" class="${claimDone?"done":""}" ${dis(connected()&&claimReady&&!claimDone&&!busy)}>${claimDone?"4 · CLAIM — SELESAI ✅":(hasPos&&!claimReady?"4 · CLAIM — TUNGGU BLOCK BERIKUTNYA…":"4 · CLAIM ALL")}</button>`;
+    steps+=`<button data-act="approveTok" data-sym="${t.sym}" class="${hasPos&&!needApprI?"done":""}" ${dis(connected()&&hasPos&&needApprI&&!busy)}>${hasPos&&!needApprI?"5 · APPROVE INKT — SUDAH ✅":"5 · APPROVE INKT → ROUTER"}</button>`;
+    steps+=`<button data-act="sell" data-sym="${t.sym}" class="danger" ${dis(connected()&&hasPos&&!needApprI&&!busy)}>6 · SELL-BACK INKT</button>`;
+    steps+=`<button data-act="approveWtslaSR" data-sym="${t.sym}" class="${apprSR?"done":""}" ${dis(connected()&&G.balWtsla>0n&&!hasPos&&!apprSR&&!busy)}>${apprSR?"7 · APPROVE wTSLAx → Uniswap — SUDAH ✅":"7 · APPROVE wTSLAx → Uniswap"}</button>`;
+    steps+=`<button data-act="sellWtsla" data-sym="${t.sym}" class="danger" ${dis(connected()&&G.balWtsla>0n&&!hasPos&&apprSR&&!busy)}>8 · SELL SEMUA wTSLAx → ETH</button>`;
+  }
+  const buyReasons=[];
+  if(!connected())buyReasons.push("belum connect 659a di Ink");
+  if(!gOk)buyReasons.push("guard gagal (lihat daftar)");
+  if(!fund)buyReasons.push("funding ETH Ink kurang");
+  return `<div class="card">
+    <h2>${t.sym} <span class="note">${t.ca}</span></h2>
+    <div class="row"><span>Pot holder (${t.quote})</span><b>${s.potQuote!=null?fmt(Number(s.potQuote)/1e18,6):"—"} ($${fmt(pot,2)})</b></div>
+    <div class="row"><span>projectOwed / rewardWaiting</span><b>${s.owed!=null?fmt(Number(s.owed)/1e18,6):"—"} / ${s.rewardWaiting!=null?fmt(Number(s.rewardWaiting)/1e18,6):"—"}</b></div>
+    <div class="row"><span>rewardBps</span><b>${s.rewardBps??"—"}</b></div>
+    <div class="row"><span>Rival eligible</span><b>${fmt(rival,2)} tok</b></div>
+    <div class="row"><span>Share capture sim</span><b>${fmt(share,2)}%</b></div>
+    <div class="row"><span>Saldo ${t.sym} 659a</span><b>${s.bal!=null?fmt(Number(s.bal)/1e18,2):"—"}</b></div>
+    <div class="row"><span>Net sim (urutan penuh)</span><b class="${n!=null&&n>=5.2?"ok":"bad"}">${n==null?"sim gagal":"$"+fmt(n,2)}</b></div>
+    <div class="row"><span>Baca + sim</span><b>${G.time||"—"}</b></div>
+    <div style="margin:6px 0">${g.map(x=>'<div class="guard '+(x[1]?"ok":"bad")+'">'+(x[1]?"✅":"⛔")+" "+x[0]+"</div>").join("")}
+    <div class="guard ${fund?"ok":"bad"}">${fund?"✅":"⛔"} funding ETH Ink cukup</div></div>
+    ${buyReasons.length&&!hasPos?`<div class="note warn">Buy nonaktif: ${buyReasons.join("; ")}.</div>`:""}
+    ${steps}
+  </div>`;
+}
+function render(){
+  $("pBlock").textContent=(G.block??"—")+" · "+(G.gasWei?fmt(Number(G.gasWei)/1e9,4)+" gwei":"—");
+  $("pBal").textContent=fmt(Number(G.balEth)/1e18,6)+" ETH ($"+fmt(Number(G.balEth)/1e18*ethPrice,2)+")";
+  const fundOk=G.balEth>=2000000000000000n;
+  $("pFund").innerHTML=fundOk?'<span class="ok">✅ cukup</span>':'<span class="bad">⛔ kurang — kirim 0,002 ETH ke 659a di Ink</span>';
+  $("pEthUsd").textContent="$"+fmt(ethPrice,2);
+  $("pTime").textContent=G.time||"—";
+  $("cards").innerHTML=TOKENS.map(cardHtml).join("");
+  document.querySelectorAll("#cards button").forEach(b=>{b.onclick=()=>act(b.dataset.act,b.dataset.sym);});
+}
+async function sendTx(to,data,value,label,sym){
+  if(busy)return null; busy=true; render();
+  try{
+    log("kirim "+label+" …");
+    const tx={from:account,to,data};
+    if(value)tx.value=value;
+    const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[tx]});
+    log(label+" terkirim: "+hash+" — nunggu konfirmasi…");
+    for(let i=0;i<90;i++){
+      const rc=await rpc("eth_getTransactionReceipt",[hash]);
+      if(rc){
+        const ok=rc.status==="0x1";
+        log(label+(ok?" ✅ sukses":" ⛔ revert")+" block "+parseInt(rc.blockNumber,16));
+        if(ok&&sym&&label.startsWith("BUY")) buyBlock[sym]=parseInt(rc.blockNumber,16);
+        if(ok&&sym&&label.startsWith("CLAIM")) claimed[sym]=true;
+        busy=false; await refresh(); return rc;
+      }
+      await new Promise(r=>setTimeout(r,2000));
+    }
+    log(label+" belum terkonfirmasi 3 menit — cek explorer");
+  }catch(e){log(label+" gagal: "+(e&&e.message||e));}
+  busy=false; await refresh(); return null;
+}
+async function act(kind,sym){
+  const t=TOKENS.find(x=>x.sym===sym);
+  await refresh();
+  const s=T[sym], sim=s.sim||{};
+  const g=guardsFor(t,s), gOk=g.every(x=>x[1]);
+  if(kind==="buy"){
+    if(!gOk){log("BUY "+sym+" dibatalkan: guard gagal sesudah refresh");return;}
+    if(s.bal>0n){log("posisi "+sym+" sudah masuk");return;}
+    let maxIn,value=null;
+    if(t.quote==="ETH"){ maxIn=(sim.buyCost*108n)/100n; value="0x"+maxIn.toString(16); }
+    else if(t.quote==="KRAKT"){ maxIn=(sim.sCost*108n)/100n; if(G.balKrakt<maxIn){log("KRAKT kurang untuk maxQuoteIn");return;} }
+    else { maxIn=G.balWtsla; if(maxIn<(sim.buyCost*108n)/100n){log("wTSLAx kurang");return;} }
+    log("BUY "+sym+" maxQuoteIn "+maxIn.toString());
+    await sendTx(ROUTER,buyData(t.ca,t.buyTok,maxIn),value,"BUY "+sym,sym);
+  }
+  else if(kind==="claim"){
+    if(s.bal===0n){log("saldo "+sym+" 0 — claim dibatalkan");return;}
+    const bb=buyBlock[sym];
+    if(bb!=null&&G.block<=bb){log("tunggu block berikutnya dulu (buy block "+bb+")");return;}
+    await sendTx(t.mod,SEL.claimAll+aw(W),null,"CLAIM "+sym,sym);
+  }
+  else if(kind==="approveTok"){
+    await sendTx(t.ca,approveData(ROUTER,2n**256n-1n),null,"APPROVE "+sym,sym);
+  }
+  else if(kind==="sell"){
+    if(s.bal===0n){log("saldo "+sym+" 0");return;}
+    let minOut;
+    try{
+      const r=await call(ROUTER,sellData(t.ca,s.bal,1n));
+      minOut=(W0(r,1)*97n)/100n;
+    }catch(e){
+      const est=t.quote==="ETH"?sim.sellOut:(t.quote==="KRAKT"?sim.sellSK:sim.sellOut);
+      minOut=est?(est*92n)/100n:1n;
+      log("sim sell live gagal, pakai estimasi sim refresh");
+    }
+    if(minOut===0n)minOut=1n;
+    log("SELL "+sym+" minOut "+minOut.toString());
+    await sendTx(ROUTER,sellData(t.ca,s.bal,minOut),null,"SELL "+sym,sym);
+  }
+  else if(kind==="buyKrakt"){
+    if(!gOk){log("guard gagal");return;}
+    const maxIn=(sim.kCost*108n)/100n;
+    await sendTx(ROUTER,buyData(KRAKT,sim.kraktBuy,maxIn),"0x"+maxIn.toString(16),"BUY KRAKT",sym);
+  }
+  else if(kind==="approveKrakt"){
+    await sendTx(KRAKT,approveData(ROUTER,2n**256n-1n),null,"APPROVE KRAKT",sym);
+  }
+  else if(kind==="sellKrakt"){
+    if(G.balKrakt===0n)return;
+    let minOut;
+    try{ const r=await call(ROUTER,sellData(KRAKT,G.balKrakt,1n)); minOut=(W0(r,1)*97n)/100n; }
+    catch(e){ minOut=sim.sellKEth?(sim.sellKEth*92n)/100n:1n; }
+    if(minOut===0n)minOut=1n;
+    await sendTx(ROUTER,sellData(KRAKT,G.balKrakt,minOut),null,"SELL KRAKT",sym);
+  }
+  else if(kind==="buyWtsla"){
+    if(!gOk){log("guard gagal");return;}
+    const amtIn=10n**15n;
+    let minOut=1n;
+    try{ const r=await call(SR,exactInputData(PATH_IN,W,amtIn,1n)); minOut=(W0(r,0)*97n)/100n; }catch(e){ log("sim wTSLAx gagal: "+(e&&e.message||e)); }
+    await sendTx(SR,exactInputData(PATH_IN,W,amtIn,minOut),"0x"+amtIn.toString(16),"BUY wTSLAx",sym);
+  }
+  else if(kind==="approveWtsla"){
+    await sendTx(WTSLA,approveData(ROUTER,2n**256n-1n),null,"APPROVE wTSLAx",sym);
+  }
+  else if(kind==="approveWtslaSR"){
+    await sendTx(WTSLA,approveData(SR,2n**256n-1n),null,"APPROVE wTSLAx Uniswap",sym);
+  }
+  else if(kind==="sellWtsla"){
+    if(G.balWtsla===0n)return;
+    let minOut=1n;
+    try{ const r=await call(SR,exactInputData(PATH_OUT,W,G.balWtsla,1n)); minOut=(W0(r,0)*97n)/100n; }catch(e){ log("sim sell wTSLAx gagal"); }
+    const eiOut=exactInputData(PATH_OUT,SR,G.balWtsla,minOut);
+    const unwrap=SEL.unwrapWETH9+uw(0)+aw(W);
+    await sendTx(SR,multicallData([eiOut,unwrap]),null,"SELL wTSLAx",sym);
+  }
+}
+$("btnConnect").onclick=async()=>{
+  if(!window.ethereum){log("wallet tidak terdeteksi — buka di Rabby browser");return;}
+  try{
+    const accs=await window.ethereum.request({method:"eth_requestAccounts"});
+    account=accs[0];
+    chainId=await window.ethereum.request({method:"eth_chainId"});
+    if(chainId!=="0xdef1"){
+      try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0xdef1"}]});}
+      catch(e){await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:"0xdef1",chainName:"Ink",nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},rpcUrls:["https://rpc-gel.inkonchain.com"],blockExplorerUrls:["https://explorer.inkonchain.com"]}]});}
+      chainId=await window.ethereum.request({method:"eth_chainId"});
+    }
+    $("connInfo").textContent="Terhubung: "+account+" · chain "+chainId+(account.toLowerCase()===W.toLowerCase()?" ✅ 659a":" ⛔ bukan 659a — ganti wallet!");
+    log("connect "+account+" chain "+chainId);
+    render(); refresh();
+  }catch(e){log("connect gagal: "+(e&&e.message||e));}
+};
+$("btnRefresh").onclick=()=>refresh();
+fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd").then(r=>r.json()).then(j=>{if(j.ethereum&&j.ethereum.usd)ethPrice=j.ethereum.usd;}).catch(()=>{}).finally(()=>refresh());
+setInterval(refresh,30000);
+setInterval(async()=>{ try{ G.block=parseInt(await rpc("eth_blockNumber",[]),16); render(); }catch(e){} },4000);
+</script>
+</body>
+</html>
