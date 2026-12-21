@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quadra — QuadraCat + snowjak (Base)</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:16px;max-width:560px;margin:auto}
+h1{font-size:20px} .sub{color:#8b949e;font-size:13px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:14px;margin:12px 0}
+.row{display:flex;justify-content:space-between;padding:4px 0;font-size:14px;gap:8px}
+.k{color:#8b949e}.v{font-weight:600;text-align:right;word-break:break-all}
+button{width:100%;padding:20px;font-size:17px;font-weight:700;border:0;border-radius:12px;margin:8px 0;cursor:pointer;color:#fff}
+button:disabled{opacity:.35}
+.b-connect{background:#1f6feb}.b-collect{background:#8957e5}.b-buy{background:#238636}.b-approve{background:#6e7681}.b-claim{background:#d29922;color:#000}.b-sell{background:#da3633}
+button.done{background:#21262d;color:#3fb950;text-decoration:line-through}
+#log{white-space:pre-wrap;font-size:12px;color:#8b949e;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:10px;min-height:60px}
+.warn{color:#d29922}.ok{color:#3fb950}.bad{color:#f85149}
+input{width:100%;padding:12px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;box-sizing:border-box;font-size:16px}
+.reason{font-size:13px;color:#d29922;min-height:18px}
+h2{font-size:17px;margin:4px 0}
+</style></head><body>
+<h1>Quadra — QuadraCat + snowjak</h1>
+<div class="sub">Base (8453) · wallet 659a Rabby · buy jadi holder dominan, pot stream 24 jam cair ke holder, claim setelah finish, sell-back. Angka live dibaca ulang tiap halaman dibuka / tombol refresh.</div>
+
+<div class="card">
+<div class="row"><span class="k">Jam baca (WIB)</span><span class="v" id="readtime">…</span></div>
+<div class="row"><span class="k">Harga ETH</span><span class="v" id="ethpx">…</span></div>
+<div class="row"><span class="k">Saldo ETH 659a (Base)</span><span class="v" id="ethbal">…</span></div>
+<div class="row"><span class="k">Kebutuhan funding (2 token + gas)</span><span class="v" id="fundneed">…</span></div>
+<div class="row"><span class="k">Status funding</span><span class="v" id="fundstatus">…</span></div>
+</div>
+
+<button class="b-connect" id="btnConnect">CONNECT WALLET 659a (Rabby)</button>
+<div class="reason" id="connReason"></div>
+<button class="b-approve" id="btnRefresh">↻ REFRESH ANGKA LIVE</button>
+
+<div class="card">
+<h2>1 · QuadraCat (reward QUADRA)</h2>
+<div class="row"><span class="k">CA</span><span class="v">0x5176de4395f04aca250ad4589b45804d7f29a3f1</span></div>
+<div class="row"><span class="k">Stream finish (WIB)</span><span class="v" id="catFinish">…</span></div>
+<div class="row"><span class="k">Pot belum cair (QUADRA)</span><span class="v" id="catPot">…</span></div>
+<div class="row"><span class="k">Collect arrival → holder (QUADRA)</span><span class="v" id="catArr">…</span></div>
+<div class="row"><span class="k">totalShares sekarang</span><span class="v" id="catTsh">…</span></div>
+<div class="row"><span class="k">Buy $25 → CAT</span><span class="v" id="catBuy">…</span></div>
+<div class="row"><span class="k">Share kamu</span><span class="v" id="catShare">…</span></div>
+<div class="row"><span class="k">Capture pot (QUADRA)</span><span class="v" id="catCap">…</span></div>
+<div class="row"><span class="k">NET $25 (satu angka, sebelum gas ±$0,05)</span><span class="v" id="catNet">…</span></div>
+<div class="row"><span class="k">Max loss (sell-back langsung)</span><span class="v" id="catLoss">…</span></div>
+<div class="row"><span class="k">Saldo CAT / QUADRA 659a</span><span class="v" id="catBal">…</span></div>
+<div class="row"><span class="k">Claimable QUADRA sekarang</span><span class="v" id="catClaimable">…</span></div>
+<label class="k">Modal CAT (USD)</label><input id="catModal" type="number" value="25" min="5" step="1">
+<button class="b-collect" id="catCollect" disabled>1 · COLLECT (tarik fee pool ke pot)</button>
+<button class="b-buy" id="catBuyQ" disabled>2 · BUY QUADRA (modal)</button>
+<div class="reason" id="catBuyReason"></div>
+<button class="b-approve" id="catApprQ" disabled>3 · APPROVE QUADRA → Permit2</button>
+<button class="b-approve" id="catP2Q" disabled>4 · PERMIT2 APPROVE QUADRA → Router</button>
+<button class="b-buy" id="catBuyC" disabled>5 · BUY CAT (semua QUADRA)</button>
+<div class="reason" id="catBuyCReason"></div>
+<button class="b-claim" id="catClaim" disabled>6 · CLAIM QUADRA (setelah finish)</button>
+<button class="b-approve" id="catApprC" disabled>7 · APPROVE CAT → Permit2</button>
+<button class="b-approve" id="catP2C" disabled>8 · PERMIT2 APPROVE CAT → Router</button>
+<button class="b-sell" id="catSellC" disabled>9 · SELL CAT → QUADRA</button>
+<button class="b-sell" id="catSellQ" disabled>10 · SELL QUADRA → ETH</button>
+</div>
+
+<div class="card">
+<h2>2 · snowjak (reward ETH)</h2>
+<div class="row"><span class="k">CA</span><span class="v">0xe6468c0606064baaf1f5c13ee38ff78d70806f55</span></div>
+<div class="row"><span class="k">Stream finish (WIB)</span><span class="v" id="snowFinish">…</span></div>
+<div class="row"><span class="k">Pot belum cair (ETH)</span><span class="v" id="snowPot">…</span></div>
+<div class="row"><span class="k">Collect arrival → holder (ETH)</span><span class="v" id="snowArr">…</span></div>
+<div class="row"><span class="k">totalShares sekarang</span><span class="v" id="snowTsh">…</span></div>
+<div class="row"><span class="k">Buy $25 → SNOW</span><span class="v" id="snowBuy">…</span></div>
+<div class="row"><span class="k">Share kamu</span><span class="v" id="snowShare">…</span></div>
+<div class="row"><span class="k">Capture pot (ETH)</span><span class="v" id="snowCap">…</span></div>
+<div class="row"><span class="k">NET $25 (satu angka, sebelum gas ±$0,05)</span><span class="v" id="snowNet">…</span></div>
+<div class="row"><span class="k">Max loss (sell-back langsung)</span><span class="v" id="snowLoss">…</span></div>
+<div class="row"><span class="k">Saldo SNOW 659a</span><span class="v" id="snowBal">…</span></div>
+<div class="row"><span class="k">Claimable ETH sekarang</span><span class="v" id="snowClaimable">…</span></div>
+<label class="k">Modal SNOW (USD)</label><input id="snowModal" type="number" value="25" min="5" step="1">
+<button class="b-collect" id="snowCollect" disabled>1 · COLLECT (tarik fee pool ke pot)</button>
+<button class="b-buy" id="snowBuyB" disabled>2 · BUY SNOW (modal)</button>
+<div class="reason" id="snowBuyReason"></div>
+<button class="b-claim" id="snowClaim" disabled>3 · CLAIM ETH (setelah finish)</button>
+<button class="b-approve" id="snowAppr" disabled>4 · APPROVE SNOW → Permit2</button>
+<button class="b-approve" id="snowP2" disabled>5 · PERMIT2 APPROVE SNOW → Router</button>
+<button class="b-sell" id="snowSell" disabled>6 · SELL SNOW → ETH</button>
+</div>
+
+<div class="card">
+<h2>Peringatan jujur</h2>
+<div class="sub">• Claim HolderFactory: CAT sudah ada claim sukses on-chain (totalClaimed live <span id="catTc">…</span> QUADRA); SNOW belum ada claim sukses (totalClaimed <span id="snowTc">…</span> ETH) — mekanisme claim SNOW terbukti dari source + sim revert NothingToClaim di saldo 0, tapi first-claim SNOW belum teruji.<br>
+• Pot cair linear 24 jam pro-rata balance×waktu: claim penuh hanya setelah stream finish. Rival yang buy di tengah jalan mengencerkan share.<br>
+• Exit selalu bisa sell-back; max loss di atas = modal − hasil sell-back langsung (harga bisa bergerak).<br>
+• Urutan wajib: COLLECT dulu, baru BUY (collect me-restart stream 24 jam untuk fee baru; buy sebelum collect kehilangan arrival).<br>
+• Gate holder: saldo ≥100.000 token; di bawah itu share = 0.</div>
+</div>
+
+<div id="log">log…</div>
+
+<script>
+const RPC="https://mainnet.base.org";
+const W="0x659a2192F2DB507C5dEd4a859566699b64846E62";
+const UR="0x6fF5693b99212Da76ad316178A184AB56D299b43";
+const PERMIT2="0x000000000022D473030F116dDEE9F6B43aC78BA3";
+const HF="0x9d5Ff9895B4436B44EC46630d754D809570B916F";
+const QUADRA="0xb200000000000000000000bdb78b7b145fb15d7f";
+const CAT="0x5176de4395f04aca250ad4589b45804d7f29a3f1";
+const SNOW="0xe6468c0606064baaf1f5c13ee38ff78d70806f55";
+const ZERO="0x0000000000000000000000000000000000000000";
+const HOOKS_HF="0x76cd93cdd819790914ab542c3faa1026616fa880";
+const HOOKS_V3="0x0d9ddcc907658e3c61318d0f979f978e600aa880";
+const SEL={execute:"3593564c",collect:"06ec16f8",claim:"1e83409a",claimable:"402914f5",stream:"6f2a6791",totalShares:"3a98ef39",totalClaimed:"d54ad2a1",balanceOf:"70a08231",approve:"095ea7b3",p2approve:"87517c45"};
+const BALSLOT="e22bef499b2ebbc799919cce053665edcf4806e64aa69a14e6aa46ad28c12596";
+const ALLOWSLOT="0a154eb6f06ea56b9583fc2f800f5ce7edc31e0c399187ce0d20c09269a4e96c";
+const P2SLOTS={CAT:["947537c6f330982d436c0194142db422500afc992a7e526e1d1cb39431df4690","98ac6cb0d8354c3529c4c7183cd926aafcff2e9aa13629bbddcc197ab52240d6","2c570c02852c4f893ec1a6ecc86de14227d043f457f20bc912bba511d26e3a93","51638bf115c39ce82b5447ac2709c42be9f93f139e5b92f97aee7401d4c5f524","d98e119d4f5fd29ebf9e0ecbbb938b3a61b7dda9310fd28648e9b736d5c0548a","54b298f5f7255cdf12668d3cfddc11001b7ada0f946d69f10b0ec01091db3b91"],SNOW:["0ca92b9e66ed146322dfd34ba3c52a7b5b6b7b3afa81eb693f773e07289d6853","e8ad66a7a5b864f069ac3b9c6bc95f9793bd806ab5598dc0ddfc4b27237002dc","c083efe1aa3462fbdb1ecb0ff05ab5598dc0ddfc4b27237002dc","012e2c21c7bc6dbc1a15bec727cd4f6db35b43cbca865fd96cf97c6fc7c174ff","dbb1068ccc545e504d843d1d5391bd00ad7fe48532c6be59d3f44d6080d8caaa","e0ee51e359949a00a54297adfc39fc8ebe126f7cd4e9af9f55103ec240e86dcb"],QUADRA:["aece88a984f202b4378067047015856e297b715d0a227b1bc300cb6769e7e683","be2bbd4b0015658c2c22752128a8627cdbb523bc0a93bd48560815572b9bf821","5644770d6c1c32c9babe922bf7b8ed73d3d643d846ad8e074f2c6a4218cbbe86","adf3839ebaa66543d5160141d202552f56f4bbc6753bad2ff7f74e2091461fed","e78c3a82854be76dc6e3b6e676e326c8bab5ead89c8e2ad73574a6ce296acc76","f87cef26a060bf73761ae7cec402f6e9beea9ac48bb1c44c0cd911996f240f9c"]};
+const MAX256=(1n<<256n)-1n, MAX160=(1n<<160n)-1n, MAX48=(1n<<48n)-1n, HUGE=(1n<<128n)-1n;
+let account=null, ethPx=0, live=null;
+const $=id=>document.getElementById(id);
+function log(m){$("log").textContent=new Date().toLocaleTimeString("id-ID",{timeZone:"Asia/Jakarta"})+" "+m+"\n"+$("log").textContent;}
+function u256(n){return BigInt(n).toString(16).padStart(64,"0");}
+function pad(a){return a.toLowerCase().replace("0x","").padStart(64,"0");}
+function words(h){if(!h||h==="0x")return[];const b=h.slice(2);const o=[];for(let i=0;i+64<=b.length;i+=64)o.push(BigInt("0x"+b.slice(i,i+64)));return o;}
+function fmt(n,d=2){return Number(n).toLocaleString("id-ID",{minimumFractionDigits:d,maximumFractionDigits:d});}
+function wib(ts){return new Date(ts*1000).toLocaleString("id-ID",{timeZone:"Asia/Jakarta",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit"})+" WIB";}
+async function rpcBatch(calls){
+  const payload=calls.map((c,i)=>({jsonrpc:"2.0",id:i,method:c[0],params:c[1]}));
+  const r=await fetch(RPC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+  const d=await r.json(); const out=new Array(calls.length);
+  for(const it of d) out[it.id]=it.error?{__error:it.error}:it.result;
+  return out;
+}
+function call(to,data,ov){const tx={from:W,to,data:"0x"+data};const p=[tx,"latest"];if(ov)p.push(ov);return["eth_call",p];}
+function encBytes(b){const n=b.length/2;return u256(n)+b.padEnd(Math.ceil(n/32)*64,"0");}
+function pk(c0,c1,hooks){return pad(c0)+pad(c1)+u256(8388608)+u256(200)+pad(hooks);}
+function v4swap(c0,c1,hooks,zfo,amtIn,minOut){
+  const p0=u256(32)+pk(c0,c1,hooks)+u256(zfo?1:0)+u256(amtIn)+u256(minOut)+u256(320)+u256(0);
+  const cin=zfo?c0:c1, cout=zfo?c1:c0;
+  const p1=pad(cin)+u256(amtIn), p2=pad(cout)+u256(minOut);
+  const aEnc=encBytes("060c0f");
+  const parts=[encBytes(p0),encBytes(p1),encBytes(p2)];
+  let cur=96; const offs=parts.map(p=>{const o=cur;cur+=p.length/2;return o;});
+  const paramsEnc=u256(3)+offs.map(u256).join("")+parts.join("");
+  const inner=u256(64)+u256(64+aEnc.length/2)+aEnc+paramsEnc;
+  const cmdEnc=encBytes("10");
+  const inEnc=u256(1)+u256(32)+encBytes(inner);
+  return SEL.execute+u256(96)+u256(96+cmdEnc.length/2)+u256(9999999999)+cmdEnc+inEnc;
+}
+function ovEth(){return{[W]:{balance:"0x"+(10n**18n).toString(16)}};}
+function ovHolder(tok,amt){
+  const p2diff={}; const packed=(MAX160|(MAX48<<160n));
+  for(const s of P2SLOTS[tok===CAT?"CAT":"SNOW"]) p2diff["0x"+s]="0x"+u256(packed);
+  return {[W]:{balance:"0x"+(10n**18n).toString(16)},[tok]:{stateDiff:{["0x"+BALSLOT]:"0x"+u256(amt),["0x"+ALLOWSLOT]:"0x"+u256(MAX256)}},[PERMIT2]:{stateDiff:p2diff}};
+}
+async function quote(c0,c1,hooks,zfo,amtIn,val,ov){
+  const tx={from:W,to:UR,data:"0x"+v4swap(c0,c1,hooks,zfo,amtIn,HUGE)};
+  if(val)tx.value="0x"+BigInt(val).toString(16);
+  const p=[tx,"latest"]; if(ov)p.push(ov);
+  const r=await rpcBatch([["eth_call",p]]);
+  const res=r[0];
+  if(res&&res.__error&&res.__error.data&&res.__error.data.startsWith("0x8b063d73")){
+    return BigInt("0x"+res.__error.data.slice(74,138));
+  }
+  throw new Error("quote gagal: "+JSON.stringify(res).slice(0,120));
+}
+async function refresh(){
+  try{
+    const pr=await fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd").then(x=>x.json()).catch(()=>null);
+    if(pr&&pr.ethereum) ethPx=pr.ethereum.usd;
+    const reads=[
+      ["eth_getBlockByNumber",["latest",false]],
+      call(CAT,SEL.stream),call(CAT,SEL.totalShares),call(CAT,SEL.totalClaimed),call(CAT,SEL.claimable+pad(W)),call(CAT,SEL.balanceOf+pad(W)),
+      call(SNOW,SEL.stream),call(SNOW,SEL.totalShares),call(SNOW,SEL.totalClaimed),call(SNOW,SEL.claimable+pad(W)),call(SNOW,SEL.balanceOf+pad(W)),
+      call(HF,SEL.collect+pad(CAT)),call(HF,SEL.collect+pad(SNOW)),
+      ["eth_getBalance",[W,"latest"]],call(QUADRA,SEL.balanceOf+pad(W))
+    ];
+    const r=await rpcBatch(reads);
+    const now=parseInt(r[0].timestamp,16);
+    const cs=words(r[1]), ctsh=words(r[2])[0], ctc=words(r[3])[0], cClaim=words(r[4])[0], cBal=words(r[5])[0];
+    const ss=words(r[6]), stsh=words(r[7])[0], stc=words(r[8])[0], sClaim=words(r[9])[0], sBal=words(r[10])[0];
+    const ccol=words(r[11]), scol=words(r[12]);
+    const ethBal=BigInt(r[13]), qBal=words(r[14])[0];
+    const unrNow=s=>{const unr=s[1],lu=Number(s[3]),fin=Number(s[4]);if(now>=fin)return 0n;if(lu>=fin)return unr;return unr*BigInt(fin-now)/BigInt(fin-lu);};
+    const cUnr=unrNow(cs), sUnr=unrNow(ss);
+    const cArr=ccol[1]*8n/10n, sArr=scol[0]*8n/10n;
+    const catModal=Number($("catModal").value||25), snowModal=Number($("snowModal").value||25);
+    const catEthWei=BigInt(Math.floor(catModal/ethPx*1e18)), snowEthWei=BigInt(Math.floor(snowModal/ethPx*1e18));
+    const qOut=await quote(ZERO,QUADRA,HOOKS_V3,true,catEthWei,catEthWei,ovEth());
+    const catOut=await quote(CAT,QUADRA,HOOKS_HF,false,qOut,0,null);
+    const cShare=Number(catOut)/Number(catOut+ctsh);
+    const cCap=BigInt(Math.floor(cShare*Number(cUnr+cArr)));
+    const qBack=await quote(CAT,QUADRA,HOOKS_HF,true,catOut,0,ovHolder(CAT,catOut));
+    const ethOut=await quote(ZERO,QUADRA,HOOKS_V3,false,qBack+cCap,0,null);
+    const ethBackOnly=await quote(ZERO,QUADRA,HOOKS_V3,false,qBack,0,null);
+    const catNet=Number(ethOut)/1e18*ethPx-catModal;
+    const catLoss=catModal-Number(ethBackOnly)/1e18*ethPx;
+    const sOut=await quote(ZERO,SNOW,HOOKS_HF,true,snowEthWei,snowEthWei,ovEth());
+    const sShare=Number(sOut)/Number(sOut+stsh);
+    const sCap=BigInt(Math.floor(sShare*Number(sUnr+sArr)));
+    const sBack=await quote(ZERO,SNOW,HOOKS_HF,false,sOut,0,ovHolder(SNOW,sOut));
+    const snowNet=(Number(sCap)+Number(sBack))/1e18*ethPx-snowModal;
+    const snowLoss=snowModal-Number(sBack)/1e18*ethPx;
+    live={now,ethBal,qBal,cBal,sBal,cClaim,sClaim,catFin:Number(cs[4]),snowFin:Number(ss[4]),catNet,snowNet,catOut,sOut,qOut,catEthWei,snowEthWei};
+    $("readtime").textContent=wib(now);
+    $("ethpx").textContent="$"+fmt(ethPx);
+    $("ethbal").textContent=fmt(Number(ethBal)/1e18,6)+" ETH ($"+fmt(Number(ethBal)/1e18*ethPx)+")";
+    const needUsd=catModal+snowModal+1;
+    $("fundneed").textContent="$"+fmt(needUsd)+" ("+fmt(needUsd/ethPx,6)+" ETH)";
+    const short=needUsd-Number(ethBal)/1e18*ethPx;
+    $("fundstatus").innerHTML=short<=0?'<span class="ok">cukup</span>':'<span class="bad">kurang $'+fmt(short)+' — bridge ETH ke Base 659a dulu</span>';
+    $("catFinish").textContent=wib(Number(cs[4]))+(now>=Number(cs[4])?" (selesai)":"");
+    $("catPot").textContent=fmt(Number(cUnr)/1e18)+" QUADRA";
+    $("catArr").textContent=fmt(Number(cArr)/1e18)+" QUADRA";
+    $("catTsh").textContent=fmt(Number(ctsh)/1e18,0);
+    $("catBuy").textContent=fmt(Number(qOut)/1e18,0)+" QUADRA → "+fmt(Number(catOut)/1e18,0)+" CAT";
+    $("catShare").textContent=fmt(cShare*100,2)+"%";
+    $("catCap").textContent=fmt(Number(cCap)/1e18)+" QUADRA";
+    $("catNet").innerHTML=(catNet>=0?'<span class="ok">+$':'<span class="bad">−$')+fmt(Math.abs(catNet))+"</span>";
+    $("catLoss").textContent="$"+fmt(catLoss);
+    $("catBal").textContent=fmt(Number(cBal)/1e18,0)+" CAT / "+fmt(Number(qBal)/1e18,0)+" QUADRA";
+    $("catClaimable").textContent=fmt(Number(cClaim)/1e18,4)+" QUADRA";
+    $("catTc").textContent=fmt(Number(ctc)/1e18,2);
+    $("snowFinish").textContent=wib(Number(ss[4]))+(now>=Number(ss[4])?" (selesai)":"");
+    $("snowPot").textContent=fmt(Number(sUnr)/1e18,6)+" ETH ($"+fmt(Number(sUnr)/1e18*ethPx)+")";
+    $("snowArr").textContent=fmt(Number(sArr)/1e18,6)+" ETH";
+    $("snowTsh").textContent=fmt(Number(stsh)/1e18,0);
+    $("snowBuy").textContent=fmt(Number(sOut)/1e18,0)+" SNOW";
+    $("snowShare").textContent=fmt(sShare*100,2)+"%";
+    $("snowCap").textContent=fmt(Number(sCap)/1e18,6)+" ETH ($"+fmt(Number(sCap)/1e18*ethPx)+")";
+    $("snowNet").innerHTML=(snowNet>=0?'<span class="ok">+$':'<span class="bad">−$')+fmt(Math.abs(snowNet))+"</span>";
+    $("snowLoss").textContent="$"+fmt(snowLoss);
+    $("snowBal").textContent=fmt(Number(sBal)/1e18,0)+" SNOW";
+    $("snowClaimable").textContent=fmt(Number(sClaim)/1e18,6)+" ETH";
+    $("snowTc").textContent=fmt(Number(stc)/1e18,4);
+    updateGuards();
+    log("refresh ok · CAT net $"+fmt(catNet)+" · SNOW net $"+fmt(snowNet));
+  }catch(e){log("refresh gagal: "+e.message);}
+}
+function connected(){return account&&account.toLowerCase()===W.toLowerCase();}
+function updateGuards(){
+  const on=connected();
+  const ids=["catCollect","catApprQ","catP2Q","catApprC","catP2C","snowCollect","snowAppr","snowP2"];
+  for(const id of ids){const b=$(id);if(!b.classList.contains("done"))b.disabled=!on;}
+  if(!live)return;
+  const ethBalUsd=Number(live.ethBal)/1e18*ethPx;
+  const catModal=Number($("catModal").value||25), snowModal=Number($("snowModal").value||25);
+  let cr="";
+  if(!on)cr="connect 659a dulu";
+  else if(live.catNet<5)cr="buy nonaktif: net live $"+fmt(live.catNet)+" < $5";
+  else if(live.now>=live.catFin)cr="buy nonaktif: stream CAT sudah finish";
+  else if(ethBalUsd<catModal+0.5)cr="buy nonaktif: saldo Base kurang (butuh $"+fmt(catModal+0.5)+")";
+  else if(live.catOut<100000n*10n**18n)cr="buy nonaktif: hasil buy di bawah gate 100.000 CAT";
+  $("catBuyReason").textContent=cr;
+  if(!$("catBuyQ").classList.contains("done"))$("catBuyQ").disabled=!!cr;
+  if(!$("catBuyC").classList.contains("done"))$("catBuyC").disabled=!on||live.qBal===0n;
+  $("catBuyCReason").textContent=live.qBal===0n?"saldo QUADRA 0 — buy QUADRA dulu (langkah 2)":"";
+  if(!$("catClaim").classList.contains("done"))$("catClaim").disabled=!on||live.cClaim===0n;
+  if(!$("catSellC").classList.contains("done"))$("catSellC").disabled=!on||live.cBal===0n;
+  if(!$("catSellQ").classList.contains("done"))$("catSellQ").disabled=!on||live.qBal===0n;
+  let sr="";
+  if(!on)sr="connect 659a dulu";
+  else if(live.snowNet<5)sr="buy nonaktif: net live $"+fmt(live.snowNet)+" < $5";
+  else if(live.now>=live.snowFin)sr="buy nonaktif: stream SNOW sudah finish";
+  else if(ethBalUsd<snowModal+0.5)sr="buy nonaktif: saldo Base kurang (butuh $"+fmt(snowModal+0.5)+")";
+  else if(live.sOut<100000n*10n**18n)sr="buy nonaktif: hasil buy di bawah gate 100.000 SNOW";
+  $("snowBuyReason").textContent=sr;
+  if(!$("snowBuyB").classList.contains("done"))$("snowBuyB").disabled=!!sr;
+  if(!$("snowClaim").classList.contains("done"))$("snowClaim").disabled=!on||live.sClaim===0n;
+  if(!$("snowSell").classList.contains("done"))$("snowSell").disabled=!on||live.sBal===0n;
+}
+async function sendTx(btn,to,data,value,label){
+  if(btn.disabled||btn.classList.contains("done"))return;
+  btn.disabled=true; const old=btn.textContent; btn.textContent="⏳ "+label+"…";
+  try{
+    const tx={from:account,to,data:"0x"+data};
+    if(value)tx.value="0x"+BigInt(value).toString(16);
+    const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[tx]});
+    log(label+" terkirim "+hash);
+    for(let i=0;i<90;i++){
+      const rc=await window.ethereum.request({method:"eth_getTransactionReceipt",params:[hash]});
+      if(rc){ if(rc.status==="0x1"){btn.classList.add("done");btn.textContent="✓ "+old;log(label+" sukses");await refresh();return;} throw new Error("tx revert"); }
+      await new Promise(r=>setTimeout(r,2000));
+    }
+    throw new Error("receipt timeout — cek explorer");
+  }catch(e){btn.disabled=false;btn.textContent=old;log(label+" gagal: "+(e.message||e));}
+}
+$("btnConnect").onclick=async()=>{
+  try{
+    const accs=await window.ethereum.request({method:"eth_requestAccounts"});
+    account=accs[0];
+    await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x2105"}]});
+    if(account.toLowerCase()!==W.toLowerCase()){$("connReason").textContent="⚠ akun aktif bukan 659a — ganti akun di Rabby ke 659a";log("akun salah: "+account);}
+    else{$("connReason").textContent="";log("connect 659a ok");}
+    updateGuards();
+  }catch(e){log("connect gagal: "+(e.message||e));}
+};
+$("btnRefresh").onclick=refresh;
+$("catModal").onchange=refresh; $("snowModal").onchange=refresh;
+$("catCollect").onclick=e=>sendTx(e.target,HF,SEL.collect+pad(CAT),0,"CAT collect");
+$("snowCollect").onclick=e=>sendTx(e.target,HF,SEL.collect+pad(SNOW),0,"SNOW collect");
+$("catBuyQ").onclick=async e=>{
+  const modal=Number($("catModal").value||25); const wei=BigInt(Math.floor(modal/ethPx*1e18));
+  const q=await quote(ZERO,QUADRA,HOOKS_V3,true,wei,wei,ovEth());
+  sendTx(e.target,UR,v4swap(ZERO,QUADRA,HOOKS_V3,true,wei,q*99n/100n),wei,"buy QUADRA");
+};
+$("catApprQ").onclick=e=>sendTx(e.target,QUADRA,SEL.approve+pad(PERMIT2)+u256(MAX256),0,"approve QUADRA");
+$("catP2Q").onclick=e=>sendTx(e.target,PERMIT2,SEL.p2approve+pad(QUADRA)+pad(UR)+u256(MAX160)+u256(MAX48),0,"permit2 QUADRA");
+$("catBuyC").onclick=async e=>{
+  const bal=live.qBal; const q=await quote(CAT,QUADRA,HOOKS_HF,false,bal,0,null);
+  sendTx(e.target,UR,v4swap(CAT,QUADRA,HOOKS_HF,false,bal,q*99n/100n),0,"buy CAT");
+};
+$("catClaim").onclick=e=>sendTx(e.target,CAT,SEL.claim+pad(W),0,"claim CAT");
+$("catApprC").onclick=e=>sendTx(e.target,CAT,SEL.approve+pad(PERMIT2)+u256(MAX256),0,"approve CAT");
+$("catP2C").onclick=e=>sendTx(e.target,PERMIT2,SEL.p2approve+pad(CAT)+pad(UR)+u256(MAX160)+u256(MAX48),0,"permit2 CAT");
+$("catSellC").onclick=async e=>{
+  const bal=live.cBal; const q=await quote(CAT,QUADRA,HOOKS_HF,true,bal,0,ovHolder(CAT,bal));
+  sendTx(e.target,UR,v4swap(CAT,QUADRA,HOOKS_HF,true,bal,q*99n/100n),0,"sell CAT");
+};
+$("catSellQ").onclick=async e=>{
+  const bal=live.qBal; const q=await quote(ZERO,QUADRA,HOOKS_V3,false,bal,0,null);
+  sendTx(e.target,UR,v4swap(ZERO,QUADRA,HOOKS_V3,false,bal,q*99n/100n),0,"sell QUADRA");
+};
+$("snowBuyB").onclick=async e=>{
+  const modal=Number($("snowModal").value||25); const wei=BigInt(Math.floor(modal/ethPx*1e18));
+  const q=await quote(ZERO,SNOW,HOOKS_HF,true,wei,wei,ovEth());
+  sendTx(e.target,UR,v4swap(ZERO,SNOW,HOOKS_HF,true,wei,q*99n/100n),wei,"buy SNOW");
+};
+$("snowClaim").onclick=e=>sendTx(e.target,SNOW,SEL.claim+pad(W),0,"claim SNOW");
+$("snowAppr").onclick=e=>sendTx(e.target,SNOW,SEL.approve+pad(PERMIT2)+u256(MAX256),0,"approve SNOW");
+$("snowP2").onclick=e=>sendTx(e.target,PERMIT2,SEL.p2approve+pad(SNOW)+pad(UR)+u256(MAX160)+u256(MAX48),0,"permit2 SNOW");
+$("snowSell").onclick=async e=>{
+  const bal=live.sBal; const q=await quote(ZERO,SNOW,HOOKS_HF,false,bal,0,ovHolder(SNOW,bal));
+  sendTx(e.target,UR,v4swap(ZERO,SNOW,HOOKS_HF,false,bal,q*99n/100n),0,"sell SNOW");
+};
+refresh();
+</script></body></html>
