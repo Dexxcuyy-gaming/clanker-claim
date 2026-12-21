@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DonAlt (Bankr) — buy $10, claim BNKR, sell-back (Base)</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:16px;max-width:560px;margin:auto}
+h1{font-size:20px} .sub{color:#8b949e;font-size:13px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:14px;margin:12px 0}
+.row{display:flex;justify-content:space-between;padding:4px 0;font-size:14px;gap:8px}
+.k{color:#8b949e}.v{font-weight:600;text-align:right;word-break:break-all}
+button{width:100%;padding:20px;font-size:17px;font-weight:700;border:0;border-radius:12px;margin:8px 0;cursor:pointer;color:#fff}
+button:disabled{opacity:.35}
+.b-connect{background:#1f6feb}.b-buy{background:#238636}.b-approve{background:#6e7681}.b-claim{background:#d29922;color:#000}.b-sell{background:#da3633}
+button.done{background:#21262d;color:#3fb950;text-decoration:line-through}
+#log{white-space:pre-wrap;font-size:12px;color:#8b949e;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:10px;min-height:60px}
+.warn{color:#d29922}.ok{color:#3fb950}.bad{color:#f85149}
+.reason{font-size:13px;color:#d29922;min-height:18px}
+.banner{display:none;background:#3d1d1d;border:1px solid #f85149;border-radius:12px;padding:12px;margin:12px 0;color:#ffb4ae;font-weight:700}
+h2{font-size:17px;margin:4px 0}
+</style></head><body>
+<h1>DonAlt (Bankr) — holder stream BNKR</h1>
+<div class="sub">Base (8453) · wallet 659a Rabby · buy $10 jadi holder dominan, stream BNKR cair linear sampai finish, claim kapan saja (penuh setelah finish), jual BNKR, sell-back DonAlt. Angka live dibaca ulang tiap refresh.</div>
+
+<div class="banner" id="abortBanner"></div>
+
+<div class="card">
+<div class="row"><span class="k">Jam baca (WIB)</span><span class="v" id="readtime">…</span></div>
+<div class="row"><span class="k">Harga ETH / BNKR</span><span class="v" id="prices">…</span></div>
+<div class="row"><span class="k">Saldo ETH 659a (Base)</span><span class="v" id="ethbal">…</span></div>
+<div class="row"><span class="k">Stream finish (WIB)</span><span class="v" id="finish">…</span></div>
+<div class="row"><span class="k">Sisa stream (BNKR)</span><span class="v" id="rs2">…</span></div>
+<div class="row"><span class="k">Pot sisa stream (USD)</span><span class="v" id="pot">…</span></div>
+<div class="row"><span class="k">eligibleSupply (token)</span><span class="v" id="es">…</span></div>
+<div class="row"><span class="k">Buy $10 → DonAlt</span><span class="v" id="buyOut">…</span></div>
+<div class="row"><span class="k">Share kamu</span><span class="v" id="share">…</span></div>
+<div class="row"><span class="k">BNKR di finish (sim)</span><span class="v" id="bnkrFin">…</span></div>
+<div class="row"><span class="k">NET $10 (satu angka, sebelum gas ±$0,05)</span><span class="v" id="net">…</span></div>
+<div class="row"><span class="k">Max loss (sell-back langsung)</span><span class="v" id="loss">…</span></div>
+<div class="row"><span class="k">Deadline net ≥ $5 (estimasi)</span><span class="v" id="deadline">…</span></div>
+<div class="row"><span class="k">Saldo DonAlt / BNKR / WETH 659a</span><span class="v" id="bals">…</span></div>
+<div class="row"><span class="k">BNKR accrued sekarang (sim claim)</span><span class="v" id="accrued">…</span></div>
+</div>
+
+<button class="b-connect" id="btnConnect">CONNECT WALLET 659a (Rabby)</button>
+<div class="reason" id="connReason"></div>
+<button class="b-approve" id="btnRefresh">↻ REFRESH ANGKA LIVE</button>
+
+<div class="card">
+<h2>Tap berurutan</h2>
+<button class="b-buy" id="btnWrap" disabled>1 · WRAP ETH → WETH ($10)</button>
+<button class="b-approve" id="btnApprW" disabled>2 · APPROVE WETH → Permit2</button>
+<button class="b-approve" id="btnP2W" disabled>3 · PERMIT2 APPROVE WETH → Router</button>
+<button class="b-buy" id="btnBuy" disabled>4 · BUY DonAlt ($10)</button>
+<div class="reason" id="buyReason"></div>
+<button class="b-claim" id="btnClaim" disabled>5 · CLAIM BNKR (kapan saja; penuh setelah finish)</button>
+<button class="b-approve" id="btnApprB" disabled>6 · APPROVE BNKR → Permit2</button>
+<button class="b-approve" id="btnP2B" disabled>7 · PERMIT2 APPROVE BNKR → Router</button>
+<button class="b-sell" id="btnSellB" disabled>8 · SELL BNKR → WETH</button>
+<button class="b-approve" id="btnApprT" disabled>9 · APPROVE DonAlt → Permit2</button>
+<button class="b-approve" id="btnP2T" disabled>10 · PERMIT2 APPROVE DonAlt → Router</button>
+<button class="b-sell" id="btnSellT" disabled>11 · SELL-BACK DonAlt → WETH (setelah claim)</button>
+<button class="b-sell" id="btnUnwrap" disabled>12 · UNWRAP WETH → ETH (semua)</button>
+</div>
+
+<div class="card">
+<h2>Peringatan jujur</h2>
+<div class="sub">• Stream cair linear pro-rata balance×waktu: claim penuh hanya di finish (Rab 23 Des 01:06:40 WIB). Claim parsial bisa kapan saja, tapi jual DonAlt sebelum finish = melepas akrual sisa.<br>
+• Stream menyusut ±1.850 BNKR/jam — makin lama buy, makin kecil capture. Net live di atas dihitung dari sim buy→claim@finish→jual BNKR.<br>
+• Rival yang buy di tengah jalan mengencerkan share (eligibleSupply naik). Abort: eligibleSupply &gt; 32.200.000 token atau net live &lt; $5 → jangan buy.<br>
+• Exit selalu bisa sell-back; max loss = modal − hasil sell-back langsung (harga bisa bergerak).<br>
+• CA DonAlt: 0x7fd3cc1945d0d2bfae3b397619e7e39bda869ba3 · Distributor: 0x138b395f8f18c3b0ea759799890b4ef87c6864a5</div>
+</div>
+
+<div id="log">log…</div>
+
+<script>
+const RPCS=["https://mainnet.base.org","https://base-rpc.publicnode.com","https://base.drpc.org","https://1rpc.io/base","https://base.meowrpc.com","https://base.gateway.tenderly.co"];
+const W="0x659a2192F2DB507C5dEd4a859566699b64846E62";
+const UR="0x6fF5693b99212Da76ad316178A184AB56D299b43";
+const PERMIT2="0x000000000022D473030F116dDEE9F6B43aC78BA3";
+const WETH="0x4200000000000000000000000000000000000006";
+const TOK="0x7fd3cc1945d0d2bfae3b397619e7e39bda869ba3";
+const BNKR="0x22af33fe49fd1fa80c7149773dde5890d3c76f3b";
+const HOOKS="0xf8df392d399af9c1235b02e5df8c56fedb7978cc";
+const DIST="0x138b395f8f18c3b0ea759799890b4ef87c6864a5";
+const QUOTER="0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a";
+const FIN=1797962800;
+const ES_ABORT=32200000n*10n**18n;
+const MODAL_USD=10;
+const SEL={bal:"70a08231",approve:"095ea7b3",p2approve:"87517c45",es:"6ade07b0",rs:"aaa7a69e",so:"d533b6f9",claim:"4e71d92d",deposit:"d0e30db0",withdraw:"2e1a7d4d"};
+const MAX256=(1n<<256n)-1n, MAX160=(1n<<160n)-1n, MAX48=(1n<<48n)-1n, HUGE=(1n<<128n)-1n;
+let account=null, ethPx=0, live=null, retryN=0;
+const $=id=>document.getElementById(id);
+function log(m){$("log").textContent=new Date().toLocaleTimeString("id-ID",{timeZone:"Asia/Jakarta"})+" "+m+"\n"+$("log").textContent;}
+function u256(n){return BigInt(n).toString(16).padStart(64,"0");}
+function pad(a){return a.toLowerCase().replace("0x","").padStart(64,"0");}
+function words(h){if(!h||h==="0x")return[];const b=h.slice(2);const o=[];for(let i=0;i+64<=b.length;i+=64)o.push(BigInt("0x"+b.slice(i,i+64)));return o;}
+function fmt(n,d=2){return Number(n).toLocaleString("id-ID",{minimumFractionDigits:d,maximumFractionDigits:d});}
+function wib(ts){return new Date(ts*1000).toLocaleString("id-ID",{timeZone:"Asia/Jakarta",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit"})+" WIB";}
+async function rpcBatch(calls){
+  const payload=calls.map((c,i)=>({jsonrpc:"2.0",id:i,method:c[0],params:c[1]}));
+  const body=JSON.stringify(payload);
+  let lastErr=null;
+  for(const rpc of RPCS){
+    try{
+      const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),25000);
+      const r=await fetch(rpc,{method:"POST",headers:{"Content-Type":"application/json"},body,signal:ctl.signal});
+      clearTimeout(to);
+      if(!r.ok)throw new Error("HTTP "+r.status);
+      const d=await r.json();
+      if(!Array.isArray(d))throw new Error("respons bukan batch");
+      const out=new Array(calls.length);
+      for(const it of d) out[it.id]=it.error?{__error:it.error}:it.result;
+      return out;
+    }catch(e){lastErr=e;}
+  }
+  throw new Error("semua RPC gagal: "+(lastErr?lastErr.message:"?"));
+}
+function call(to,data,ov){const tx={from:W,to,data:"0x"+data};const p=[tx,"latest"];if(ov)p.push(ov);return["eth_call",p];}
+function encBytes(b){const n=b.length/2;return u256(n)+b.padEnd(Math.ceil(n/32)*64,"0");}
+function pk(c0,c1,hooks){return pad(c0)+pad(c1)+u256(8388608)+u256(200)+pad(hooks);}
+function v4swap(c0,c1,hooks,zfo,amtIn,minOut){
+  const p0=u256(32)+pk(c0,c1,hooks)+u256(zfo?1:0)+u256(amtIn)+u256(minOut)+u256(320)+u256(0);
+  const cin=zfo?c0:c1, cout=zfo?c1:c0;
+  const p1=pad(cin)+u256(amtIn), p2=pad(cout)+u256(minOut);
+  const aEnc=encBytes("060c0f");
+  const parts=[encBytes(p0),encBytes(p1),encBytes(p2)];
+  let cur=96; const offs=parts.map(p=>{const o=cur;cur+=p.length/2;return o;});
+  const paramsEnc=u256(3)+offs.map(u256).join("")+parts.join("");
+  const inner=u256(64)+u256(64+aEnc.length/2)+aEnc+paramsEnc;
+  const cmdEnc=encBytes("10");
+  const inEnc=u256(1)+u256(32)+encBytes(inner);
+  return "3593564c"+u256(96)+u256(96+cmdEnc.length/2)+u256(9999999999)+cmdEnc+inEnc;
+}
+function v3SwapData(amtIn,minOut,fee){
+  const path=BNKR.slice(2)+fee.toString(16).padStart(6,"0")+WETH.slice(2);
+  const pathEnc=encBytes(path);
+  const input=pad(W)+u256(amtIn)+u256(minOut)+u256(160)+u256(1)+pathEnc;
+  const cmdEnc=encBytes("00");
+  const inEnc=u256(1)+u256(32)+encBytes(input);
+  return "3593564c"+u256(96)+u256(96+cmdEnc.length/2)+u256(9999999999)+cmdEnc+inEnc;
+}
+function ovEth(){return{[W]:{balance:"0x"+(10n**18n).toString(16)}};}
+async function quote(zfo,amtIn,val,ov){
+  const tx={from:W,to:UR,data:"0x"+v4swap(WETH,TOK,HOOKS,zfo,amtIn,HUGE)};
+  if(val)tx.value="0x"+BigInt(val).toString(16);
+  const p=[tx,"latest"]; if(ov)p.push(ov);
+  const r=await rpcBatch([["eth_call",p]]);
+  const res=r[0];
+  if(res&&res.__error&&res.__error.data&&res.__error.data.startsWith("0x8b063d73")) return BigInt("0x"+res.__error.data.slice(74,138));
+  throw new Error("quote gagal: "+JSON.stringify(res).slice(0,120));
+}
+async function v3Quote(amtIn){
+  let best=null;
+  for(const fee of [500,3000,10000]){
+    const r=await rpcBatch([call(QUOTER,"c6a5026a"+pad(BNKR)+pad(WETH)+u256(amtIn)+u256(fee)+u256(0))]);
+    const res=r[0];
+    if(res&&!res.__error){const out=words(res)[0];if(out>0n&&(!best||out>best.out))best={fee,out};}
+  }
+  if(!best)throw new Error("v3 quote BNKR gagal");
+  return best;
+}
+async function simClaimBnkr(wei,buyTime,claimTime){
+  const buyData="0x"+v4swap(WETH,TOK,HOOKS,true,wei,0n);
+  const balData="0x"+SEL.bal+pad(W);
+  const blocks=[
+    {stateOverrides:{[W]:{balance:"0x"+(10n**18n).toString(16)}},blockOverrides:{time:buyTime},calls:[
+      {from:W,to:WETH,data:"0x"+SEL.deposit,value:"0x"+wei.toString(16)},
+      {from:W,to:WETH,data:"0x"+SEL.approve+pad(PERMIT2)+u256(MAX256)},
+      {from:W,to:PERMIT2,data:"0x"+SEL.p2approve+pad(WETH)+pad(UR)+u256(MAX160)+u256(MAX48)},
+      {from:W,to:UR,data:buyData},
+      {from:W,to:TOK,data:balData}
+    ]},
+    {blockOverrides:{time:claimTime},calls:[
+      {from:W,to:DIST,data:"0x"+SEL.claim},
+      {from:W,to:BNKR,data:balData}
+    ]}
+  ];
+  const rs=await rpcBatch([["eth_simulateV1",[{blockStateCalls:blocks,validation:false,traceTransfers:true},"latest"]]]);
+  const sim=rs[0];
+  if(!sim||sim.__error)throw new Error("sim claim gagal: "+JSON.stringify(sim&&sim.__error).slice(0,160));
+  return {buyStatus:sim[0].calls[3].status,claimStatus:sim[1].calls[0].status,tok:words(sim[0].calls[4].returnData)[0]||0n,bnkr:words(sim[1].calls[1].returnData)[0]||0n};
+}
+async function simSellBack(wei){
+  const buyData="0x"+v4swap(WETH,TOK,HOOKS,true,wei,0n);
+  const balData="0x"+SEL.bal+pad(W);
+  const blocks=[
+    {stateOverrides:{[W]:{balance:"0x"+(10n**18n).toString(16)}},calls:[
+      {from:W,to:WETH,data:"0x"+SEL.deposit,value:"0x"+wei.toString(16)},
+      {from:W,to:WETH,data:"0x"+SEL.approve+pad(PERMIT2)+u256(MAX256)},
+      {from:W,to:PERMIT2,data:"0x"+SEL.p2approve+pad(WETH)+pad(UR)+u256(MAX160)+u256(MAX48)},
+      {from:W,to:UR,data:buyData},
+      {from:W,to:TOK,data:balData}
+    ]},
+    {calls:[
+      {from:W,to:TOK,data:"0x"+SEL.approve+pad(PERMIT2)+u256(MAX256)},
+      {from:W,to:PERMIT2,data:"0x"+SEL.p2approve+pad(TOK)+pad(UR)+u256(MAX160)+u256(MAX48)},
+      {from:W,to:UR,data:buyData},
+      {from:W,to:WETH,data:balData}
+    ]}
+  ];
+  const rs1=await rpcBatch([["eth_simulateV1",[{blockStateCalls:blocks,validation:false,traceTransfers:true},"latest"]]]);
+  const sim1=rs1[0];
+  if(!sim1||sim1.__error)throw new Error("sim sellback gagal");
+  const tokBal=words(sim1[0].calls[4].returnData)[0]||0n;
+  blocks[1].calls[2].data="0x"+v4swap(WETH,TOK,HOOKS,false,tokBal,0n);
+  const rs=await rpcBatch([["eth_simulateV1",[{blockStateCalls:blocks,validation:false,traceTransfers:true},"latest"]]]);
+  const sim=rs[0];
+  if(!sim||sim.__error)throw new Error("sim sellback gagal");
+  return {status:sim[1].calls[2].status,wethBack:words(sim[1].calls[3].returnData)[0]||0n};
+}
+async function simAccruedNow(){
+  const balData="0x"+SEL.bal+pad(W);
+  const rs=await rpcBatch([["eth_simulateV1",[{blockStateCalls:[{calls:[
+    {from:W,to:DIST,data:"0x"+SEL.claim},
+    {from:W,to:BNKR,data:balData}
+  ]}],validation:false,traceTransfers:true},"latest"]]]);
+  const sim=rs[0];
+  if(!sim||sim.__error)return null;
+  if(sim[0].calls[0].status!=="0x1")return 0n;
+  return words(sim[0].calls[1].returnData)[0]||0n;
+}
+async function refresh(){
+  try{
+    const pr=await fetch("https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd").then(x=>x.json()).catch(()=>null);
+    if(pr&&pr.ethereum)ethPx=pr.ethereum.usd;
+    const reads=[
+      ["eth_getBlockByNumber",["latest",false]],
+      ["eth_getBalance",[W,"latest"]],
+      call(DIST,SEL.es),call(DIST,SEL.rs+u256(2)),call(DIST,SEL.so+u256(2)),
+      call(TOK,SEL.bal+pad(W)),call(BNKR,SEL.bal+pad(W)),call(WETH,SEL.bal+pad(W))
+    ];
+    const r=await rpcBatch(reads);
+    const now=parseInt(r[0].timestamp,16);
+    const ethBal=BigInt(r[1]);
+    const es=words(r[2])[0], rs2=words(r[3])[0], so=words(r[4]);
+    const tokBal=words(r[5])[0], bnkrBal=words(r[6])[0], wethBal=words(r[7])[0];
+    const fin=Number(so[1])||FIN;
+    const wei=BigInt(Math.floor(MODAL_USD/ethPx*1e18));
+    const bq=await v3Quote(10000n*10n**18n);
+    const bnkrPx=Number(bq.out)/1e18*ethPx/10000;
+    const potUsd=Number(rs2)/1e18*bnkrPx;
+    let net=-999,loss=0,tokOut=0n,bnkrFin=0n,ok=false,share=0;
+    try{
+      const sc=await simClaimBnkr(wei,now+120,fin+60);
+      tokOut=sc.tok; bnkrFin=sc.bnkr;
+      share=Number(tokOut)/Number(tokOut+es);
+      const vq=await v3Quote(bnkrFin);
+      const capUsd=Number(vq.out)/1e18*ethPx;
+      const sbSim=await simSellBack(wei);
+      const sellUsd=Number(sbSim.wethBack)/1e18*ethPx;
+      loss=MODAL_USD-sellUsd;
+      net=capUsd-loss;
+      ok=sc.buyStatus==="0x1"&&sc.claimStatus==="0x1";
+    }catch(e){log("sim gagal: "+e.message);}
+    // decay deadline: capture decays linear; rate from rs2/hoursLeft
+    const hoursLeft=(fin-now)/3600;
+    const ratePerH=hoursLeft>0?Number(rs2)/1e18/hoursLeft:0;
+    let deadlineTxt="—";
+    if(ok&&net>=5&&ratePerH>0){
+      const capNow=net+loss;
+      const capNeeded=5+loss;
+      const bnkrNeeded=capNeeded/bnkrPx;
+      const bnkrNow=Number(bnkrFin)/1e18;
+      const dh=(bnkrNow-bnkrNeeded)/(ratePerH*share);
+      if(dh>0)deadlineTxt=wib(now+Math.floor(dh*3600));
+      else deadlineTxt="sudah lewat";
+    }else if(ok)deadlineTxt="net sudah < $5";
+    let accrued=null;
+    if(tokBal>0n){try{accrued=await simAccruedNow();}catch(e){}}
+    $("readtime").textContent=wib(now);
+    $("prices").textContent="$"+fmt(ethPx)+" / $"+bnkrPx.toFixed(6);
+    $("ethbal").textContent=fmt(Number(ethBal)/1e18,6)+" ETH ($"+fmt(Number(ethBal)/1e18*ethPx)+")";
+    $("finish").textContent=wib(fin)+(now>=fin?" (selesai)":"");
+    $("rs2").textContent=fmt(Number(rs2)/1e18,2)+" BNKR";
+    $("pot").textContent="$"+fmt(potUsd);
+    $("es").textContent=fmt(Number(es)/1e18,0);
+    $("buyOut").textContent=fmt(Number(tokOut)/1e18,0)+" DonAlt";
+    $("share").textContent=fmt(share*100,2)+"%";
+    $("bnkrFin").textContent=fmt(Number(bnkrFin)/1e18,2)+" BNKR";
+    $("net").innerHTML=ok?((net>=0?'<span class="ok">+$':'<span class="bad">−$')+fmt(Math.abs(net))+"</span>"):"gagal — tap REFRESH";
+    $("loss").textContent="$"+fmt(loss);
+    $("deadline").textContent=deadlineTxt;
+    $("bals").textContent=fmt(Number(tokBal)/1e18,0)+" / "+fmt(Number(bnkrBal)/1e18,2)+" / "+fmt(Number(wethBal)/1e18,6);
+    $("accrued").textContent=tokBal===0n?"— (belum buy)":(accrued===null?"gagal dibaca":fmt(Number(accrued)/1e18,2)+" BNKR ($"+fmt(Number(accrued)/1e18*bnkrPx)+")");
+    const abort=es>ES_ABORT;
+    $("abortBanner").style.display=abort?"block":"none";
+    if(abort)$("abortBanner").textContent="⛔ ABORT: eligibleSupply "+fmt(Number(es)/1e18,0)+" > 32.200.000 — rival masuk, JANGAN BUY.";
+    live={now,ethBal,es,rs2,tokBal,bnkrBal,wethBal,wei,tokOut,bnkrFin,net,loss,ok,fin,bnkrPx,abort};
+    updateGuards();
+    log("refresh ok · net $"+fmt(net)+" · es "+fmt(Number(es)/1e18,0));
+    retryN=0;
+  }catch(e){log("refresh gagal: "+e.message);if(retryN<3){retryN++;setTimeout(refresh,20000);}}
+}
+function connected(){return account&&account.toLowerCase()===W.toLowerCase();}
+function updateGuards(){
+  const on=connected();
+  const apprIds=["btnApprW","btnP2W","btnApprB","btnP2B","btnApprT","btnP2T"];
+  for(const id of apprIds){const b=$(id);if(!b.classList.contains("done"))b.disabled=!on;}
+  if(!live)return;
+  const ethBalUsd=Number(live.ethBal)/1e18*ethPx;
+  if(!$("btnWrap").classList.contains("done"))$("btnWrap").disabled=!on||ethBalUsd<MODAL_USD+0.3;
+  let br="";
+  if(!on)br="connect 659a dulu";
+  else if(live.abort)br="buy nonaktif: ABORT eligibleSupply > 32.200.000";
+  else if(!live.ok)br="buy nonaktif: sim gagal — tap REFRESH";
+  else if(live.net<5)br="buy nonaktif: net live $"+fmt(live.net)+" < $5";
+  else if(live.now>=live.fin)br="buy nonaktif: stream sudah finish";
+  else if(live.tokBal>0n)br="sudah buy — posisi masuk";
+  else if(live.wethBal<live.wei)br="buy nonaktif: WETH kurang — wrap dulu (langkah 1)";
+  $("buyReason").textContent=br;
+  if(!$("btnBuy").classList.contains("done"))$("btnBuy").disabled=!!br;
+  if(!$("btnClaim").classList.contains("done"))$("btnClaim").disabled=!on||live.tokBal===0n;
+  if(!$("btnSellB").classList.contains("done"))$("btnSellB").disabled=!on||live.bnkrBal===0n;
+  if(!$("btnSellT").classList.contains("done"))$("btnSellT").disabled=!on||live.tokBal===0n;
+  if(!$("btnUnwrap").classList.contains("done"))$("btnUnwrap").disabled=!on||live.wethBal===0n;
+}
+async function sendTx(btn,to,data,value,label){
+  if(btn.disabled||btn.classList.contains("done"))return;
+  btn.disabled=true; const old=btn.textContent; btn.textContent="⏳ "+label+"…";
+  try{
+    const tx={from:account,to,data:"0x"+data};
+    if(value)tx.value="0x"+BigInt(value).toString(16);
+    const hash=await window.ethereum.request({method:"eth_sendTransaction",params:[tx]});
+    log(label+" terkirim "+hash);
+    for(let i=0;i<90;i++){
+      const rc=await window.ethereum.request({method:"eth_getTransactionReceipt",params:[hash]});
+      if(rc){ if(rc.status==="0x1"){btn.classList.add("done");btn.textContent="✓ "+old;log(label+" sukses");await refresh();return;} throw new Error("tx revert"); }
+      await new Promise(r=>setTimeout(r,2000));
+    }
+    throw new Error("receipt timeout — cek explorer");
+  }catch(e){btn.disabled=false;btn.textContent=old;log(label+" gagal: "+(e.message||e));}
+}
+$("btnConnect").onclick=async()=>{
+  try{
+    const accs=await window.ethereum.request({method:"eth_requestAccounts"});
+    account=accs[0];
+    await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x2105"}]});
+    if(account.toLowerCase()!==W.toLowerCase()){$("connReason").textContent="⚠ akun aktif bukan 659a — ganti akun di Rabby ke 659a";log("akun salah: "+account);}
+    else{$("connReason").textContent="";log("connect 659a ok");}
+    updateGuards();
+  }catch(e){log("connect gagal: "+(e.message||e));}
+};
+$("btnRefresh").onclick=refresh;
+$("btnWrap").onclick=e=>sendTx(e.target,WETH,SEL.deposit,live.wei,"wrap ETH");
+$("btnApprW").onclick=e=>sendTx(e.target,WETH,SEL.approve+pad(PERMIT2)+u256(MAX256),0,"approve WETH");
+$("btnP2W").onclick=e=>sendTx(e.target,PERMIT2,SEL.p2approve+pad(WETH)+pad(UR)+u256(MAX160)+u256(MAX48),0,"permit2 WETH");
+$("btnBuy").onclick=async e=>{
+  const fresh=await quote(true,live.wei,0,null);
+  if(live.tokOut>0n&&fresh<live.tokOut*95n/100n){log("buy batal: quote segar turun >5% dari tampilan — refresh dulu");await refresh();return;}
+  sendTx(e.target,UR,v4swap(WETH,TOK,HOOKS,true,live.wei,fresh*97n/100n),0,"buy DonAlt");
+};
+$("btnClaim").onclick=e=>sendTx(e.target,DIST,SEL.claim,0,"claim BNKR");
+$("btnApprB").onclick=e=>sendTx(e.target,BNKR,SEL.approve+pad(PERMIT2)+u256(MAX256),0,"approve BNKR");
+$("btnP2B").onclick=e=>sendTx(e.target,PERMIT2,SEL.p2approve+pad(BNKR)+pad(UR)+u256(MAX160)+u256(MAX48),0,"permit2 BNKR");
+$("btnSellB").onclick=async e=>{
+  const bal=live.bnkrBal; const vq=await v3Quote(bal);
+  sendTx(e.target,UR,v3SwapData(bal,vq.out*97n/100n,vq.fee),0,"sell BNKR");
+};
+$("btnApprT").onclick=e=>sendTx(e.target,TOK,SEL.approve+pad(PERMIT2)+u256(MAX256),0,"approve DonAlt");
+$("btnP2T").onclick=e=>sendTx(e.target,PERMIT2,SEL.p2approve+pad(TOK)+pad(UR)+u256(MAX160)+u256(MAX48),0,"permit2 DonAlt");
+$("btnSellT").onclick=async e=>{
+  const bal=live.tokBal;
+  const fresh=await quote(false,bal,0,null);
+  sendTx(e.target,UR,v4swap(WETH,TOK,HOOKS,false,bal,fresh*97n/100n),0,"sell-back DonAlt");
+};
+$("btnUnwrap").onclick=e=>sendTx(e.target,WETH,SEL.withdraw+u256(live.wethBal),0,"unwrap WETH");
+refresh();
+</script></body></html>
