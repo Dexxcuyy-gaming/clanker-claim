@@ -31,11 +31,12 @@ Pot distributor ±$747,59. Epoch0 $734,23 kedaluwarsa claimed $0. Buy $25 → pe
 </div>
 
 <div class="card"><h2>2. rollOver epoch kedaluwarsa</h2>
-<div class="small">rollOver permissionless. Epoch0 sekarang. Epoch2: 20 Des 03:56 WIB · Epoch3: 23 Des 01:50 WIB · Epoch4: 24 Des 12:21 WIB. Tombol aktif hanya bila epoch sudah kedaluwarsa (publishedAt + 91 hari) dan belum di-roll.</div>
-<button id="btnRoll0">rollOver(0) — $734,23</button>
-<button id="btnRoll2">rollOver(2)</button>
-<button id="btnRoll3">rollOver(3)</button>
-<button id="btnRoll4">rollOver(4)</button>
+<div class="small">rollOver permissionless. Gate on-chain = <b>publishedAt + 90 hari + 1 detik</b>. Epoch3: 22 Des 01:50:45 WIB · Epoch4: 23 Des 12:21:23 WIB. Tombol aktif berdasarkan <b>sim live</b> (eth_call rollOver dari 659a): aktif hanya bila sim sukses dan sisa epoch &gt; 0. Epoch0 &amp; Epoch2 sudah di-roll (sim revert).</div>
+<div id="rollStatus" class="small num" style="margin-top:6px">sim rollOver: memuat…</div>
+<button id="btnRoll0" disabled>rollOver(0) — cek sim…</button>
+<button id="btnRoll2" disabled>rollOver(2) — cek sim…</button>
+<button id="btnRoll3" disabled>rollOver(3) — cek sim…</button>
+<button id="btnRoll4" disabled>rollOver(4) — cek sim…</button>
 <button id="btnSettle">settle(pool) — tarik fee hook ke distributor</button>
 </div>
 
@@ -169,7 +170,15 @@ async function sendTx(to,data,label){
   }finally{busy=false;refreshButtons();}
 }
 // ===== state live =====
-let S={epochCount:0,unalloc:0n,distBal:0n,epochs:[],keeperNonce:0,myTok:0n,myUsdc:0n,eligTotal:0n,eligList:[]};
+let S={epochCount:0,unalloc:0n,distBal:0n,epochs:[],keeperNonce:0,myTok:0n,myUsdc:0n,eligTotal:0n,eligList:[],rollSim:{}};
+const GATE=90*86400+1; // gate rollOver on-chain: publishedAt + 90 hari + 1 detik
+async function simRolls(){
+  for(const e of [0,2,3,4]){
+    const r=await callCheck(DIST,cd(SEL.rollOver,e));
+    S.rollSim[e]=r.ok?{ok:true,rem:u256(r.res)}:{ok:false,err:revertMsg(r.err)};
+  }
+  refreshButtons();
+}
 async function refresh(){
   const blk=parseInt(await rpcCall("eth_blockNumber",[]),16);
   S.distBal=await balOf(USDC,DIST);
@@ -180,6 +189,7 @@ async function refresh(){
     const r=await ethCall(DIST,cd(SEL.getEpoch,e));
     S.epochs.push({root:"0x"+r.slice(2,66),funded:u256(r,1),claimed:u256(r,2),publishedAt:Number(u256(r,3)),w4:u256(r,4)});
   }
+  await simRolls();
   S.keeperNonce=parseInt(await rpcCall("eth_getTransactionCount",[KEEPER,"latest"]),16);
   S.myTok=await balOf(TOKEN,W659); S.myUsdc=await balOf(USDC,W659);
   // eligible live: kandidat + 659a
@@ -197,9 +207,9 @@ async function refresh(){
   html+="PM pegang "+fmt(pmBal,18)+" token · Eligible live (kandidat terpantau): "+S.eligList.length+" wallet, total "+fmt(S.eligTotal,18)+"<br>";
   S.epochs.forEach((e,i)=>{
     if(e.publishedAt===0){html+="Epoch "+i+": belum publish<br>";return;}
-    const exp=e.publishedAt+91*86400;
+    const exp=e.publishedAt+GATE;
     const rem=e.funded-e.claimed;
-    html+="Epoch "+i+": funded $"+fmt(e.funded,6)+" claimed $"+fmt(e.claimed,6)+" sisa $"+fmt(rem,6)+" · kedaluwarsa "+new Date(exp*1000).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})+" WIB"+(now>=exp?" (KEDALUWARSA)":"")+(e.w4===2n?" · sudah rollOver":"")+"<br>";
+    html+="Epoch "+i+": funded $"+fmt(e.funded,6)+" claimed $"+fmt(e.claimed,6)+" sisa $"+fmt(rem,6)+" · kedaluwarsa "+new Date(exp*1000).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})+" WIB"+(now>=exp?" (KEDALUWARSA)":"")+((S.rollSim[i]&&!S.rollSim[i].ok&&now>=exp)?" · sim revert (sudah di-roll / sisa 0)":"")+"<br>";
   });
   if(S.epochCount>5)html+="<b>EPOCH5 SUDAH PUBLISH — claim aktif!</b>";
   document.getElementById("panel").innerHTML=html;
@@ -214,10 +224,18 @@ function refreshButtons(){
   set("btnBuy",!!account); set("btnApproveBuy",!!account); set("btnApproveSell",!!account); set("btnSell",!!account&&S.myTok>0n);
   set("btnSettle",!!account);
   [0,2,3,4].forEach(e=>{
-    const ep=S.epochs[e];
-    const ok=!!account&&ep&&ep.publishedAt>0&&now>=ep.publishedAt+91*86400&&ep.w4!==2n&&(ep.funded-ep.claimed)>0n;
+    const ep=S.epochs[e];const sim=S.rollSim[e];const b=document.getElementById("btnRoll"+e);
+    const ok=!!account&&sim&&sim.ok&&sim.rem>0n;
     set("btnRoll"+e,ok);
+    if(b){
+      if(sim&&sim.ok&&sim.rem>0n)b.textContent="rollOver("+e+") — sisa $"+fmt(sim.rem,6)+" · TERBUKA, tap sekarang";
+      else if(ep&&ep.publishedAt>0&&now<ep.publishedAt+GATE)b.textContent="rollOver("+e+") — terkunci, buka "+new Date((ep.publishedAt+GATE)*1000).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})+" WIB";
+      else if(sim&&!sim.ok)b.textContent="rollOver("+e+") — sim revert (sudah di-roll)";
+      else b.textContent="rollOver("+e+") — cek sim…";
+    }
   });
+  const rs=document.getElementById("rollStatus");
+  if(rs){rs.innerHTML=[0,2,3,4].map(e=>{const sim=S.rollSim[e];return "rollOver("+e+"): "+(sim?(sim.ok?"sim OK, sisa $"+fmt(sim.rem,6):"sim revert"):"belum dicek");}).join(" · ");}
   const claimReady=!!account&&S.epochCount>5&&document.getElementById("claimAmount").value&&document.getElementById("claimProof").value;
   set("btnClaim",claimReady);
   document.getElementById("btnConnect").disabled=busy;
