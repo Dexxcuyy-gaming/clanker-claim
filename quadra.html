@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Quadra — QuadraCat + snowjak (Base)</title>
+<title>Quadra — QuadraCat + snowjak + Q6900 (Base)</title>
 <style>
 body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:16px;max-width:560px;margin:auto}
 h1{font-size:20px} .sub{color:#8b949e;font-size:13px}
@@ -17,14 +17,14 @@ input{width:100%;padding:12px;border-radius:8px;border:1px solid #30363d;backgro
 .reason{font-size:13px;color:#d29922;min-height:18px}
 h2{font-size:17px;margin:4px 0}
 </style></head><body>
-<h1>Quadra — QuadraCat + snowjak</h1>
+<h1>Quadra — QuadraCat + snowjak + Q6900</h1>
 <div class="sub">Base (8453) · wallet 659a Rabby · buy jadi holder dominan, pot stream 24 jam cair ke holder, claim setelah finish, sell-back. Angka live dibaca ulang tiap halaman dibuka / tombol refresh.</div>
 
 <div class="card">
 <div class="row"><span class="k">Jam baca (WIB)</span><span class="v" id="readtime">…</span></div>
 <div class="row"><span class="k">Harga ETH</span><span class="v" id="ethpx">…</span></div>
 <div class="row"><span class="k">Saldo ETH 659a (Base)</span><span class="v" id="ethbal">…</span></div>
-<div class="row"><span class="k">Kebutuhan funding (2 token + gas)</span><span class="v" id="fundneed">…</span></div>
+<div class="row"><span class="k">Kebutuhan funding (3 token + gas)</span><span class="v" id="fundneed">…</span></div>
 <div class="row"><span class="k">Status funding</span><span class="v" id="fundstatus">…</span></div>
 </div>
 
@@ -86,8 +86,37 @@ h2{font-size:17px;margin:4px 0}
 </div>
 
 <div class="card">
+<h2>3 · Q6900 (reward QUADRA)</h2>
+<div class="row"><span class="k">CA</span><span class="v">0xdd49f5924f7e07e1fb1659f866a0076d47470e90</span></div>
+<div class="row"><span class="k">Stream finish (WIB)</span><span class="v" id="qFinish">…</span></div>
+<div class="row"><span class="k">Pot belum cair (QUADRA)</span><span class="v" id="qPot">…</span></div>
+<div class="row"><span class="k">Collect arrival → holder (QUADRA)</span><span class="v" id="qArr">…</span></div>
+<div class="row"><span class="k">totalShares sekarang</span><span class="v" id="qTsh">…</span></div>
+<div class="row"><span class="k">Buy $25 → Q6900</span><span class="v" id="qBuy">…</span></div>
+<div class="row"><span class="k">Share kamu</span><span class="v" id="qShare">…</span></div>
+<div class="row"><span class="k">Capture pot (QUADRA)</span><span class="v" id="qCap">…</span></div>
+<div class="row"><span class="k">NET $25 (satu angka, sebelum gas ±$0,05)</span><span class="v" id="qNet">…</span></div>
+<div class="row"><span class="k">Max loss (sell-back langsung)</span><span class="v" id="qLoss">…</span></div>
+<div class="row"><span class="k">Saldo Q6900 659a</span><span class="v" id="qBal">…</span></div>
+<div class="row"><span class="k">Claimable QUADRA sekarang</span><span class="v" id="qClaimable">…</span></div>
+<label class="k">Modal Q6900 (USD)</label><input id="qModal" type="number" value="25" min="5" step="1">
+<button class="b-collect" id="qCollect" disabled>1 · COLLECT (tarik fee pool ke pot)</button>
+<button class="b-buy" id="qBuyQ" disabled>2 · BUY QUADRA (modal)</button>
+<div class="reason" id="qBuyReason"></div>
+<button class="b-approve" id="qApprQ" disabled>3 · APPROVE QUADRA → Permit2</button>
+<button class="b-approve" id="qP2Q" disabled>4 · PERMIT2 APPROVE QUADRA → Router</button>
+<button class="b-buy" id="qBuyT" disabled>5 · BUY Q6900 (QUADRA dari langkah 2)</button>
+<div class="reason" id="qBuyTReason"></div>
+<button class="b-claim" id="qClaim" disabled>6 · CLAIM QUADRA (setelah finish)</button>
+<button class="b-approve" id="qApprT" disabled>7 · APPROVE Q6900 → Permit2</button>
+<button class="b-approve" id="qP2T" disabled>8 · PERMIT2 APPROVE Q6900 → Router</button>
+<button class="b-sell" id="qSellT" disabled>9 · SELL Q6900 → QUADRA</button>
+<button class="b-sell" id="qSellQ" disabled>10 · SELL QUADRA → ETH (semua)</button>
+</div>
+
+<div class="card">
 <h2>Peringatan jujur</h2>
-<div class="sub">• Claim HolderFactory: CAT sudah ada claim sukses on-chain (totalClaimed live <span id="catTc">…</span> QUADRA); SNOW belum ada claim sukses (totalClaimed <span id="snowTc">…</span> ETH) — mekanisme claim SNOW terbukti dari source + sim revert NothingToClaim di saldo 0, tapi first-claim SNOW belum teruji.<br>
+<div class="sub">• Claim HolderFactory: CAT sudah ada claim sukses on-chain (totalClaimed live <span id="catTc">…</span> QUADRA); SNOW belum ada claim sukses (totalClaimed <span id="snowTc">…</span> ETH) — mekanisme claim SNOW terbukti dari source + sim revert NothingToClaim di saldo 0, tapi first-claim SNOW belum teruji. Q6900 sama: totalClaimed live <span id="qTc">…</span> QUADRA — first-claim Q6900 belum teruji.<br>
 • Pot cair linear 24 jam pro-rata balance×waktu: claim penuh hanya setelah stream finish. Rival yang buy di tengah jalan mengencerkan share.<br>
 • Exit selalu bisa sell-back; max loss di atas = modal − hasil sell-back langsung (harga bisa bergerak).<br>
 • Urutan wajib: COLLECT dulu, baru BUY (collect me-restart stream 24 jam untuk fee baru; buy sebelum collect kehilangan arrival).<br>
@@ -105,15 +134,16 @@ const HF="0x9d5Ff9895B4436B44EC46630d754D809570B916F";
 const QUADRA="0xb200000000000000000000bdb78b7b145fb15d7f";
 const CAT="0x5176de4395f04aca250ad4589b45804d7f29a3f1";
 const SNOW="0xe6468c0606064baaf1f5c13ee38ff78d70806f55";
+const Q6900="0xdd49f5924f7e07e1fb1659f866a0076d47470e90";
 const ZERO="0x0000000000000000000000000000000000000000";
 const HOOKS_HF="0x76cd93cdd819790914ab542c3faa1026616fa880";
 const HOOKS_V3="0x0d9ddcc907658e3c61318d0f979f978e600aa880";
 const SEL={execute:"3593564c",collect:"06ec16f8",claim:"1e83409a",claimable:"402914f5",stream:"6f2a6791",totalShares:"3a98ef39",totalClaimed:"d54ad2a1",balanceOf:"70a08231",approve:"095ea7b3",p2approve:"87517c45"};
 const BALSLOT="e22bef499b2ebbc799919cce053665edcf4806e64aa69a14e6aa46ad28c12596";
 const ALLOWSLOT="0a154eb6f06ea56b9583fc2f800f5ce7edc31e0c399187ce0d20c09269a4e96c";
-const P2SLOTS={CAT:["947537c6f330982d436c0194142db422500afc992a7e526e1d1cb39431df4690","98ac6cb0d8354c3529c4c7183cd926aafcff2e9aa13629bbddcc197ab52240d6","2c570c02852c4f893ec1a6ecc86de14227d043f457f20bc912bba511d26e3a93","51638bf115c39ce82b5447ac2709c42be9f93f139e5b92f97aee7401d4c5f524","d98e119d4f5fd29ebf9e0ecbbb938b3a61b7dda9310fd28648e9b736d5c0548a","54b298f5f7255cdf12668d3cfddc11001b7ada0f946d69f10b0ec01091db3b91"],SNOW:["0ca92b9e66ed146322dfd34ba3c52a7b5b6b7b3afa81eb693f773e07289d6853","e8ad66a7a5b864f069ac3b9c6bc95f9793bd806ab5598dc0ddfc4b27237002dc","c083efe1aa3462fbdb1ecb0ff05ab559d176f2a7fbf7cce31a86624d4772eef6","012e2c21c7bc6dbc1a15bec727cd4f6db35b43cbca865fd96cf97c6fc7c174ff","dbb1068ccc545e504d843d1d5391bd00ad7fe48532c6be59d3f44d6080d8caaa","e0ee51e359949a00a54297adfc39fc8ebe126f7cd4e9af9f55103ec240e86dcb"],QUADRA:["aece88a984f202b4378067047015856e297b715d0a227b1bc300cb6769e7e683","be2bbd4b0015658c2c22752128a8627cdbb523bc0a93bd48560815572b9bf821","5644770d6c1c32c9babe922bf7b8ed73d3d643d846ad8e074f2c6a4218cbbe86","adf3839ebaa66543d5160141d202552f56f4bbc6753bad2ff7f74e2091461fed","e78c3a82854be76dc6e3b6e676e326c8bab5ead89c8e2ad73574a6ce296acc76","f87cef26a060bf73761ae7cec402f6e9beea9ac48bb1c44c0cd911996f240f9c"]};
+const P2SLOTS={CAT:["947537c6f330982d436c0194142db422500afc992a7e526e1d1cb39431df4690","98ac6cb0d8354c3529c4c7183cd926aafcff2e9aa13629bbddcc197ab52240d6","2c570c02852c4f893ec1a6ecc86de14227d043f457f20bc912bba511d26e3a93","51638bf115c39ce82b5447ac2709c42be9f93f139e5b92f97aee7401d4c5f524","d98e119d4f5fd29ebf9e0ecbbb938b3a61b7dda9310fd28648e9b736d5c0548a","54b298f5f7255cdf12668d3cfddc11001b7ada0f946d69f10b0ec01091db3b91"],SNOW:["0ca92b9e66ed146322dfd34ba3c52a7b5b6b7b3afa81eb693f773e07289d6853","e8ad66a7a5b864f069ac3b9c6bc95f9793bd806ab5598dc0ddfc4b27237002dc","c083efe1aa3462fbdb1ecb0ff05ab559d176f2a7fbf7cce31a86624d4772eef6","012e2c21c7bc6dbc1a15bec727cd4f6db35b43cbca865fd96cf97c6fc7c174ff","dbb1068ccc545e504d843d1d5391bd00ad7fe48532c6be59d3f44d6080d8caaa","e0ee51e359949a00a54297adfc39fc8ebe126f7cd4e9af9f55103ec240e86dcb"],QUADRA:["aece88a984f202b4378067047015856e297b715d0a227b1bc300cb6769e7e683","be2bbd4b0015658c2c22752128a8627cdbb523bc0a93bd48560815572b9bf821","5644770d6c1c32c9babe922bf7b8ed73d3d643d846ad8e074f2c6a4218cbbe86","adf3839ebaa66543d5160141d202552f56f4bbc6753bad2ff7f74e2091461fed","e78c3a82854be76dc6e3b6e676e326c8bab5ead89c8e2ad73574a6ce296acc76","f87cef26a060bf73761ae7cec402f6e9beea9ac48bb1c44c0cd911996f240f9c"],Q6900:["454c40d0a2607ede6987e2a42a44983f0ff14bd5362cf72d09d687e82e88443f","c42838b26a992ab6243a28ada262766fd0c14a9a54c5b328e65a37e2f05a4a0f","6a6fed836eb955723b586649cab6bf53e9f4015c6378c8892ec3f45b3c06ae18","4b59550f7db468a3d87846b4ac44e9e7a15b52caee0c30114ed7528e09c041f4","59bf4ba90779c8310dfccc146b7e6f1f3086693d583c5ae364e5d9fc8f662e08","ba6555800f2493a5f121535b36a080caef70d69708d70ce6bf166f3133eb58c7"]};
 const MAX256=(1n<<256n)-1n, MAX160=(1n<<160n)-1n, MAX48=(1n<<48n)-1n, HUGE=(1n<<128n)-1n;
-let account=null, ethPx=0, live=null, retryN=0;
+let account=null, ethPx=0, live=null, retryN=0, q6900QIn=0n;
 const $=id=>document.getElementById(id);
 function log(m){$("log").textContent=new Date().toLocaleTimeString("id-ID",{timeZone:"Asia/Jakarta"})+" "+m+"\n"+$("log").textContent;}
 function u256(n){return BigInt(n).toString(16).padStart(64,"0");}
@@ -159,7 +189,7 @@ function v4swap(c0,c1,hooks,zfo,amtIn,minOut){
 function ovEth(){return{[W]:{balance:"0x"+(10n**18n).toString(16)}};}
 function ovHolder(tok,amt){
   const p2diff={}; const packed=(MAX160|(MAX48<<160n));
-  for(const s of P2SLOTS[tok===CAT?"CAT":"SNOW"]) p2diff["0x"+s]="0x"+u256(packed);
+  for(const s of P2SLOTS[tok===CAT?"CAT":tok===SNOW?"SNOW":"Q6900"]) p2diff["0x"+s]="0x"+u256(packed);
   return {[W]:{balance:"0x"+(10n**18n).toString(16)},[tok]:{stateDiff:{["0x"+BALSLOT]:"0x"+u256(amt),["0x"+ALLOWSLOT]:"0x"+u256(MAX256)}},[PERMIT2]:{stateDiff:p2diff}};
 }
 async function quote(c0,c1,hooks,zfo,amtIn,val,ov){
@@ -182,7 +212,8 @@ async function refresh(){
       call(CAT,SEL.stream),call(CAT,SEL.totalShares),call(CAT,SEL.totalClaimed),call(CAT,SEL.claimable+pad(W)),call(CAT,SEL.balanceOf+pad(W)),
       call(SNOW,SEL.stream),call(SNOW,SEL.totalShares),call(SNOW,SEL.totalClaimed),call(SNOW,SEL.claimable+pad(W)),call(SNOW,SEL.balanceOf+pad(W)),
       call(HF,SEL.collect+pad(CAT)),call(HF,SEL.collect+pad(SNOW)),
-      ["eth_getBalance",[W,"latest"]],call(QUADRA,SEL.balanceOf+pad(W))
+      ["eth_getBalance",[W,"latest"]],call(QUADRA,SEL.balanceOf+pad(W)),
+      call(Q6900,SEL.stream),call(Q6900,SEL.totalShares),call(Q6900,SEL.totalClaimed),call(Q6900,SEL.claimable+pad(W)),call(Q6900,SEL.balanceOf+pad(W)),call(HF,SEL.collect+pad(Q6900))
     ];
     const r=await rpcBatch(reads);
     const now=parseInt(r[0].timestamp,16);
@@ -190,15 +221,16 @@ async function refresh(){
     const ss=words(r[6]), stsh=words(r[7])[0], stc=words(r[8])[0], sClaim=words(r[9])[0], sBal=words(r[10])[0];
     const ccol=words(r[11]), scol=words(r[12]);
     const ethBal=BigInt(r[13]), qBal=words(r[14])[0];
+    const qs=words(r[15]), qtsh=words(r[16])[0], qtc=words(r[17])[0], qClaim=words(r[18])[0], qtBal=words(r[19])[0], qcol=words(r[20]);
     const unrNow=s=>{const unr=s[1],lu=Number(s[3]),fin=Number(s[4]);if(now>=fin)return 0n;if(lu>=fin)return unr;return unr*BigInt(fin-now)/BigInt(fin-lu);};
-    const cUnr=unrNow(cs), sUnr=unrNow(ss);
-    const cArr=ccol[1]*8n/10n, sArr=scol[0]*8n/10n;
-    const catModal=Number($("catModal").value||25), snowModal=Number($("snowModal").value||25);
-    const catEthWei=BigInt(Math.floor(catModal/ethPx*1e18)), snowEthWei=BigInt(Math.floor(snowModal/ethPx*1e18));
+    const cUnr=unrNow(cs), sUnr=unrNow(ss), qUnr=unrNow(qs);
+    const cArr=ccol[1]*8n/10n, sArr=scol[0]*8n/10n, qArr=qcol[0]*8n/10n;
+    const catModal=Number($("catModal").value||25), snowModal=Number($("snowModal").value||25), qModal=Number($("qModal").value||25);
+    const catEthWei=BigInt(Math.floor(catModal/ethPx*1e18)), snowEthWei=BigInt(Math.floor(snowModal/ethPx*1e18)), qEthWei=BigInt(Math.floor(qModal/ethPx*1e18));
     $("readtime").textContent=wib(now);
     $("ethpx").textContent="$"+fmt(ethPx);
     $("ethbal").textContent=fmt(Number(ethBal)/1e18,6)+" ETH ($"+fmt(Number(ethBal)/1e18*ethPx)+")";
-    const needUsd=catModal+snowModal+1;
+    const needUsd=catModal+snowModal+qModal+1;
     $("fundneed").textContent="$"+fmt(needUsd)+" ("+fmt(needUsd/ethPx,6)+" ETH)";
     const short=needUsd-Number(ethBal)/1e18*ethPx;
     $("fundstatus").innerHTML=short<=0?'<span class="ok">cukup</span>':'<span class="bad">kurang $'+fmt(short)+' — bridge ETH ke Base 659a dulu</span>';
@@ -249,16 +281,42 @@ async function refresh(){
       $("snowNet").innerHTML=(snowNet>=0?'<span class="ok">+$':'<span class="bad">−$')+fmt(Math.abs(snowNet))+"</span>";
       $("snowLoss").textContent="$"+fmt(snowLoss);
     }catch(e){log("SNOW quote gagal: "+e.message);$("snowNet").textContent="gagal — tap REFRESH";}
-    live={now,ethBal,qBal,cBal,sBal,cClaim,sClaim,catFin:Number(cs[4]),snowFin:Number(ss[4]),catNet,snowNet,catOut,sOut,qOut,catEthWei,snowEthWei,catOk,snowOk};
+    const qFin=Number(qs[4]);
+    $("qFinish").textContent=now<qFin?wib(qFin):(qArr>0n?"stream lama selesai — COLLECT me-restart 24 jam (finish ≈ collect +24j)":wib(qFin)+" (selesai)");
+    $("qPot").textContent=fmt(Number(qUnr)/1e18)+" QUADRA";
+    $("qArr").textContent=fmt(Number(qArr)/1e18)+" QUADRA";
+    $("qTsh").textContent=fmt(Number(qtsh)/1e18,0);
+    $("qBal").textContent=fmt(Number(qtBal)/1e18,0)+" Q6900";
+    $("qClaimable").textContent=fmt(Number(qClaim)/1e18,4)+" QUADRA";
+    $("qTc").textContent=fmt(Number(qtc)/1e18,2);
+    let qNet=-999,qLoss=0,qtOut=0n,qqOut=0n,qOk=false;
+    try{
+      qqOut=await quote(ZERO,QUADRA,HOOKS_V3,true,qEthWei,qEthWei,ovEth());
+      qtOut=await quote(QUADRA,Q6900,HOOKS_HF,true,qqOut,0,null);
+      const qShare=Number(qtOut)/Number(qtOut+qtsh);
+      const qCap=BigInt(Math.floor(qShare*Number(qUnr+qArr)));
+      const qBack=await quote(QUADRA,Q6900,HOOKS_HF,false,qtOut,0,ovHolder(Q6900,qtOut));
+      const qEthOut=await quote(ZERO,QUADRA,HOOKS_V3,false,qBack+qCap,0,null);
+      const qEthBackOnly=await quote(ZERO,QUADRA,HOOKS_V3,false,qBack,0,null);
+      qNet=Number(qEthOut)/1e18*ethPx-qModal;
+      qLoss=qModal-Number(qEthBackOnly)/1e18*ethPx;
+      qOk=true;
+      $("qBuy").textContent=fmt(Number(qqOut)/1e18,0)+" QUADRA → "+fmt(Number(qtOut)/1e18,0)+" Q6900";
+      $("qShare").textContent=fmt(qShare*100,2)+"%";
+      $("qCap").textContent=fmt(Number(qCap)/1e18)+" QUADRA";
+      $("qNet").innerHTML=(qNet>=0?'<span class="ok">+$':'<span class="bad">−$')+fmt(Math.abs(qNet))+"</span>";
+      $("qLoss").textContent="$"+fmt(qLoss);
+    }catch(e){log("Q6900 quote gagal: "+e.message);$("qNet").textContent="gagal — tap REFRESH";}
+    live={now,ethBal,qBal,cBal,sBal,cClaim,sClaim,catFin:Number(cs[4]),snowFin:Number(ss[4]),catNet,snowNet,catOut,sOut,qOut,catEthWei,snowEthWei,catOk,snowOk,qtBal,qClaim,qFin,qNet,qtOut,qArr,qUnr,qOk};
     updateGuards();
-    log("refresh ok · CAT net $"+fmt(catNet)+" · SNOW net $"+fmt(snowNet));
+    log("refresh ok · CAT net $"+fmt(catNet)+" · SNOW net $"+fmt(snowNet)+" · Q6900 net $"+fmt(qNet));
     retryN=0;
   }catch(e){log("refresh gagal: "+e.message); if(retryN<3){retryN++; setTimeout(refresh,20000);}}
 }
 function connected(){return account&&account.toLowerCase()===W.toLowerCase();}
 function updateGuards(){
   const on=connected();
-  const ids=["catCollect","catApprQ","catP2Q","catApprC","catP2C","snowCollect","snowAppr","snowP2"];
+  const ids=["catCollect","catApprQ","catP2Q","catApprC","catP2C","snowCollect","snowAppr","snowP2","qCollect","qApprQ","qP2Q","qApprT","qP2T"];
   for(const id of ids){const b=$(id);if(!b.classList.contains("done"))b.disabled=!on;}
   if(!live)return;
   const ethBalUsd=Number(live.ethBal)/1e18*ethPx;
@@ -288,6 +346,24 @@ function updateGuards(){
   if(!$("snowBuyB").classList.contains("done"))$("snowBuyB").disabled=!!sr;
   if(!$("snowClaim").classList.contains("done"))$("snowClaim").disabled=!on||live.sClaim===0n;
   if(!$("snowSell").classList.contains("done"))$("snowSell").disabled=!on||live.sBal===0n;
+  const qModal=Number($("qModal").value||25);
+  const qStreamLive=live.now<live.qFin&&live.qUnr>0n;
+  let qr="";
+  if(!on)qr="connect 659a dulu";
+  else if(!live.qOk)qr="buy nonaktif: quote Q6900 gagal — tap REFRESH";
+  else if(live.qNet<5)qr="buy nonaktif: net live $"+fmt(live.qNet)+" < $5";
+  else if(!qStreamLive&&live.qArr===0n)qr="buy nonaktif: stream selesai & tidak ada arrival — pot habis";
+  else if(!qStreamLive&&!$("qCollect").classList.contains("done"))qr="buy nonaktif: COLLECT dulu (langkah 1) — arrival menunggu; buy sesudah collect";
+  else if(ethBalUsd<qModal+0.5)qr="buy nonaktif: saldo Base kurang (butuh $"+fmt(qModal+0.5)+")";
+  else if(live.qtOut<100000n*10n**18n)qr="buy nonaktif: hasil buy di bawah gate 100.000 Q6900";
+  $("qBuyReason").textContent=qr;
+  if(!$("qBuyQ").classList.contains("done"))$("qBuyQ").disabled=!!qr;
+  const qAmt=q6900QIn===0n?0n:(q6900QIn<live.qBal?q6900QIn:live.qBal);
+  if(!$("qBuyT").classList.contains("done"))$("qBuyT").disabled=!on||qAmt===0n;
+  $("qBuyTReason").textContent=qAmt===0n?"QUADRA langkah 2 belum ada — buy QUADRA dulu di panel ini":"";
+  if(!$("qClaim").classList.contains("done"))$("qClaim").disabled=!on||live.qClaim===0n;
+  if(!$("qSellT").classList.contains("done"))$("qSellT").disabled=!on||live.qtBal===0n;
+  if(!$("qSellQ").classList.contains("done"))$("qSellQ").disabled=!on||live.qBal===0n;
 }
 async function sendTx(btn,to,data,value,label){
   if(btn.disabled||btn.classList.contains("done"))return;
@@ -316,7 +392,7 @@ $("btnConnect").onclick=async()=>{
   }catch(e){log("connect gagal: "+(e.message||e));}
 };
 $("btnRefresh").onclick=refresh;
-$("catModal").onchange=refresh; $("snowModal").onchange=refresh;
+$("catModal").onchange=refresh; $("snowModal").onchange=refresh; $("qModal").onchange=refresh;
 $("catCollect").onclick=e=>sendTx(e.target,HF,SEL.collect+pad(CAT),0,"CAT collect");
 $("snowCollect").onclick=e=>sendTx(e.target,HF,SEL.collect+pad(SNOW),0,"SNOW collect");
 $("catBuyQ").onclick=async e=>{
@@ -352,6 +428,32 @@ $("snowP2").onclick=e=>sendTx(e.target,PERMIT2,SEL.p2approve+pad(SNOW)+pad(UR)+u
 $("snowSell").onclick=async e=>{
   const bal=live.sBal; const q=await quote(ZERO,SNOW,HOOKS_HF,false,bal,0,ovHolder(SNOW,bal));
   sendTx(e.target,UR,v4swap(ZERO,SNOW,HOOKS_HF,false,bal,q*99n/100n),0,"sell SNOW");
+};
+$("qCollect").onclick=e=>sendTx(e.target,HF,SEL.collect+pad(Q6900),0,"Q6900 collect");
+$("qBuyQ").onclick=async e=>{
+  const modal=Number($("qModal").value||25); const wei=BigInt(Math.floor(modal/ethPx*1e18));
+  const q=await quote(ZERO,QUADRA,HOOKS_V3,true,wei,wei,ovEth());
+  q6900QIn=q;
+  sendTx(e.target,UR,v4swap(ZERO,QUADRA,HOOKS_V3,true,wei,q*99n/100n),wei,"buy QUADRA (Q6900)");
+};
+$("qApprQ").onclick=e=>sendTx(e.target,QUADRA,SEL.approve+pad(PERMIT2)+u256(MAX256),0,"approve QUADRA (Q6900)");
+$("qP2Q").onclick=e=>sendTx(e.target,PERMIT2,SEL.p2approve+pad(QUADRA)+pad(UR)+u256(MAX160)+u256(MAX48),0,"permit2 QUADRA (Q6900)");
+$("qBuyT").onclick=async e=>{
+  const bal=q6900QIn===0n?0n:(q6900QIn<live.qBal?q6900QIn:live.qBal);
+  if(bal===0n){log("buy Q6900 batal: QUADRA langkah 2 belum ada");return;}
+  const q=await quote(QUADRA,Q6900,HOOKS_HF,true,bal,0,null);
+  sendTx(e.target,UR,v4swap(QUADRA,Q6900,HOOKS_HF,true,bal,q*99n/100n),0,"buy Q6900");
+};
+$("qClaim").onclick=e=>sendTx(e.target,Q6900,SEL.claim+pad(W),0,"claim Q6900");
+$("qApprT").onclick=e=>sendTx(e.target,Q6900,SEL.approve+pad(PERMIT2)+u256(MAX256),0,"approve Q6900");
+$("qP2T").onclick=e=>sendTx(e.target,PERMIT2,SEL.p2approve+pad(Q6900)+pad(UR)+u256(MAX160)+u256(MAX48),0,"permit2 Q6900");
+$("qSellT").onclick=async e=>{
+  const bal=live.qtBal; const q=await quote(QUADRA,Q6900,HOOKS_HF,false,bal,0,ovHolder(Q6900,bal));
+  sendTx(e.target,UR,v4swap(QUADRA,Q6900,HOOKS_HF,false,bal,q*99n/100n),0,"sell Q6900");
+};
+$("qSellQ").onclick=async e=>{
+  const bal=live.qBal; const q=await quote(ZERO,QUADRA,HOOKS_V3,false,bal,0,null);
+  sendTx(e.target,UR,v4swap(ZERO,QUADRA,HOOKS_V3,false,bal,q*99n/100n),0,"sell QUADRA (Q6900)");
 };
 refresh();
 </script></body></html>
