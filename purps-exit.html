@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Purps FINE — exit (Solana)</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;padding:14px;background:#0b0e14;color:#e6e9f0}
+  h1{font-size:20px;margin:4px 0 2px}
+  .sub{color:#9aa4b2;font-size:13px;margin-bottom:12px}
+  .card{background:#141a26;border:1px solid #26304a;border-radius:12px;padding:14px;margin:12px 0}
+  .warn{border-color:#8a5a00;background:#241a05}
+  .ok{border-color:#14532d;background:#071a0e}
+  .big{font-size:17px;font-weight:700}
+  .row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #1e2739;font-size:14px}
+  .row:last-child{border-bottom:none}
+  .muted{color:#9aa4b2}
+  a.btn{display:block;text-align:center;text-decoration:none;font-weight:700;font-size:17px;padding:16px 12px;border-radius:12px;margin:10px 0;background:#2563eb;color:#fff}
+  a.btn.green{background:#16a34a}
+  a.btn.grey{background:#334155}
+  a.btn.locked{background:#475569;opacity:.55;pointer-events:none}
+  button.refresh{width:100%;padding:14px;font-size:16px;font-weight:700;border-radius:12px;border:1px solid #334155;background:#1e293b;color:#e6e9f0}
+  .step{font-size:15px;margin:8px 0}
+  .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;word-break:break-all}
+  #log{font-size:12px;color:#9aa4b2;white-space:pre-wrap;margin-top:8px}
+</style>
+</head>
+<body>
+<h1>Purps FINE — exit</h1>
+<div class="sub">Wallet D7 (Phantom/Solflare) · jual aset payout dulu, sell-back FINE terakhir</div>
+
+<div class="card warn" id="statusCard">
+  <div class="big" id="statusTitle">Memuat status…</div>
+  <div id="statusText" class="muted">Membaca saldo D7 + pot dari Solana RPC.</div>
+</div>
+
+<div class="card">
+  <div class="big">Saldo D7 (live)</div>
+  <div class="row"><span>SOL</span><b id="d7sol">…</b></div>
+  <div class="row"><span>FINE</span><b id="d7fine">…</b></div>
+  <div class="row"><span>Minimum counted holder</span><b>±11,94 jt FINE ($20)</b></div>
+  <div class="row"><span>Pot SOL (8Nkt…EpmZ)</span><b id="potsol">…</b></div>
+</div>
+
+<div class="card">
+  <div class="big">Langkah 1 — jual aset payout via Jupiter</div>
+  <div class="step">Tombol aktif hanya untuk aset yang sudah mendarat di D7. Quote = estimasi SOL diterima (Jupiter, slippage 1%). Di Jupiter: connect wallet D7 → amount = saldo penuh aset → Swap → konfirmasi di Phantom/Solflare.</div>
+  <div id="assets"></div>
+</div>
+
+<div class="card" id="sellbackCard">
+  <div class="big">Langkah 2 — sell-back FINE (TERAKHIR)</div>
+  <div class="step" id="sellbackNote">Jangan sell FINE sebelum payout mendarat — posisi di bawah ±11,94 jt token kehilangan status counted holder dan payout bisa hangus.</div>
+  <a class="btn locked" id="sellbackBtn" target="_blank" rel="noopener" href="https://purps.co/c/12HxmYWc4JRH7cThBgvapPZBbgzq5qJd8baASAwdpurp">SELL-BACK FINE di purps.co</a>
+  <div class="step muted">Di purps.co: connect wallet D7 → Sell → amount = semua FINE → konfirmasi. Estimasi mark FINE ±$0,0000016/token.</div>
+</div>
+
+<div class="card">
+  <button class="refresh" id="refreshBtn">REFRESH STATUS</button>
+  <div id="log"></div>
+  <div class="mono muted" style="margin-top:8px">D7 D7C75fGzeRpMkVD89DMKyFMq8CacV3SDWhQbKFMJMpCW<br>FINE 12HxmYWc4JRH7cThBgvapPZBbgzq5qJd8baASAwdpurp<br>Pot 8NktQokW2Nwnn8ZjnKpozU2hLuKqvEXzTfcoWxQzEpmZ</div>
+</div>
+
+<script>
+const D7="D7C75fGzeRpMkVD89DMKyFMq8CacV3SDWhQbKFMJMpCW";
+const POT="8NktQokW2Nwnn8ZjnKpozU2hLuKqvEXzTfcoWxQzEpmZ";
+const FINE="12HxmYWc4JRH7cThBgvapPZBbgzq5qJd8baASAwdpurp";
+const SOLMINT="So11111111111111111111111111111111111111112";
+const ASSETS=[
+ {sym:"ANTHROPIC",mint:"Pren1FvFX6J3E4kXhJuCiAD5aDmGEb7qJRncwA8Lkhw",dec:9,pot:0.03567},
+ {sym:"SPACEX",mint:"PreANxuXjsy2pvisWWMNB6YaJNzr7681wJJr2rHsfTh",dec:9,pot:0.72143088},
+ {sym:"METAx",mint:"Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu",dec:8,pot:0.12851285},
+ {sym:"GOOGLx",mint:"XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN",dec:8,pot:0.23438398},
+ {sym:"OPENAI",mint:"PreweJYECqtQwBtpxHL171nL2K6umo692gTm7Q3rpgF",dec:9,pot:0.0027377}
+];
+const RPCS=["https://api.mainnet-beta.solana.com","https://solana-rpc.publicnode.com"];
+const $=id=>document.getElementById(id);
+function log(m){$("log").textContent+=new Date().toLocaleTimeString()+" "+m+"\n";}
+async function rpc(method,params){
+  let err=null;
+  for(const base of RPCS){
+    try{
+      const r=await fetch(base,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+      const d=await r.json(); if(d.result!==undefined) return d.result; err=d.error;
+    }catch(e){err=e;}
+  }
+  throw err||new Error("RPC gagal");
+}
+async function tokenBalances(owner){
+  const out={};
+  for(const prog of ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]){
+    const r=await rpc("getTokenAccountsByOwner",[owner,{programId:prog},{encoding:"jsonParsed"}]);
+    for(const a of (r.value||[])){
+      const i=a.account.data.parsed.info; const amt=parseFloat(i.tokenAmount.uiAmountString||"0");
+      if(amt>0) out[i.mint]=amt;
+    }
+  }
+  return out;
+}
+async function jupQuote(mint,amt,dec){
+  const raw=Math.round(amt*Math.pow(10,dec));
+  const url="https://lite-api.jup.ag/swap/v1/quote?inputMint="+mint+"&outputMint="+SOLMINT+"&amount="+raw+"&slippageBps=100";
+  const r=await fetch(url); const d=await r.json();
+  return parseInt(d.outAmount)/1e9;
+}
+function fmt(n,d=6){return n===null||n===undefined?"—":Number(n).toLocaleString("id-ID",{maximumFractionDigits:d});}
+let refreshing=false;
+async function refresh(){
+  if(refreshing) return; refreshing=true; $("refreshBtn").disabled=true;
+  try{
+    const [d7solR,potSolR,d7toks]=await Promise.all([
+      rpc("getBalance",[D7]), rpc("getBalance",[POT]), tokenBalances(D7)
+    ]);
+    const d7sol=d7solR.value/1e9, potsol=potSolR.value/1e9;
+    const fine=d7toks[FINE]||0;
+    $("d7sol").textContent=fmt(d7sol,6)+" SOL";
+    $("d7fine").textContent=fmt(fine,2);
+    $("potsol").textContent=fmt(potsol,6)+" SOL";
+    let landed=[];
+    const wrap=$("assets"); wrap.innerHTML="";
+    for(const a of ASSETS){
+      const bal=d7toks[a.mint]||0;
+      const div=document.createElement("div");
+      if(bal>0){
+        landed.push(a.sym);
+        let q="quote…";
+        div.innerHTML='<div class="row"><span><b>'+a.sym+'</b> di D7</span><b>'+fmt(bal,6)+'</b></div>'+
+          '<a class="btn green" target="_blank" rel="noopener" href="https://jup.ag/swap/'+a.mint+'-'+SOLMINT+'">JUAL '+a.sym+' → SOL (Jupiter)</a>'+
+          '<div class="muted" style="font-size:13px">Estimasi terima: <span id="q-'+a.sym+'">'+q+'</span></div>';
+        wrap.appendChild(div);
+        jupQuote(a.mint,bal,a.dec).then(v=>{const el=$("q-"+a.sym); if(el) el.textContent="±"+fmt(v,4)+" SOL";})
+          .catch(()=>{const el=$("q-"+a.sym); if(el) el.textContent="quote gagal — cek di Jupiter";});
+      }else{
+        div.innerHTML='<div class="row"><span>'+a.sym+'</span><span class="muted">belum mendarat (pot: '+fmt(a.pot,6)+')</span></div>';
+        wrap.appendChild(div);
+      }
+    }
+    const card=$("statusCard"), btn=$("sellbackBtn");
+    if(landed.length){
+      card.className="card ok";
+      $("statusTitle").textContent="PAYOUT MENDARAT: "+landed.join(", ");
+      $("statusText").textContent="Jual aset payout via Jupiter (Langkah 1), sesudah SOL masuk baru sell-back FINE (Langkah 2).";
+      btn.className="btn green";
+      $("sellbackNote").textContent="Payout sudah mendarat. Sell-back FINE boleh sesudah aset payout terjual.";
+    }else{
+      card.className="card warn";
+      $("statusTitle").textContent="Payout belum mendarat — TAHAN FINE";
+      $("statusText").textContent="D7 belum menerima aset payout. Jangan sell FINE. Halaman ini refresh otomatis tiap 60 detik.";
+      btn.className="btn locked";
+    }
+    log("refresh OK — FINE "+fmt(fine,2)+", payout: "+(landed.join(",")||"belum"));
+  }catch(e){
+    log("refresh gagal: "+(e&&e.message?e.message:e)+" — coba REFRESH lagi");
+  }finally{
+    refreshing=false; $("refreshBtn").disabled=false;
+  }
+}
+$("refreshBtn").addEventListener("click",refresh);
+document.querySelectorAll("a.btn").forEach(a=>a.addEventListener("click",()=>{a.style.pointerEvents="none";setTimeout(()=>a.style.pointerEvents="",4000);}));
+refresh(); setInterval(refresh,60000);
+</script>
+</body>
+</html>
