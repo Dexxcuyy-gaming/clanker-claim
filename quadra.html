@@ -97,7 +97,7 @@ h2{font-size:17px;margin:4px 0}
 <div id="log">log…</div>
 
 <script>
-const RPC="https://mainnet.base.org";
+const RPCS=["https://mainnet.base.org","https://base-rpc.publicnode.com","https://base.drpc.org","https://1rpc.io/base","https://base.meowrpc.com","https://base.gateway.tenderly.co"];
 const W="0x659a2192F2DB507C5dEd4a859566699b64846E62";
 const UR="0x6fF5693b99212Da76ad316178A184AB56D299b43";
 const PERMIT2="0x000000000022D473030F116dDEE9F6B43aC78BA3";
@@ -111,9 +111,9 @@ const HOOKS_V3="0x0d9ddcc907658e3c61318d0f979f978e600aa880";
 const SEL={execute:"3593564c",collect:"06ec16f8",claim:"1e83409a",claimable:"402914f5",stream:"6f2a6791",totalShares:"3a98ef39",totalClaimed:"d54ad2a1",balanceOf:"70a08231",approve:"095ea7b3",p2approve:"87517c45"};
 const BALSLOT="e22bef499b2ebbc799919cce053665edcf4806e64aa69a14e6aa46ad28c12596";
 const ALLOWSLOT="0a154eb6f06ea56b9583fc2f800f5ce7edc31e0c399187ce0d20c09269a4e96c";
-const P2SLOTS={CAT:["947537c6f330982d436c0194142db422500afc992a7e526e1d1cb39431df4690","98ac6cb0d8354c3529c4c7183cd926aafcff2e9aa13629bbddcc197ab52240d6","2c570c02852c4f893ec1a6ecc86de14227d043f457f20bc912bba511d26e3a93","51638bf115c39ce82b5447ac2709c42be9f93f139e5b92f97aee7401d4c5f524","d98e119d4f5fd29ebf9e0ecbbb938b3a61b7dda9310fd28648e9b736d5c0548a","54b298f5f7255cdf12668d3cfddc11001b7ada0f946d69f10b0ec01091db3b91"],SNOW:["0ca92b9e66ed146322dfd34ba3c52a7b5b6b7b3afa81eb693f773e07289d6853","e8ad66a7a5b864f069ac3b9c6bc95f9793bd806ab5598dc0ddfc4b27237002dc","c083efe1aa3462fbdb1ecb0ff05ab5598dc0ddfc4b27237002dc","012e2c21c7bc6dbc1a15bec727cd4f6db35b43cbca865fd96cf97c6fc7c174ff","dbb1068ccc545e504d843d1d5391bd00ad7fe48532c6be59d3f44d6080d8caaa","e0ee51e359949a00a54297adfc39fc8ebe126f7cd4e9af9f55103ec240e86dcb"],QUADRA:["aece88a984f202b4378067047015856e297b715d0a227b1bc300cb6769e7e683","be2bbd4b0015658c2c22752128a8627cdbb523bc0a93bd48560815572b9bf821","5644770d6c1c32c9babe922bf7b8ed73d3d643d846ad8e074f2c6a4218cbbe86","adf3839ebaa66543d5160141d202552f56f4bbc6753bad2ff7f74e2091461fed","e78c3a82854be76dc6e3b6e676e326c8bab5ead89c8e2ad73574a6ce296acc76","f87cef26a060bf73761ae7cec402f6e9beea9ac48bb1c44c0cd911996f240f9c"]};
+const P2SLOTS={CAT:["947537c6f330982d436c0194142db422500afc992a7e526e1d1cb39431df4690","98ac6cb0d8354c3529c4c7183cd926aafcff2e9aa13629bbddcc197ab52240d6","2c570c02852c4f893ec1a6ecc86de14227d043f457f20bc912bba511d26e3a93","51638bf115c39ce82b5447ac2709c42be9f93f139e5b92f97aee7401d4c5f524","d98e119d4f5fd29ebf9e0ecbbb938b3a61b7dda9310fd28648e9b736d5c0548a","54b298f5f7255cdf12668d3cfddc11001b7ada0f946d69f10b0ec01091db3b91"],SNOW:["0ca92b9e66ed146322dfd34ba3c52a7b5b6b7b3afa81eb693f773e07289d6853","e8ad66a7a5b864f069ac3b9c6bc95f9793bd806ab5598dc0ddfc4b27237002dc","c083efe1aa3462fbdb1ecb0ff05ab559d176f2a7fbf7cce31a86624d4772eef6","012e2c21c7bc6dbc1a15bec727cd4f6db35b43cbca865fd96cf97c6fc7c174ff","dbb1068ccc545e504d843d1d5391bd00ad7fe48532c6be59d3f44d6080d8caaa","e0ee51e359949a00a54297adfc39fc8ebe126f7cd4e9af9f55103ec240e86dcb"],QUADRA:["aece88a984f202b4378067047015856e297b715d0a227b1bc300cb6769e7e683","be2bbd4b0015658c2c22752128a8627cdbb523bc0a93bd48560815572b9bf821","5644770d6c1c32c9babe922bf7b8ed73d3d643d846ad8e074f2c6a4218cbbe86","adf3839ebaa66543d5160141d202552f56f4bbc6753bad2ff7f74e2091461fed","e78c3a82854be76dc6e3b6e676e326c8bab5ead89c8e2ad73574a6ce296acc76","f87cef26a060bf73761ae7cec402f6e9beea9ac48bb1c44c0cd911996f240f9c"]};
 const MAX256=(1n<<256n)-1n, MAX160=(1n<<160n)-1n, MAX48=(1n<<48n)-1n, HUGE=(1n<<128n)-1n;
-let account=null, ethPx=0, live=null;
+let account=null, ethPx=0, live=null, retryN=0;
 const $=id=>document.getElementById(id);
 function log(m){$("log").textContent=new Date().toLocaleTimeString("id-ID",{timeZone:"Asia/Jakarta"})+" "+m+"\n"+$("log").textContent;}
 function u256(n){return BigInt(n).toString(16).padStart(64,"0");}
@@ -123,10 +123,22 @@ function fmt(n,d=2){return Number(n).toLocaleString("id-ID",{minimumFractionDigi
 function wib(ts){return new Date(ts*1000).toLocaleString("id-ID",{timeZone:"Asia/Jakarta",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit"})+" WIB";}
 async function rpcBatch(calls){
   const payload=calls.map((c,i)=>({jsonrpc:"2.0",id:i,method:c[0],params:c[1]}));
-  const r=await fetch(RPC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
-  const d=await r.json(); const out=new Array(calls.length);
-  for(const it of d) out[it.id]=it.error?{__error:it.error}:it.result;
-  return out;
+  const body=JSON.stringify(payload);
+  let lastErr=null;
+  for(const rpc of RPCS){
+    try{
+      const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),25000);
+      const r=await fetch(rpc,{method:"POST",headers:{"Content-Type":"application/json"},body,signal:ctl.signal});
+      clearTimeout(to);
+      if(!r.ok)throw new Error("HTTP "+r.status);
+      const d=await r.json();
+      if(!Array.isArray(d))throw new Error("respons bukan batch: "+JSON.stringify(d).slice(0,100));
+      const out=new Array(calls.length);
+      for(const it of d) out[it.id]=it.error?{__error:it.error}:it.result;
+      return out;
+    }catch(e){lastErr=e;}
+  }
+  throw new Error("semua RPC gagal: "+(lastErr?lastErr.message:"?"));
 }
 function call(to,data,ov){const tx={from:W,to,data:"0x"+data};const p=[tx,"latest"];if(ov)p.push(ov);return["eth_call",p];}
 function encBytes(b){const n=b.length/2;return u256(n)+b.padEnd(Math.ceil(n/32)*64,"0");}
@@ -183,22 +195,6 @@ async function refresh(){
     const cArr=ccol[1]*8n/10n, sArr=scol[0]*8n/10n;
     const catModal=Number($("catModal").value||25), snowModal=Number($("snowModal").value||25);
     const catEthWei=BigInt(Math.floor(catModal/ethPx*1e18)), snowEthWei=BigInt(Math.floor(snowModal/ethPx*1e18));
-    const qOut=await quote(ZERO,QUADRA,HOOKS_V3,true,catEthWei,catEthWei,ovEth());
-    const catOut=await quote(CAT,QUADRA,HOOKS_HF,false,qOut,0,null);
-    const cShare=Number(catOut)/Number(catOut+ctsh);
-    const cCap=BigInt(Math.floor(cShare*Number(cUnr+cArr)));
-    const qBack=await quote(CAT,QUADRA,HOOKS_HF,true,catOut,0,ovHolder(CAT,catOut));
-    const ethOut=await quote(ZERO,QUADRA,HOOKS_V3,false,qBack+cCap,0,null);
-    const ethBackOnly=await quote(ZERO,QUADRA,HOOKS_V3,false,qBack,0,null);
-    const catNet=Number(ethOut)/1e18*ethPx-catModal;
-    const catLoss=catModal-Number(ethBackOnly)/1e18*ethPx;
-    const sOut=await quote(ZERO,SNOW,HOOKS_HF,true,snowEthWei,snowEthWei,ovEth());
-    const sShare=Number(sOut)/Number(sOut+stsh);
-    const sCap=BigInt(Math.floor(sShare*Number(sUnr+sArr)));
-    const sBack=await quote(ZERO,SNOW,HOOKS_HF,false,sOut,0,ovHolder(SNOW,sOut));
-    const snowNet=(Number(sCap)+Number(sBack))/1e18*ethPx-snowModal;
-    const snowLoss=snowModal-Number(sBack)/1e18*ethPx;
-    live={now,ethBal,qBal,cBal,sBal,cClaim,sClaim,catFin:Number(cs[4]),snowFin:Number(ss[4]),catNet,snowNet,catOut,sOut,qOut,catEthWei,snowEthWei};
     $("readtime").textContent=wib(now);
     $("ethpx").textContent="$"+fmt(ethPx);
     $("ethbal").textContent=fmt(Number(ethBal)/1e18,6)+" ETH ($"+fmt(Number(ethBal)/1e18*ethPx)+")";
@@ -210,29 +206,54 @@ async function refresh(){
     $("catPot").textContent=fmt(Number(cUnr)/1e18)+" QUADRA";
     $("catArr").textContent=fmt(Number(cArr)/1e18)+" QUADRA";
     $("catTsh").textContent=fmt(Number(ctsh)/1e18,0);
-    $("catBuy").textContent=fmt(Number(qOut)/1e18,0)+" QUADRA → "+fmt(Number(catOut)/1e18,0)+" CAT";
-    $("catShare").textContent=fmt(cShare*100,2)+"%";
-    $("catCap").textContent=fmt(Number(cCap)/1e18)+" QUADRA";
-    $("catNet").innerHTML=(catNet>=0?'<span class="ok">+$':'<span class="bad">−$')+fmt(Math.abs(catNet))+"</span>";
-    $("catLoss").textContent="$"+fmt(catLoss);
     $("catBal").textContent=fmt(Number(cBal)/1e18,0)+" CAT / "+fmt(Number(qBal)/1e18,0)+" QUADRA";
     $("catClaimable").textContent=fmt(Number(cClaim)/1e18,4)+" QUADRA";
     $("catTc").textContent=fmt(Number(ctc)/1e18,2);
+    let catNet=-999,catLoss=0,catOut=0n,qOut=0n,catOk=false;
+    try{
+      qOut=await quote(ZERO,QUADRA,HOOKS_V3,true,catEthWei,catEthWei,ovEth());
+      catOut=await quote(CAT,QUADRA,HOOKS_HF,false,qOut,0,null);
+      const cShare=Number(catOut)/Number(catOut+ctsh);
+      const cCap=BigInt(Math.floor(cShare*Number(cUnr+cArr)));
+      const qBack=await quote(CAT,QUADRA,HOOKS_HF,true,catOut,0,ovHolder(CAT,catOut));
+      const ethOut=await quote(ZERO,QUADRA,HOOKS_V3,false,qBack+cCap,0,null);
+      const ethBackOnly=await quote(ZERO,QUADRA,HOOKS_V3,false,qBack,0,null);
+      catNet=Number(ethOut)/1e18*ethPx-catModal;
+      catLoss=catModal-Number(ethBackOnly)/1e18*ethPx;
+      catOk=true;
+      $("catBuy").textContent=fmt(Number(qOut)/1e18,0)+" QUADRA → "+fmt(Number(catOut)/1e18,0)+" CAT";
+      $("catShare").textContent=fmt(cShare*100,2)+"%";
+      $("catCap").textContent=fmt(Number(cCap)/1e18)+" QUADRA";
+      $("catNet").innerHTML=(catNet>=0?'<span class="ok">+$':'<span class="bad">−$')+fmt(Math.abs(catNet))+"</span>";
+      $("catLoss").textContent="$"+fmt(catLoss);
+    }catch(e){log("CAT quote gagal: "+e.message);$("catNet").textContent="gagal — tap REFRESH";}
     $("snowFinish").textContent=wib(Number(ss[4]))+(now>=Number(ss[4])?" (selesai)":"");
     $("snowPot").textContent=fmt(Number(sUnr)/1e18,6)+" ETH ($"+fmt(Number(sUnr)/1e18*ethPx)+")";
     $("snowArr").textContent=fmt(Number(sArr)/1e18,6)+" ETH";
     $("snowTsh").textContent=fmt(Number(stsh)/1e18,0);
-    $("snowBuy").textContent=fmt(Number(sOut)/1e18,0)+" SNOW";
-    $("snowShare").textContent=fmt(sShare*100,2)+"%";
-    $("snowCap").textContent=fmt(Number(sCap)/1e18,6)+" ETH ($"+fmt(Number(sCap)/1e18*ethPx)+")";
-    $("snowNet").innerHTML=(snowNet>=0?'<span class="ok">+$':'<span class="bad">−$')+fmt(Math.abs(snowNet))+"</span>";
-    $("snowLoss").textContent="$"+fmt(snowLoss);
     $("snowBal").textContent=fmt(Number(sBal)/1e18,0)+" SNOW";
     $("snowClaimable").textContent=fmt(Number(sClaim)/1e18,6)+" ETH";
     $("snowTc").textContent=fmt(Number(stc)/1e18,4);
+    let snowNet=-999,snowLoss=0,sOut=0n,snowOk=false;
+    try{
+      sOut=await quote(ZERO,SNOW,HOOKS_HF,true,snowEthWei,snowEthWei,ovEth());
+      const sShare=Number(sOut)/Number(sOut+stsh);
+      const sCap=BigInt(Math.floor(sShare*Number(sUnr+sArr)));
+      const sBack=await quote(ZERO,SNOW,HOOKS_HF,false,sOut,0,ovHolder(SNOW,sOut));
+      snowNet=(Number(sCap)+Number(sBack))/1e18*ethPx-snowModal;
+      snowLoss=snowModal-Number(sBack)/1e18*ethPx;
+      snowOk=true;
+      $("snowBuy").textContent=fmt(Number(sOut)/1e18,0)+" SNOW";
+      $("snowShare").textContent=fmt(sShare*100,2)+"%";
+      $("snowCap").textContent=fmt(Number(sCap)/1e18,6)+" ETH ($"+fmt(Number(sCap)/1e18*ethPx)+")";
+      $("snowNet").innerHTML=(snowNet>=0?'<span class="ok">+$':'<span class="bad">−$')+fmt(Math.abs(snowNet))+"</span>";
+      $("snowLoss").textContent="$"+fmt(snowLoss);
+    }catch(e){log("SNOW quote gagal: "+e.message);$("snowNet").textContent="gagal — tap REFRESH";}
+    live={now,ethBal,qBal,cBal,sBal,cClaim,sClaim,catFin:Number(cs[4]),snowFin:Number(ss[4]),catNet,snowNet,catOut,sOut,qOut,catEthWei,snowEthWei,catOk,snowOk};
     updateGuards();
     log("refresh ok · CAT net $"+fmt(catNet)+" · SNOW net $"+fmt(snowNet));
-  }catch(e){log("refresh gagal: "+e.message);}
+    retryN=0;
+  }catch(e){log("refresh gagal: "+e.message); if(retryN<3){retryN++; setTimeout(refresh,20000);}}
 }
 function connected(){return account&&account.toLowerCase()===W.toLowerCase();}
 function updateGuards(){
@@ -244,6 +265,7 @@ function updateGuards(){
   const catModal=Number($("catModal").value||25), snowModal=Number($("snowModal").value||25);
   let cr="";
   if(!on)cr="connect 659a dulu";
+  else if(!live.catOk)cr="buy nonaktif: quote CAT gagal — tap REFRESH";
   else if(live.catNet<5)cr="buy nonaktif: net live $"+fmt(live.catNet)+" < $5";
   else if(live.now>=live.catFin)cr="buy nonaktif: stream CAT sudah finish";
   else if(ethBalUsd<catModal+0.5)cr="buy nonaktif: saldo Base kurang (butuh $"+fmt(catModal+0.5)+")";
@@ -257,6 +279,7 @@ function updateGuards(){
   if(!$("catSellQ").classList.contains("done"))$("catSellQ").disabled=!on||live.qBal===0n;
   let sr="";
   if(!on)sr="connect 659a dulu";
+  else if(!live.snowOk)sr="buy nonaktif: quote SNOW gagal — tap REFRESH";
   else if(live.snowNet<5)sr="buy nonaktif: net live $"+fmt(live.snowNet)+" < $5";
   else if(live.now>=live.snowFin)sr="buy nonaktif: stream SNOW sudah finish";
   else if(ethBalUsd<snowModal+0.5)sr="buy nonaktif: saldo Base kurang (butuh $"+fmt(snowModal+0.5)+")";
