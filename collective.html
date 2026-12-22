@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Collective CLCTV — Paket Tap</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px}
+h1{font-size:20px}h2{font-size:16px;margin:20px 0 6px}
+.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:14px;margin:10px 0;line-height:1.55}
+a.btn{display:block;background:#f0b90b;color:#111;text-decoration:none;font-weight:700;
+ padding:18px;border-radius:12px;text-align:center;margin:10px 0;font-size:17px}
+a.btn.sec{background:#2a2f3d;color:#e8eaf0}
+.ok{color:#3ddc84}.bad{color:#ff5c5c}.warn{color:#f0b90b}
+.small{font-size:12px;color:#9aa3b2;word-break:break-all}
+ol li{margin:8px 0}
+</style></head><body>
+<h1>Collective / CLCTV — treasury 13,47 SOL</h1>
+<div class="card" id="status">Memuat status live…</div>
+
+<h2>Urutan tap (satu sesi, wallet D7)</h2>
+<div class="card"><ol>
+<li><b>Top-up D7</b> ke ±0,55 SOL (sekarang lihat status di atas).</li>
+<li><b>Buy 100M CLCTV</b> (±0,465 SOL) di pump.fun — set slippage 5%. Jangan buy kalau status di atas merah.</li>
+<li><b>Deposit</b> 100M CLCTV di Realms (tombol Deposit / Join DAO).</li>
+<li><b>Buat proposal</b> di Realms: tipe <b>Transfer SOL</b> dari treasury, jumlah <b>13,4 SOL</b>, tujuan wallet D7 lu. Judul bebas (mis. "Treasury Distribution to Holders").</li>
+<li><b>Sign-off</b> proposal (mulai voting 3 hari), lalu <b>Vote Approve</b> pakai 100M lu.</li>
+<li>Tunggu 3 hari. Pantau halaman ini: kalau guardian gerak / ada veto, kabari Muse.</li>
+<li>Sesudah voting selesai &amp; Succeeded: <b>Finalize → Execute</b> di Realms, lalu <b>Withdraw</b> deposit CLCTV, <b>sell-back</b> 100M di pump.fun.</li>
+</ol></div>
+
+<a class="btn" href="https://pump.fun/coin/4wmm49P3dgjmRhUx7hUS7fePTn3csSQzVXGxt6DKG113" target="_blank" rel="noopener">1 · BUY / SELL CLCTV (pump.fun)</a>
+<a class="btn" href="https://app.realms.today/dao/6Q9CCKDexcmhn82SEYKb9ijgGiUz19L2vGRqsqnf3cmb" target="_blank" rel="noopener">2 · REALMS — Deposit, Proposal, Vote, Execute</a>
+<a class="btn sec" href="https://solscan.io/account/B6JvSU1eAdUcv3vDRkQogFjSr9Yigsu4URormHiPytXH" target="_blank" rel="noopener">Cek treasury di Solscan</a>
+<a class="btn sec" href="https://solscan.io/account/7ro9eK3dMNmu393STyAmjLqdjgw7virUgeZiGBZc9wzU" target="_blank" rel="noopener">Cek guardian di Solscan</a>
+
+<div class="card"><b class="bad">ABORT — jangan buy / sell-back segera bila:</b><br>
+• Guardian aktif lagi (status merah di atas) sebelum buy.<br>
+• Treasury berubah dari 13,4697 SOL.<br>
+• Proposal kena veto → relinquish vote, withdraw, sell-back 100M (loss ±$0,2–1).<br>
+• Rival buy besar buat deny → kabari Muse, hitung ulang sebelum lanjut.</div>
+
+<p class="small">Mint CLCTV 4wmm49P3dgjmRhUx7hUS7fePTn3csSQzVXGxt6DKG113 · Realm 6Q9CCKDexcmhn82SEYKb9ijgGiUz19L2vGRqsqnf3cmb · Treasury B6JvSU1eAdUcv3vDRkQogFjSr9Yigsu4URormHiPytXH · Guardian 7ro9eK3dMNmu393STyAmjLqdjgw7virUgeZiGBZc9wzU · D7 D7C75fGzeRpMkVD89DMKyFMq8CacV3SDWhQbKFMJMpCW</p>
+
+<script>
+const RPCS=["https://api.mainnet-beta.solana.com","https://solana-rpc.publicnode.com"];
+const TREASURY="B6JvSU1eAdUcv3vDRkQogFjSr9Yigsu4URormHiPytXH";
+const GUARDIAN="7ro9eK3dMNmu393STyAmjLqdjgw7virUgeZiGBZc9wzU";
+const D7="D7C75fGzeRpMkVD89DMKyFMq8CacV3SDWhQbKFMJMpCW";
+const POOL_QUOTE="7eVDRwdnnp8Fa38fyJR37w8bXSREAds7xWiHMaUWw44d";
+async function rpc(method,params){
+  for(const url of RPCS){
+    try{
+      const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+      const j=await r.json();
+      if(j.result!==undefined)return j.result;
+    }catch(e){}
+  }
+  throw new Error("RPC gagal");
+}
+function fmtTime(ts){
+  return new Date(ts*1000).toLocaleString("id-ID",{timeZone:"Asia/Jakarta",
+    day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})+" WIB";
+}
+async function refresh(){
+  const el=document.getElementById("status");
+  try{
+    const [treasury,guardianBal,d7,poolQ,sigs]=await Promise.all([
+      rpc("getBalance",[TREASURY]),rpc("getBalance",[GUARDIAN]),
+      rpc("getBalance",[D7]),rpc("getBalance",[POOL_QUOTE]),
+      rpc("getSignaturesForAddress",[GUARDIAN,{limit:1}])]);
+    const tSol=treasury.value/1e9, gSol=guardianBal.value/1e9,
+          d7Sol=d7.value/1e9, qSol=poolQ.value/1e9;
+    const last=sigs[0];
+    const dormantDays=last?((Date.now()/1000-last.blockTime)/86400):0;
+    const guardianOk=last&&last.blockTime<1764170000; // sebelum 26 Nov 2026 19:30 WIB
+    const treasuryOk=Math.abs(tSol-13.469699653)<0.001;
+    const go=guardianOk&&treasuryOk;
+    el.innerHTML=
+      `<b class="${go?"ok":"bad"}">${go?"🟢 AMAN BUY":"🔴 JANGAN BUY — cek dulu"}</b><br>`+
+      `Treasury: <b>${tSol.toFixed(6)} SOL</b> ${treasuryOk?"(utuh)":"<span class=bad>(BERUBAH!)</span>"}<br>`+
+      `Guardian: saldo ${gSol.toFixed(6)} SOL · terakhir aktif ${last?fmtTime(last.blockTime):"?"} `+
+      `(${dormantDays.toFixed(1)} hari diam) ${guardianOk?"":"<span class=bad>AKTIF LAGI!</span>"}<br>`+
+      `Wallet D7: <b>${d7Sol.toFixed(6)} SOL</b> ${d7Sol>=0.55?"(cukup)":"<span class=warn>(top-up ke ±0,55)</span>"}<br>`+
+      `Pool quote: ${qSol.toFixed(4)} WSOL · buy 100M ±0,465 SOL<br>`+
+      `<span class="small">data ${new Date().toLocaleTimeString("id-ID",{timeZone:"Asia/Jakarta"})} WIB · refresh 60 dtk</span>`;
+  }catch(e){
+    el.innerHTML='<span class="warn">Status live gagal dimuat (RPC sibuk) — refresh halaman.</span>';
+  }
+}
+refresh();setInterval(refresh,60000);
+</script>
+</body></html>
