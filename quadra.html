@@ -24,7 +24,7 @@ h2{font-size:17px;margin:4px 0}
 <div class="row"><span class="k">Jam baca (WIB)</span><span class="v" id="readtime">…</span></div>
 <div class="row"><span class="k">Harga ETH</span><span class="v" id="ethpx">…</span></div>
 <div class="row"><span class="k">Saldo ETH 659a (Base)</span><span class="v" id="ethbal">…</span></div>
-<div class="row"><span class="k">Kebutuhan funding (3 token + gas)</span><span class="v" id="fundneed">…</span></div>
+<div class="row"><span class="k">Kebutuhan funding (top-up Q6900 + gas)</span><span class="v" id="fundneed">…</span></div>
 <div class="row"><span class="k">Status funding</span><span class="v" id="fundstatus">…</span></div>
 </div>
 
@@ -86,21 +86,21 @@ h2{font-size:17px;margin:4px 0}
 </div>
 
 <div class="card">
-<h2>3 · Q6900 (reward QUADRA)</h2>
+<h2>3 · Q6900 TOP-UP (reward QUADRA) — posisi sudah open, JANGAN collect</h2>
 <div class="row"><span class="k">CA</span><span class="v">0xdd49f5924f7e07e1fb1659f866a0076d47470e90</span></div>
 <div class="row"><span class="k">Stream finish (WIB)</span><span class="v" id="qFinish">…</span></div>
 <div class="row"><span class="k">Pot belum cair (QUADRA)</span><span class="v" id="qPot">…</span></div>
 <div class="row"><span class="k">Collect arrival → holder (QUADRA)</span><span class="v" id="qArr">…</span></div>
 <div class="row"><span class="k">totalShares sekarang</span><span class="v" id="qTsh">…</span></div>
 <div class="row"><span class="k">Buy $25 → Q6900</span><span class="v" id="qBuy">…</span></div>
-<div class="row"><span class="k">Share kamu</span><span class="v" id="qShare">…</span></div>
-<div class="row"><span class="k">Capture pot (QUADRA)</span><span class="v" id="qCap">…</span></div>
-<div class="row"><span class="k">NET $25 (satu angka, sebelum gas ±$0,05)</span><span class="v" id="qNet">…</span></div>
+<div class="row"><span class="k">Share sesudah top-up</span><span class="v" id="qShare">…</span></div>
+<div class="row"><span class="k">Capture TAMBAHAN sisa stream (QUADRA)</span><span class="v" id="qCap">…</span></div>
+<div class="row"><span class="k">DELTA top-up vs tahan saja (sebelum gas ±$0,05)</span><span class="v" id="qNet">…</span></div>
 <div class="row"><span class="k">Max loss (sell-back langsung)</span><span class="v" id="qLoss">…</span></div>
 <div class="row"><span class="k">Saldo Q6900 659a</span><span class="v" id="qBal">…</span></div>
 <div class="row"><span class="k">Claimable QUADRA sekarang</span><span class="v" id="qClaimable">…</span></div>
 <label class="k">Modal Q6900 (USD)</label><input id="qModal" type="number" value="25" min="5" step="1">
-<button class="b-collect" id="qCollect" disabled>1 · COLLECT (tarik fee pool ke pot)</button>
+<button class="b-collect" id="qCollect" disabled>1 · COLLECT — JANGAN TAP (stream jalan, restart 24 jam)</button>
 <button class="b-buy" id="qBuyQ" disabled>2 · BUY QUADRA (modal)</button>
 <div class="reason" id="qBuyReason"></div>
 <button class="b-approve" id="qApprQ" disabled>3 · APPROVE QUADRA → Permit2</button>
@@ -112,6 +112,7 @@ h2{font-size:17px;margin:4px 0}
 <button class="b-approve" id="qP2T" disabled>8 · PERMIT2 APPROVE Q6900 → Router</button>
 <button class="b-sell" id="qSellT" disabled>9 · SELL Q6900 → QUADRA</button>
 <button class="b-sell" id="qSellQ" disabled>10 · SELL QUADRA → ETH (semua)</button>
+<div class="reason" id="qExitReason"></div>
 </div>
 
 <div class="card">
@@ -119,7 +120,7 @@ h2{font-size:17px;margin:4px 0}
 <div class="sub">• Claim HolderFactory: CAT sudah ada claim sukses on-chain (totalClaimed live <span id="catTc">…</span> QUADRA); SNOW belum ada claim sukses (totalClaimed <span id="snowTc">…</span> ETH) — mekanisme claim SNOW terbukti dari source + sim revert NothingToClaim di saldo 0, tapi first-claim SNOW belum teruji. Q6900 sama: totalClaimed live <span id="qTc">…</span> QUADRA — first-claim Q6900 belum teruji.<br>
 • Pot cair linear 24 jam pro-rata balance×waktu: claim penuh hanya setelah stream finish. Rival yang buy di tengah jalan mengencerkan share.<br>
 • Exit selalu bisa sell-back; max loss di atas = modal − hasil sell-back langsung (harga bisa bergerak).<br>
-• Urutan wajib: COLLECT dulu, baru BUY (collect me-restart stream 24 jam untuk fee baru; buy sebelum collect kehilangan arrival).<br>
+• TOP-UP Q6900 (stream sedang jalan): JANGAN COLLECT — collect me-restart/spread ulang sisa stream 24 jam dari sekarang. Langsung langkah 2 BUY QUADRA. (Collect-dulu hanya untuk posisi fresh saat stream sudah selesai.)<br>
 • Gate holder: saldo ≥100.000 token; di bawah itu share = 0.</div>
 </div>
 
@@ -230,7 +231,7 @@ async function refresh(){
     $("readtime").textContent=wib(now);
     $("ethpx").textContent="$"+fmt(ethPx);
     $("ethbal").textContent=fmt(Number(ethBal)/1e18,6)+" ETH ($"+fmt(Number(ethBal)/1e18*ethPx)+")";
-    const needUsd=catModal+snowModal+qModal+1;
+    const needUsd=(qtBal>0n?qModal:catModal+snowModal+qModal)+1;
     $("fundneed").textContent="$"+fmt(needUsd)+" ("+fmt(needUsd/ethPx,6)+" ETH)";
     const short=needUsd-Number(ethBal)/1e18*ethPx;
     $("fundstatus").innerHTML=short<=0?'<span class="ok">cukup</span>':'<span class="bad">kurang $'+fmt(short)+' — bridge ETH ke Base 659a dulu</span>';
@@ -293,8 +294,9 @@ async function refresh(){
     try{
       qqOut=await quote(ZERO,QUADRA,HOOKS_V3,true,qEthWei,qEthWei,ovEth());
       qtOut=await quote(QUADRA,Q6900,HOOKS_HF,true,qqOut,0,null);
-      const qShare=Number(qtOut)/Number(qtOut+qtsh);
-      const qCap=BigInt(Math.floor(qShare*Number(qUnr+qArr)));
+      const qShareNow=qtsh>0n?Number(qtBal)/Number(qtsh):0;
+      const qShare=(Number(qtBal)+Number(qtOut))/(Number(qtsh)+Number(qtOut));
+      const qCap=BigInt(Math.floor((qShare-qShareNow)*Number(qUnr)));
       const qBack=await quote(QUADRA,Q6900,HOOKS_HF,false,qtOut,0,ovHolder(Q6900,qtOut));
       const qEthOut=await quote(ZERO,QUADRA,HOOKS_V3,false,qBack+qCap,0,null);
       const qEthBackOnly=await quote(ZERO,QUADRA,HOOKS_V3,false,qBack,0,null);
@@ -316,7 +318,7 @@ async function refresh(){
 function connected(){return account&&account.toLowerCase()===W.toLowerCase();}
 function updateGuards(){
   const on=connected();
-  const ids=["catCollect","catApprQ","catP2Q","catApprC","catP2C","snowCollect","snowAppr","snowP2","qCollect","qApprQ","qP2Q","qApprT","qP2T"];
+  const ids=["catCollect","catApprQ","catP2Q","catApprC","catP2C","snowCollect","snowAppr","snowP2","qApprQ","qP2Q","qApprT","qP2T"];
   for(const id of ids){const b=$(id);if(!b.classList.contains("done"))b.disabled=!on;}
   if(!live)return;
   const ethBalUsd=Number(live.ethBal)/1e18*ethPx;
@@ -348,10 +350,11 @@ function updateGuards(){
   if(!$("snowSell").classList.contains("done"))$("snowSell").disabled=!on||live.sBal===0n;
   const qModal=Number($("qModal").value||25);
   const qStreamLive=live.now<live.qFin&&live.qUnr>0n;
+  if(!$("qCollect").classList.contains("done"))$("qCollect").disabled=!on||qStreamLive;
   let qr="";
   if(!on)qr="connect 659a dulu";
   else if(!live.qOk)qr="buy nonaktif: quote Q6900 gagal — tap REFRESH";
-  else if(live.qNet<5)qr="buy nonaktif: net live $"+fmt(live.qNet)+" < $5";
+  else if(live.qNet<(live.qtBal>0n?2:5))qr=live.qtBal>0n?"buy nonaktif: delta top-up live $"+fmt(live.qNet)+" < $2 — sudah nggak worth, tahan saja":"buy nonaktif: net live $"+fmt(live.qNet)+" < $5";
   else if(!qStreamLive&&live.qArr===0n)qr="buy nonaktif: stream selesai & tidak ada arrival — pot habis";
   else if(!qStreamLive&&!$("qCollect").classList.contains("done"))qr="buy nonaktif: COLLECT dulu (langkah 1) — arrival menunggu; buy sesudah collect";
   else if(ethBalUsd<qModal+0.5)qr="buy nonaktif: saldo Base kurang (butuh $"+fmt(qModal+0.5)+")";
@@ -361,9 +364,10 @@ function updateGuards(){
   const qAmt=q6900QIn===0n?0n:(q6900QIn<live.qBal?q6900QIn:live.qBal);
   if(!$("qBuyT").classList.contains("done"))$("qBuyT").disabled=!on||qAmt===0n;
   $("qBuyTReason").textContent=qAmt===0n?"QUADRA langkah 2 belum ada — buy QUADRA dulu di panel ini":"";
-  if(!$("qClaim").classList.contains("done"))$("qClaim").disabled=!on||live.qClaim===0n;
-  if(!$("qSellT").classList.contains("done"))$("qSellT").disabled=!on||live.qtBal===0n;
-  if(!$("qSellQ").classList.contains("done"))$("qSellQ").disabled=!on||live.qBal===0n;
+  if(!$("qClaim").classList.contains("done"))$("qClaim").disabled=!on||live.qClaim===0n||live.now<live.qFin;
+  if(!$("qSellT").classList.contains("done"))$("qSellT").disabled=!on||live.qtBal===0n||live.now<live.qFin;
+  if(!$("qSellQ").classList.contains("done"))$("qSellQ").disabled=!on||live.qBal===0n||live.now<live.qFin;
+  $("qExitReason").textContent=live.now<live.qFin?"CLAIM/SELL terkunci sampai stream finish — exit sekarang = forfeit sisa stream":"";
 }
 async function sendTx(btn,to,data,value,label){
   if(btn.disabled||btn.classList.contains("done"))return;
@@ -431,18 +435,24 @@ $("snowSell").onclick=async e=>{
 };
 $("qCollect").onclick=e=>sendTx(e.target,HF,SEL.collect+pad(Q6900),0,"Q6900 collect");
 $("qBuyQ").onclick=async e=>{
-  const modal=Number($("qModal").value||25); const wei=BigInt(Math.floor(modal/ethPx*1e18));
-  const q=await quote(ZERO,QUADRA,HOOKS_V3,true,wei,wei,ovEth());
-  q6900QIn=q;
-  sendTx(e.target,UR,v4swap(ZERO,QUADRA,HOOKS_V3,true,wei,q*99n/100n),wei,"buy QUADRA (Q6900)");
+  e.target.disabled=true;
+  try{
+    const modal=Number($("qModal").value||25); const wei=BigInt(Math.floor(modal/ethPx*1e18));
+    const q=await quote(ZERO,QUADRA,HOOKS_V3,true,wei,wei,ovEth());
+    q6900QIn=q;
+    sendTx(e.target,UR,v4swap(ZERO,QUADRA,HOOKS_V3,true,wei,q*99n/100n),wei,"buy QUADRA (Q6900)");
+  }catch(err){log("buy QUADRA gagal quote: "+err.message);updateGuards();}
 };
 $("qApprQ").onclick=e=>sendTx(e.target,QUADRA,SEL.approve+pad(PERMIT2)+u256(MAX256),0,"approve QUADRA (Q6900)");
 $("qP2Q").onclick=e=>sendTx(e.target,PERMIT2,SEL.p2approve+pad(QUADRA)+pad(UR)+u256(MAX160)+u256(MAX48),0,"permit2 QUADRA (Q6900)");
 $("qBuyT").onclick=async e=>{
-  const bal=q6900QIn===0n?0n:(q6900QIn<live.qBal?q6900QIn:live.qBal);
-  if(bal===0n){log("buy Q6900 batal: QUADRA langkah 2 belum ada");return;}
-  const q=await quote(QUADRA,Q6900,HOOKS_HF,true,bal,0,null);
-  sendTx(e.target,UR,v4swap(QUADRA,Q6900,HOOKS_HF,true,bal,q*99n/100n),0,"buy Q6900");
+  e.target.disabled=true;
+  try{
+    const bal=q6900QIn===0n?0n:(q6900QIn<live.qBal?q6900QIn:live.qBal);
+    if(bal===0n){log("buy Q6900 batal: QUADRA langkah 2 belum ada");updateGuards();return;}
+    const q=await quote(QUADRA,Q6900,HOOKS_HF,true,bal,0,null);
+    sendTx(e.target,UR,v4swap(QUADRA,Q6900,HOOKS_HF,true,bal,q*99n/100n),0,"buy Q6900");
+  }catch(err){log("buy Q6900 gagal quote: "+err.message);updateGuards();}
 };
 $("qClaim").onclick=e=>sendTx(e.target,Q6900,SEL.claim+pad(W),0,"claim Q6900");
 $("qApprT").onclick=e=>sendTx(e.target,Q6900,SEL.approve+pad(PERMIT2)+u256(MAX256),0,"approve Q6900");
