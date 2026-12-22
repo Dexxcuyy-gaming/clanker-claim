@@ -44,9 +44,59 @@ a{color:#f0b90b}
 <p class="small">Mint CLCTV 4wmm49P3dgjmRhUx7hUS7fePTn3csSQzVXGxt6DKG113 · Realm 6Q9CCKDexcmhn82SEyKb9ijgGiUz19L2vGRqsqnf3cmb · Governance 4qvbtU6JgooWb31A4wmeegswLEYTWzCTBpGLcazdLG7f · Treasury B6JvSU1eAdUcv3vDRkQogFjSr9Yigsu4URormHiPytXH · Guardian 7ro9eK3dMNmu393STyAmjLqdjgw7virUgeZiGBZc9wzU · D7 D7C75fGzeRpMkVD89DMKyFMq8CacV3SDWhQbKFMJMpCW</p>
 
 <script>
+const BUFFER_CDNS=["https://cdnjs.cloudflare.com/ajax/libs/buffer/6.0.3/buffer.min.js",
+                   "https://cdn.jsdelivr.net/npm/buffer@6.0.3/dist/buffer.min.js",
+                   "https://unpkg.com/buffer@6.0.3/dist/buffer.min.js"];
 const CDNS=["https://unpkg.com/@solana/web3.js@1.98.4/lib/index.iife.min.js",
             "https://cdn.jsdelivr.net/npm/@solana/web3.js@1.98.4/lib/index.iife.min.js"];
-function loadLib(i){
+// Buffer polyfill WAJIB dimuat sebelum web3.js + kode halaman (Buffer.from di PDA builders).
+// Browser Phantom tidak menyediakan global Buffer -> "Buffer is not defined", status gagal, tombol mati.
+function installBufferShim(){
+  // Cadangan terakhir bila semua CDN polyfill gagal: cukup untuk Buffer.from(string|Uint8Array|array)
+  // yang dipakai halaman ini, supaya status + tombol tetap hidup.
+  class BufferShim extends Uint8Array{
+    static from(input,enc){
+      if(typeof input==="string"){
+        if(enc==="base64"){const bin=atob(input);const out=new BufferShim(bin.length);
+          for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out;}
+        if(enc==="hex"){const out=new BufferShim(input.length/2);
+          for(let i=0;i<out.length;i++)out[i]=parseInt(input.substr(i*2,2),16);return out;}
+        return new BufferShim(new TextEncoder().encode(input));
+      }
+      if(input instanceof ArrayBuffer)return new BufferShim(new Uint8Array(input));
+      return new BufferShim(input);
+    }
+    static alloc(n){return new BufferShim(n);}
+    static allocUnsafe(n){return new BufferShim(n);}
+    static concat(list){let len=0;list.forEach(a=>len+=a.length);
+      const out=new BufferShim(len);let o=0;list.forEach(a=>{out.set(a,o);o+=a.length;});return out;}
+    static isBuffer(x){return x instanceof BufferShim;}
+    static byteLength(s){return new TextEncoder().encode(String(s)).length;}
+    toString(enc){
+      if(enc==="base64"){let bin="";this.forEach(b=>bin+=String.fromCharCode(b));return btoa(bin);}
+      if(enc==="hex")return Array.from(this).map(b=>b.toString(16).padStart(2,"0")).join("");
+      return new TextDecoder().decode(this);
+    }
+  }
+  window.Buffer=BufferShim;
+}
+function loadBuffer(i){
+  return new Promise(res=>{
+    if(window.Buffer)return res();
+    if(window.buffer&&window.buffer.Buffer){window.Buffer=window.buffer.Buffer;return res();}
+    if(i>=BUFFER_CDNS.length){installBufferShim();return res();}
+    const s=document.createElement("script");s.src=BUFFER_CDNS[i];
+    s.onload=()=>{
+      if(window.buffer&&window.buffer.Buffer)window.Buffer=window.buffer.Buffer;
+      window.Buffer?res():loadBuffer(i+1).then(res);
+    };
+    s.onerror=()=>loadBuffer(i+1).then(res);
+    document.head.appendChild(s);
+  });
+}
+async function loadLib(i){
+  if(!window.process)window.process={env:{}};
+  await loadBuffer(0);
   return new Promise((res,rej)=>{
     if(window.solanaWeb3)return res();
     if(i>=CDNS.length)return rej(new Error("library Solana gagal dimuat — cek koneksi, refresh"));
