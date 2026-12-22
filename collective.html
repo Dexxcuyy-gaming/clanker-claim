@@ -121,7 +121,8 @@ const TRANSFER_LAMPORTS=13400000000n; // 13,4 SOL
 const VOTING_SECONDS=259200;
 const STATES=["Draft","SigningOff","Voting","Succeeded","Executing","Completed","Cancelled","Defeated","ExecutingWithErrors","Vetoed"];
 let provider=null, connected=null, busy=false;
-let S={sol:0,clctvRaw:0n,clctvAcct:null,depositRaw:0n,treasury:0,guardianOk:false,treasuryOk:false,proposal:null};
+let S={sol:0,clctvRaw:0n,clctvAcct:null,depositRaw:0n,treasury:0,guardianOk:false,treasuryOk:false,proposal:null,
+  guardKnown:false,treasuryKnown:false,clctvKnown:false,lastGuardianTime:null,statusPartial:false};
 
 function log(m){const el=document.getElementById("log");
   el.textContent=new Date().toLocaleTimeString("id-ID",{timeZone:"Asia/Jakarta"})+" "+m+"\n"+el.textContent;}
@@ -326,51 +327,74 @@ function parseProposal(bytes){
   return {state,yesWeight,denyWeight:deny||0n,draftAt,votingAt,completedAt};
 }
 
-// ---------- state refresh ----------
+// ---------- state refresh (parsial: RPC gagal sebagian tidak mematikan tombol) ----------
+async function fetchClctv(){
+  const tokenAccts=await rpc("getTokenAccountsByOwner",[D7,{mint:MINT},{encoding:"jsonParsed"}]);
+  let raw=0n,acct=null;
+  for(const a of tokenAccts.value){
+    const amt=BigInt(a.account.data.parsed.info.tokenAmount.amount);
+    if(amt>raw){raw=amt;acct=a.pubkey;}
+  }
+  S.clctvRaw=raw;S.clctvAcct=acct;S.clctvKnown=true;
+  return raw;
+}
 async function refresh(){
   const el=document.getElementById("status");
-  try{
-    await loadLib(0);
-    const [treasury,guardianBal,d7bal,sigs,tokenAccts,torInfo]=await Promise.all([
-      rpc("getBalance",[TREASURY]),rpc("getBalance",[GUARDIAN]),
-      rpc("getBalance",[D7]),rpc("getSignaturesForAddress",[GUARDIAN,{limit:1}]),
-      rpc("getTokenAccountsByOwner",[D7,{mint:MINT},{encoding:"jsonParsed"}]),
-      rpc("getAccountInfo",[torPda().toBase58(),{encoding:"base64"}])]);
-    S.treasury=treasury.value/1e9;S.sol=d7bal.value/1e9;
-    const last=sigs[0];
-    S.guardianOk=!!(last&&last.blockTime<1764170000);
+  try{await loadLib(0);}catch(e){
+    el.innerHTML='<span class="warn">Library Solana gagal dimuat: '+e.message+' — refresh halaman.</span>';
+    return;
+  }
+  // Semua query non-indexed (getBalance/getSignaturesForAddress/getTokenAccountsByOwner/
+  // getAccountInfo). getProgramAccounts DIHAPUS: RPC publik menolak indexed query
+  // (-32602 "Indexed requests require a personal token").
+  const jobs=[
+    rpc("getBalance",[TREASURY]),
+    rpc("getSignaturesForAddress",[GUARDIAN,{limit:1}]),
+    rpc("getBalance",[D7]),
+    fetchClctv(),
+    rpc("getAccountInfo",[torPda().toBase58(),{encoding:"base64"}])];
+  const [treasuryR,sigsR,d7R,clctvR,torR]=await Promise.allSettled(jobs);
+  let failures=0;
+  if(treasuryR.status==="fulfilled"){
+    S.treasury=treasuryR.value.value/1e9;S.treasuryKnown=true;
     S.treasuryOk=Math.abs(S.treasury-13.469699653)<0.01&&S.treasury>=13.4;
-    S.clctvRaw=0n;S.clctvAcct=null;
-    for(const a of tokenAccts.value){
-      const amt=BigInt(a.account.data.parsed.info.tokenAmount.amount);
-      if(amt>S.clctvRaw){S.clctvRaw=amt;S.clctvAcct=a.pubkey;}
-    }
+  }else failures++;
+  if(sigsR.status==="fulfilled"){
+    const last=sigsR.value[0];
+    if(last){S.lastGuardianTime=last.blockTime;S.guardKnown=true;
+      // Guardian diam sejak 26 Nov 2026 19:22:53 WIB (epoch 1795695773).
+      // Guard merah hanya bila dia aktif lagi sesudah 1 Des 2026 (1796058000).
+      S.guardianOk=last.blockTime<1796058000;}
+  }else failures++;
+  if(d7R.status==="fulfilled")S.sol=d7R.value.value/1e9;else failures++;
+  if(clctvR.status!=="fulfilled")failures++;
+  if(torR.status==="fulfilled"){
     S.depositRaw=0n;
-    if(torInfo.value){
-      const b=b64ToBytes(torInfo.value.data[0]);
+    if(torR.value.value){
+      const b=b64ToBytes(torR.value.value.data[0]);
       S.depositRaw=new DataView(b.buffer,b.byteOffset,b.byteLength).getBigUint64(97,true);
     }
-    // proposal discovery: milik TOR kita (offset 66), terbaru
-    S.proposal=null;
-    try{
-      const props=await rpc("getProgramAccounts",[GOV_PROG,{encoding:"base64",
-        filters:[{memcmp:{offset:66,bytes:torPda().toBase58()}}]}]);
-      let best=null;
-      for(const p of props){
-        const parsed=parseProposal(b64ToBytes(p.account.data[0]));
-        if(!best||parsed.draftAt>best.parsed.draftAt)best={addr:p.pubkey,parsed};
-      }
-      S.proposal=best;
-    }catch(e){log("cari proposal gagal: "+e.message);}
-    renderStatus(last);
-    updateButtons();
-  }catch(e){
-    el.innerHTML='<span class="warn">Status live gagal dimuat: '+e.message+' — refresh halaman.</span>';
-  }
+  }else failures++;
+  // Proposal ditemukan via alamat deterministik (seed tersimpan -> PDA), BUKAN scan program.
+  try{
+    let propAddr=localStorage.getItem("collective_proposal");
+    if(!propAddr){
+      const seedB64=localStorage.getItem("collective_seed");
+      if(seedB64)propAddr=proposalPda(b64ToBytes(seedB64)).toBase58();
+    }
+    if(propAddr){
+      const info=await rpc("getAccountInfo",[propAddr,{encoding:"base64"}]);
+      S.proposal=info.value?{addr:propAddr,parsed:parseProposal(b64ToBytes(info.value.data[0]))}:null;
+    }else S.proposal=null;
+  }catch(e){failures++;log("cek proposal gagal (pakai data terakhir): "+e.message);}
+  S.statusPartial=failures>0;
+  renderStatus();
+  updateButtons();
 }
-function renderStatus(last){
+function renderStatus(){
   const el=document.getElementById("status");
-  const go=S.guardianOk&&S.treasuryOk;
+  const guardBad=(S.guardKnown&&!S.guardianOk)||(S.treasuryKnown&&!S.treasuryOk);
+  const go=S.guardKnown&&S.treasuryKnown&&S.guardianOk&&S.treasuryOk;
   let propHtml="Proposal: belum ada";
   if(S.proposal){
     const p=S.proposal.parsed;
@@ -384,11 +408,12 @@ function renderStatus(last){
     }
   }
   el.innerHTML=
-    `<b class="${go?"ok":"bad"}">${go?"🟢 GUARD AMAN":"🔴 GUARD MERAH — jangan ALL-IN"}</b><br>`+
-    `Treasury: <b>${S.treasury.toFixed(6)} SOL</b>${S.treasuryOk?"":" <span class=bad>(berubah!)</span>"}<br>`+
-    `Guardian terakhir aktif: ${last?fmtTime(last.blockTime):"?"}${S.guardianOk?"":" <span class=bad>AKTIF LAGI!</span>"}<br>`+
-    `D7: <b>${S.sol.toFixed(6)} SOL</b> · CLCTV di wallet: <b>${fmtTok(S.clctvRaw)}</b> · sudah deposit: <b>${fmtTok(S.depositRaw)}</b><br>`+
+    `<b class="${guardBad?"bad":go?"ok":"warn"}">${guardBad?"🔴 GUARD MERAH — jangan ALL-IN":go?"🟢 GUARD AMAN":"🟡 GUARD BELUM TERBACA — tombol tetap hidup, simulasi tx penentu"}</b><br>`+
+    `Treasury: <b>${S.treasuryKnown?S.treasury.toFixed(6)+" SOL":"belum terbaca"}</b>${S.treasuryKnown&&!S.treasuryOk?" <span class=bad>(berubah!)</span>":""}<br>`+
+    `Guardian terakhir aktif: ${S.lastGuardianTime?fmtTime(S.lastGuardianTime):"belum terbaca"}${S.guardKnown&&!S.guardianOk?" <span class=bad>AKTIF LAGI!</span>":""}<br>`+
+    `D7: <b>${S.sol.toFixed(6)} SOL</b> · CLCTV di wallet: <b>${S.clctvKnown?fmtTok(S.clctvRaw):"belum terbaca"}</b> · sudah deposit: <b>${fmtTok(S.depositRaw)}</b><br>`+
     propHtml+
+    (S.statusPartial?`<br><span class="warn">Sebagian data RPC gagal — pakai data terakhir, simulasi tx tetap penentu.</span>`:"")+
     `<br><span class="small">data ${new Date().toLocaleTimeString("id-ID",{timeZone:"Asia/Jakarta"})} WIB · refresh 30 dtk</span>`;
 }
 function updateButtons(){
@@ -398,8 +423,12 @@ function updateButtons(){
   const votingDone=hasProp&&S.proposal.parsed.votingAt&&
     Math.floor(Date.now()/1000)>=S.proposal.parsed.votingAt+VOTING_SECONDS;
   const set=(id,on)=>{document.getElementById(id).disabled=!(on&&!busy);};
-  set("allin",isD7&&S.guardianOk&&S.treasuryOk&&S.clctvRaw>48178352000000n&&!hasProp);
-  set("deposit",isD7&&S.clctvRaw>0n&&S.depositRaw===0n);
+  // Guard hanya mengunci bila TERBUKTI merah dari data terbaca. Status RPC gagal/
+  // belum terbaca TIDAK mematikan tombol — simulasi tx sebelum kirim jadi penentu.
+  const guardBad=(S.guardKnown&&!S.guardianOk)||(S.treasuryKnown&&!S.treasuryOk);
+  const clctvOk=!S.clctvKnown||S.clctvRaw>48178352000000n;
+  set("allin",isD7&&!guardBad&&clctvOk&&!hasProp);
+  set("deposit",isD7&&(!S.clctvKnown||S.clctvRaw>0n)&&S.depositRaw===0n);
   set("proposal",isD7&&S.depositRaw>48178352000000n&&!hasProp);
   set("vote",isD7&&state===2&&S.proposal.parsed.yesWeight===0n);
   set("finalize",isD7&&state===2&&votingDone);
@@ -460,14 +489,24 @@ document.getElementById("connect").onclick=async()=>{
     updateButtons();
   }catch(e){log("connect error: "+(e&&e.message?e.message:e));}
 };
-document.getElementById("allin").onclick=()=>{
+async function ensureClctv(){
+  if(S.clctvAcct&&S.clctvRaw>0n)return true;
+  try{await fetchClctv();}catch(e){log("cek saldo CLCTV gagal: "+e.message);}
+  if(!S.clctvAcct||S.clctvRaw===0n){log("saldo CLCTV tidak terbaca — tx tidak dikirim, refresh lalu coba lagi");return false;}
+  return true;
+}
+document.getElementById("allin").onclick=async()=>{
+  if(!(await ensureClctv()))return;
   const seed=getOrCreateSeed();
   const proposal=proposalPda(seed).toBase58();
   localStorage.setItem("collective_proposal",proposal);
   sendIxs("ALL-IN",[ixDeposit(S.clctvRaw),ixCreateProposal(seed,proposal),
     ixInsertTransaction(proposal),ixSignOff(proposal),ixCastVote(proposal)]);
 };
-document.getElementById("deposit").onclick=()=>sendIxs("DEPOSIT",[ixDeposit(S.clctvRaw)]);
+document.getElementById("deposit").onclick=async()=>{
+  if(!(await ensureClctv()))return;
+  sendIxs("DEPOSIT",[ixDeposit(S.clctvRaw)]);
+};
 document.getElementById("proposal").onclick=()=>{
   const seed=getOrCreateSeed();
   const proposal=proposalPda(seed).toBase58();
