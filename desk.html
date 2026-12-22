@@ -31,13 +31,13 @@ const WAVE2=[
 const ALL=[...TRIO,...WAVE2];
 // RPC fallback berurutan, tiap percobaan timeout 8 dtk
 const RPCS=["https://bsc-dataseed.binance.org","https://bsc-dataseed1.binance.org","https://bsc-dataseed2.binance.org"];
-let acct=null,status={},busy=false,refreshing=false;
+let acct=null,status={},busySet=new Set(),refreshing=false;
 const logEl=document.getElementById('log');
 function log(m){logEl.textContent+=m+"\n";}
 const pad=a=>a.slice(2).toLowerCase().padStart(64,'0');
 const u256=x=>BigInt(x).toString(16).padStart(64,'0');
 const num=h=>h&&h.length>2?Number(BigInt(h))/1e18:0;
-const is659a=()=>acct&&acct.toLowerCase()===W659A;
+const is659a=()=>!!acct&&String(acct).trim().toLowerCase()===W659A;
 // Satu HTTP request untuk banyak eth_call (JSON-RPC batch), dipecah maks 20 subcall
 // per request (bsc-dataseed rate-limit batch >~20: error -32005) dan chunk jalan paralel.
 // reqs=[[method,params],...] Balikan: array result sejajar reqs (null bila subcall error).
@@ -97,7 +97,7 @@ async function refresh(){
     document.getElementById('fresh').textContent='RPC lambat/gagal, data lama dipakai — tap Refresh';
   }
   refreshing=false;
-  if(!busy)render();
+  render(); // selalu render sesudah data baru; lock per-token menjaga tombol yang sedang proses
 }
 function card(t,isTrio){
   const s=status[t.n];const now=Math.floor(Date.now()/1000);
@@ -105,13 +105,15 @@ function card(t,isTrio){
   const rivalFirst=isTrio&&s.tsh>0&&s.bal===0;
   const fbTxt=s.uw>0.001?(now>=s.fbAt?'<span class="ready">FALLBACK KEBUKA</span>':`<span class="wait">fallback ${new Date(s.fbAt*1000).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})} WIB</span>`):'pot belum convert';
   const guard=rivalFirst?'<div class="bad">⛔ RIVAL MASUK DULUAN (totalShares&gt;0, saldo 659a 0) — BUY DIKUNCI, JANGAN TAP</div>':'';
+  const busy=busySet.has(t.n);
   const dis=(!is659a()||busy)?'disabled':'';
   const buyDis=(rivalFirst||s.bal>0||!is659a()||busy)?'disabled':'';
   const distDis=(s.uw<=0.001||now<s.fbAt||!is659a()||busy)?'disabled':'';
+  const buyWhy=buyDis?`<div class="wait small">BUY mati: ${rivalFirst?'rival masuk duluan (trio race kalah)':s.bal>0?'659a sudah pegang token ini':!acct?'wallet belum connect — tap CONNECT 659a di atas':!is659a()?'wallet terhubung bukan 659a ('+acct+') — ganti akun di Rabby':'tx token ini sedang proses, tunggu receipt'}</div>`:'';
   const trioBtns=isTrio?`<button ${dis} onclick="act(this,'${t.n}','sync')">2 · SYNC</button><button ${dis} onclick="act(this,'${t.n}','convert')">3 · CONVERT</button>`:'';
   const step=isTrio?4:2;
   return `<div class="card"><b>${t.n}</b> — totalShares ${s.tsh.toFixed(2)} · waiting ${s.uw.toFixed(4)} · saldo 659a ${s.bal.toFixed(0)} tok · claimable ${s.wd.toFixed(4)} · ${fbTxt}${guard}<br>
-  <button ${buyDis} onclick="act(this,'${t.n}','buy')">1 · BUY 0,001 BNB</button>${trioBtns}
+  <button ${buyDis} onclick="act(this,'${t.n}','buy')">1 · BUY 0,001 BNB</button>${buyWhy}${trioBtns}
   <button ${distDis} onclick="act(this,'${t.n}','distribute')">${step} · DISTRIBUTE</button>
   <button ${dis} onclick="act(this,'${t.n}','claim')">${step+1} · CLAIM</button>
   <button ${dis} onclick="act(this,'${t.n}','approve')">${step+2} · APPROVE</button>
@@ -139,15 +141,14 @@ function swapData(inTok,outTok,amtRaw){
   return '0xef7ec2e7'+u256(32)+pad(inTok)+pad(outTok)+u256(amtRaw)+u256(0)+u256(160)+u256(0);
 }
 window.act=async(btn,name,what)=>{
-  if(busy)return;
+  if(busySet.has(name))return; // lock per-token: token lain tetap bisa ditap
   if(!is659a()){alert('Connect 659a dulu');return;}
   const t=ALL.find(x=>x.n===name);
   // Feedback instan + lock sinkron SEBELUM await apa pun: klik pertama langsung terdaftar,
-  // klik kedua tertelan lock (bukan sebaliknya). DOM tidak di-render ulang di sini.
-  busy=true;
+  // klik kedua token yang sama tertelan lock. Token lain tidak ikut mati.
+  busySet.add(name);
   const label=what.toUpperCase()+' '+name;
   btn.disabled=true;btn.textContent='⏳ '+label+'…';
-  document.querySelectorAll('#trio button,#wave2 button').forEach(b=>b.disabled=true);
   log(label+' diklik, proses…');
   try{
     if(what==='buy'){
@@ -183,9 +184,9 @@ window.act=async(btn,name,what)=>{
     }
   }catch(e){log(label+' batal/gagal: '+(e&&e.message||e));}
   finally{
-    busy=false;
-    await refresh(); // batch paralel, lalu render sekali
-    render();
+    busySet.delete(name);
+    render(); // tombol langsung hidup lagi, TIDAK menunggu refresh RPC
+    refresh(); // async di latar; render lagi sesudah data baru masuk
   }
 };
 document.getElementById('connect').onclick=async()=>{
@@ -196,6 +197,15 @@ document.getElementById('connect').onclick=async()=>{
   refresh();
 };
 document.getElementById('refresh').onclick=refresh;
+if(window.ethereum){
+  // Pulihkan koneksi sesudah reload (Rabby in-app browser sering sudah connect):
+  // tanpa ini acct=null dan semua tombol mati walau wallet sebenarnya terhubung.
+  window.ethereum.request({method:'eth_accounts'}).then(a=>{if(a&&a[0]){acct=a[0];document.getElementById('acct').textContent=acct;render();}}).catch(()=>{});
+  if(window.ethereum.on){
+    window.ethereum.on('accountsChanged',a=>{acct=(a&&a[0])||null;document.getElementById('acct').textContent=acct||'';render();});
+    window.ethereum.on('chainChanged',()=>render());
+  }
+}
 render();refresh();
-setInterval(()=>{if(!busy&&!document.hidden)refresh();},30000); // poll 30 dtk, render hanya sesudah data baru
+setInterval(()=>{if(!document.hidden)refresh();},30000); // poll 30 dtk, render hanya sesudah data baru
 </script></body></html>
