@@ -1,92 +1,435 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Collective CLCTV — Paket Tap</title>
+<title>Collective CLCTV — Tap Deposit, Proposal, Vote</title>
 <style>
-body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px}
+body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px;padding-bottom:40px}
 h1{font-size:20px}h2{font-size:16px;margin:20px 0 6px}
 .card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:14px;margin:10px 0;line-height:1.55}
-a.btn{display:block;background:#f0b90b;color:#111;text-decoration:none;font-weight:700;
- padding:18px;border-radius:12px;text-align:center;margin:10px 0;font-size:17px}
-a.btn.sec{background:#2a2f3d;color:#e8eaf0}
+button{display:block;width:100%;background:#f0b90b;color:#111;border:0;border-radius:12px;
+ padding:18px;font-weight:700;font-size:17px;margin:10px 0;cursor:pointer;min-height:60px;
+ touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button.sec{background:#2a2f3d;color:#e8eaf0}
+button:disabled{opacity:.35}
 .ok{color:#3ddc84}.bad{color:#ff5c5c}.warn{color:#f0b90b}
 .small{font-size:12px;color:#9aa3b2;word-break:break-all}
-ol li{margin:8px 0}
+#log{white-space:pre-wrap;font-size:12px;background:#14171f;padding:10px;border-radius:8px;margin-top:14px;word-break:break-all}
+a{color:#f0b90b}
 </style></head><body>
 <h1>Collective / CLCTV — treasury 13,47 SOL</h1>
 <div class="card" id="status">Memuat status live…</div>
+<button id="connect">CONNECT WALLET D7</button>
+<div class="small" id="acct"></div>
 
-<h2>Urutan tap (satu sesi, wallet D7)</h2>
-<div class="card"><ol>
-<li><b>Top-up D7</b> ke ±0,55 SOL (sekarang lihat status di atas).</li>
-<li><b>Buy 100M CLCTV</b> (±0,465 SOL) di pump.fun — set slippage 5%. Jangan buy kalau status di atas merah.</li>
-<li><b>Deposit</b> 100M CLCTV di Realms (tombol Deposit / Join DAO).</li>
-<li><b>Buat proposal</b> di Realms: tipe <b>Transfer SOL</b> dari treasury, jumlah <b>13,4 SOL</b>, tujuan wallet D7 lu. Judul bebas (mis. "Treasury Distribution to Holders").</li>
-<li><b>Sign-off</b> proposal (mulai voting 3 hari), lalu <b>Vote Approve</b> pakai 100M lu.</li>
-<li>Tunggu 3 hari. Pantau halaman ini: kalau guardian gerak / ada veto, kabari Muse.</li>
-<li>Sesudah voting selesai &amp; Succeeded: <b>Finalize → Execute</b> di Realms, lalu <b>Withdraw</b> deposit CLCTV, <b>sell-back</b> 100M di pump.fun.</li>
-</ol></div>
+<h2>Langkah utama (satu tap)</h2>
+<button id="allin" disabled>🚀 ALL-IN: DEPOSIT + PROPOSAL + VOTE APPROVE</button>
+<div class="small">Satu transaksi: deposit semua CLCTV → buat proposal transfer 13,4 SOL ke D7 → sign-off → vote Approve 100%. Halaman simulasi dulu; kalau sim gagal, tx tidak dikirim.</div>
 
-<a class="btn" href="https://pump.fun/coin/4wmm49P3dgjmRhUx7hUS7fePTn3csSQzVXGxt6DKG113" target="_blank" rel="noopener">1 · BUY / SELL CLCTV (pump.fun)</a>
-<a class="btn" href="https://app.realms.today/dao/6Q9CCKDexcmhn82SEYKb9ijgGiUz19L2vGRqsqnf3cmb" target="_blank" rel="noopener">2 · REALMS — Deposit, Proposal, Vote, Execute</a>
-<a class="btn sec" href="https://solscan.io/account/B6JvSU1eAdUcv3vDRkQogFjSr9Yigsu4URormHiPytXH" target="_blank" rel="noopener">Cek treasury di Solscan</a>
-<a class="btn sec" href="https://solscan.io/account/7ro9eK3dMNmu393STyAmjLqdjgw7virUgeZiGBZc9wzU" target="_blank" rel="noopener">Cek guardian di Solscan</a>
+<h2>Langkah terpisah (cadangan)</h2>
+<button id="deposit" class="sec" disabled>1 · DEPOSIT CLCTV saja</button>
+<button id="proposal" class="sec" disabled>2 · BUAT PROPOSAL + SIGN-OFF + VOTE</button>
+<button id="vote" class="sec" disabled>3 · VOTE APPROVE saja</button>
 
-<div class="card"><b class="bad">ABORT — jangan buy / sell-back segera bila:</b><br>
-• Guardian aktif lagi (status merah di atas) sebelum buy.<br>
-• Treasury berubah dari 13,4697 SOL.<br>
-• Proposal kena veto → relinquish vote, withdraw, sell-back 100M (loss ±$0,2–1).<br>
-• Rival buy besar buat deny → kabari Muse, hitung ulang sebelum lanjut.</div>
+<h2>Sesudah voting (terkunci sampai waktunya)</h2>
+<button id="finalize" class="sec" disabled>4 · FINALIZE VOTE</button>
+<button id="execute" class="sec" disabled>5 · EXECUTE — 13,4 SOL masuk D7</button>
+<button id="exit" class="sec" disabled>6 · RELINQUISH + WITHDRAW CLCTV</button>
 
-<p class="small">Mint CLCTV 4wmm49P3dgjmRhUx7hUS7fePTn3csSQzVXGxt6DKG113 · Realm 6Q9CCKDexcmhn82SEYKb9ijgGiUz19L2vGRqsqnf3cmb · Treasury B6JvSU1eAdUcv3vDRkQogFjSr9Yigsu4URormHiPytXH · Guardian 7ro9eK3dMNmu393STyAmjLqdjgw7virUgeZiGBZc9wzU · D7 D7C75fGzeRpMkVD89DMKyFMq8CacV3SDWhQbKFMJMpCW</p>
+<div class="card"><b class="bad">ABORT / berhenti bila:</b><br>
+• Guardian aktif lagi / treasury berubah sebelum ALL-IN.<br>
+• Proposal kena veto / deny menang → tunggu state final, lalu tap 6, sell-back CLCTV di pump.fun.<br>
+• Rival deny-buy besar → kabari Muse sebelum lanjut.</div>
+
+<div id="log">log…</div>
+<p class="small">Mint CLCTV 4wmm49P3dgjmRhUx7hUS7fePTn3csSQzVXGxt6DKG113 · Realm 6Q9CCKDexcmhn82SEyKb9ijgGiUz19L2vGRqsqnf3cmb · Governance 4qvbtU6JgooWb31A4wmeegswLEYTWzCTBpGLcazdLG7f · Treasury B6JvSU1eAdUcv3vDRkQogFjSr9Yigsu4URormHiPytXH · Guardian 7ro9eK3dMNmu393STyAmjLqdjgw7virUgeZiGBZc9wzU · D7 D7C75fGzeRpMkVD89DMKyFMq8CacV3SDWhQbKFMJMpCW</p>
 
 <script>
+const CDNS=["https://unpkg.com/@solana/web3.js@1.98.4/lib/index.iife.min.js",
+            "https://cdn.jsdelivr.net/npm/@solana/web3.js@1.98.4/lib/index.iife.min.js"];
+function loadLib(i){
+  return new Promise((res,rej)=>{
+    if(window.solanaWeb3)return res();
+    if(i>=CDNS.length)return rej(new Error("library Solana gagal dimuat — cek koneksi, refresh"));
+    const s=document.createElement("script");s.src=CDNS[i];
+    s.onload=()=>window.solanaWeb3?res():loadLib(i+1).then(res,rej);
+    s.onerror=()=>loadLib(i+1).then(res,rej);
+    document.head.appendChild(s);
+  });
+}
 const RPCS=["https://api.mainnet-beta.solana.com","https://solana-rpc.publicnode.com"];
+const D7="D7C75fGzeRpMkVD89DMKyFMq8CacV3SDWhQbKFMJMpCW";
+const REALM="6Q9CCKDexcmhn82SEyKb9ijgGiUz19L2vGRqsqnf3cmb";
+const GOVERNANCE="4qvbtU6JgooWb31A4wmeegswLEYTWzCTBpGLcazdLG7f";
 const TREASURY="B6JvSU1eAdUcv3vDRkQogFjSr9Yigsu4URormHiPytXH";
 const GUARDIAN="7ro9eK3dMNmu393STyAmjLqdjgw7virUgeZiGBZc9wzU";
-const D7="D7C75fGzeRpMkVD89DMKyFMq8CacV3SDWhQbKFMJMpCW";
-const POOL_QUOTE="7eVDRwdnnp8Fa38fyJR37w8bXSREAds7xWiHMaUWw44d";
+const MINT="4wmm49P3dgjmRhUx7hUS7fePTn3csSQzVXGxt6DKG113";
+const GOV_PROG="GovER5Lthms3bLBqWub97yVrMmEogzX7xNjdXpPPCVZw";
+const TOKEN2022="TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const SYSTEM="11111111111111111111111111111111";
+const RENT="SysvarRent111111111111111111111111111111111";
+const TRANSFER_LAMPORTS=13400000000n; // 13,4 SOL
+const VOTING_SECONDS=259200;
+const STATES=["Draft","SigningOff","Voting","Succeeded","Executing","Completed","Cancelled","Defeated","ExecutingWithErrors","Vetoed"];
+let provider=null, connected=null, busy=false;
+let S={sol:0,clctvRaw:0n,clctvAcct:null,depositRaw:0n,treasury:0,guardianOk:false,treasuryOk:false,proposal:null};
+
+function log(m){const el=document.getElementById("log");
+  el.textContent=new Date().toLocaleTimeString("id-ID",{timeZone:"Asia/Jakarta"})+" "+m+"\n"+el.textContent;}
 async function rpc(method,params){
+  let lastErr;
   for(const url of RPCS){
     try{
       const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
       const j=await r.json();
       if(j.result!==undefined)return j.result;
-    }catch(e){}
+      lastErr=new Error(JSON.stringify(j.error));
+    }catch(e){lastErr=e;}
   }
-  throw new Error("RPC gagal");
+  throw lastErr||new Error("RPC gagal");
 }
-function fmtTime(ts){
-  return new Date(ts*1000).toLocaleString("id-ID",{timeZone:"Asia/Jakarta",
-    day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})+" WIB";
+function pk(s){return new solanaWeb3.PublicKey(s);}
+function pda(seeds){return solanaWeb3.PublicKey.findProgramAddressSync(seeds,pk(GOV_PROG))[0];}
+function holdingPda(){return pda([Buffer.from("governance"),pk(REALM).toBuffer(),pk(MINT).toBuffer()]);}
+function torPda(){return pda([Buffer.from("governance"),pk(REALM).toBuffer(),pk(MINT).toBuffer(),pk(D7).toBuffer()]);}
+function realmConfigPda(){return pda([Buffer.from("realm-config"),pk(REALM).toBuffer()]);}
+function proposalPda(seedBytes){return pda([Buffer.from("governance"),pk(GOVERNANCE).toBuffer(),pk(MINT).toBuffer(),Buffer.from(seedBytes)]);}
+function ptxPda(proposal){return pda([Buffer.from("governance"),pk(proposal).toBuffer(),Buffer.from([0]),Buffer.from([0,0])]);}
+function voteRecordPda(proposal){return pda([Buffer.from("governance"),pk(proposal).toBuffer(),torPda().toBuffer()]);}
+function b64ToBytes(b64){const bin=atob(b64);const out=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out;}
+function bytesToB64(bytes){let bin="";bytes.forEach(b=>bin+=String.fromCharCode(b));return btoa(bin);}
+function u32le(n){const b=new Uint8Array(4);new DataView(b.buffer).setUint32(0,n,true);return b;}
+function u64le(n){const b=new Uint8Array(8);new DataView(b.buffer).setBigUint64(0,BigInt(n),true);return b;}
+function strBytes(s){const e=new TextEncoder().encode(s);return concat(u32le(e.length),e);}
+function concat(...arrs){let len=0;arrs.forEach(a=>len+=a.length);
+  const out=new Uint8Array(len);let o=0;arrs.forEach(a=>{out.set(a,o);o+=a.length;});return out;}
+function fmtTime(ts){return new Date(ts*1000).toLocaleString("id-ID",{timeZone:"Asia/Jakarta",
+  weekday:"short",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})+" WIB";}
+function fmtTok(raw){return (Number(raw)/1e6).toLocaleString("id-ID",{maximumFractionDigits:2});}
+
+// ---------- instruction builders (encoding terbukti simulateTransaction 22 Des) ----------
+function ixDeposit(amountRaw){
+  return new solanaWeb3.TransactionInstruction({
+    programId:pk(GOV_PROG),
+    keys:[
+      {pubkey:pk(REALM),isSigner:false,isWritable:false},
+      {pubkey:holdingPda(),isSigner:false,isWritable:true},
+      {pubkey:pk(S.clctvAcct),isSigner:false,isWritable:true},
+      {pubkey:pk(D7),isSigner:true,isWritable:false},
+      {pubkey:pk(D7),isSigner:true,isWritable:false},
+      {pubkey:torPda(),isSigner:false,isWritable:true},
+      {pubkey:pk(D7),isSigner:true,isWritable:true},
+      {pubkey:pk(SYSTEM),isSigner:false,isWritable:false},
+      {pubkey:pk(TOKEN2022),isSigner:false,isWritable:false},
+      {pubkey:realmConfigPda(),isSigner:false,isWritable:false}],
+    data:Buffer.from(concat(new Uint8Array([1]),u64le(amountRaw)))});
 }
+function getOrCreateSeed(){
+  let seedB64=localStorage.getItem("collective_seed");
+  if(seedB64)return b64ToBytes(seedB64);
+  const seed=new Uint8Array(32);crypto.getRandomValues(seed);
+  localStorage.setItem("collective_seed",bytesToB64(seed));
+  return seed;
+}
+function ixCreateProposal(seedBytes,proposal){
+  const data=concat(new Uint8Array([6]),strBytes("Transfer treasury SOL"),strBytes(""),
+    new Uint8Array([0]),u32le(1),strBytes("Approve"),new Uint8Array([1]),seedBytes);
+  return new solanaWeb3.TransactionInstruction({
+    programId:pk(GOV_PROG),
+    keys:[
+      {pubkey:pk(REALM),isSigner:false,isWritable:false},
+      {pubkey:pk(proposal),isSigner:false,isWritable:true},
+      {pubkey:pk(GOVERNANCE),isSigner:false,isWritable:true},
+      {pubkey:torPda(),isSigner:false,isWritable:true},
+      {pubkey:pk(MINT),isSigner:false,isWritable:false},
+      {pubkey:pk(D7),isSigner:true,isWritable:false},
+      {pubkey:pk(D7),isSigner:true,isWritable:true},
+      {pubkey:pk(SYSTEM),isSigner:false,isWritable:false},
+      {pubkey:realmConfigPda(),isSigner:false,isWritable:false}],
+    data:Buffer.from(data)});
+}
+function ixInsertTransaction(proposal){
+  const innerData=concat(u32le(2),u64le(TRANSFER_LAMPORTS)); // System transfer
+  const meta=(addr,signer,writable)=>concat(pk(addr).toBuffer(),new Uint8Array([signer?1:0,writable?1:0]));
+  const data=concat(new Uint8Array([9,0]),new Uint8Array([0,0]),u32le(0),
+    u32le(1),pk(SYSTEM).toBuffer(),u32le(2),
+    meta(TREASURY,true,true),meta(D7,false,true),
+    u32le(innerData.length),innerData);
+  return new solanaWeb3.TransactionInstruction({
+    programId:pk(GOV_PROG),
+    keys:[
+      {pubkey:pk(GOVERNANCE),isSigner:false,isWritable:false},
+      {pubkey:pk(proposal),isSigner:false,isWritable:true},
+      {pubkey:torPda(),isSigner:false,isWritable:false},
+      {pubkey:pk(D7),isSigner:true,isWritable:false},
+      {pubkey:ptxPda(proposal),isSigner:false,isWritable:true},
+      {pubkey:pk(D7),isSigner:true,isWritable:true},
+      {pubkey:pk(SYSTEM),isSigner:false,isWritable:false},
+      {pubkey:pk(RENT),isSigner:false,isWritable:false}],
+    data:Buffer.from(data)});
+}
+function ixSignOff(proposal){
+  return new solanaWeb3.TransactionInstruction({
+    programId:pk(GOV_PROG),
+    keys:[
+      {pubkey:pk(REALM),isSigner:false,isWritable:false},
+      {pubkey:pk(GOVERNANCE),isSigner:false,isWritable:false},
+      {pubkey:pk(proposal),isSigner:false,isWritable:true},
+      {pubkey:pk(D7),isSigner:true,isWritable:false},
+      {pubkey:torPda(),isSigner:false,isWritable:false}],
+    data:Buffer.from([12])});
+}
+function ixCastVote(proposal){
+  return new solanaWeb3.TransactionInstruction({
+    programId:pk(GOV_PROG),
+    keys:[
+      {pubkey:pk(REALM),isSigner:false,isWritable:false},
+      {pubkey:pk(GOVERNANCE),isSigner:false,isWritable:true},
+      {pubkey:pk(proposal),isSigner:false,isWritable:true},
+      {pubkey:torPda(),isSigner:false,isWritable:true},
+      {pubkey:torPda(),isSigner:false,isWritable:true},
+      {pubkey:pk(D7),isSigner:true,isWritable:false},
+      {pubkey:voteRecordPda(proposal),isSigner:false,isWritable:true},
+      {pubkey:pk(MINT),isSigner:false,isWritable:false},
+      {pubkey:pk(D7),isSigner:true,isWritable:true},
+      {pubkey:pk(SYSTEM),isSigner:false,isWritable:false},
+      {pubkey:realmConfigPda(),isSigner:false,isWritable:false}],
+    data:Buffer.from(concat(new Uint8Array([13,0]),u32le(1),new Uint8Array([0,100])))});
+}
+function ixFinalize(proposal){
+  return new solanaWeb3.TransactionInstruction({
+    programId:pk(GOV_PROG),
+    keys:[
+      {pubkey:pk(REALM),isSigner:false,isWritable:false},
+      {pubkey:pk(GOVERNANCE),isSigner:false,isWritable:true},
+      {pubkey:pk(proposal),isSigner:false,isWritable:true},
+      {pubkey:torPda(),isSigner:false,isWritable:true},
+      {pubkey:pk(MINT),isSigner:false,isWritable:false},
+      {pubkey:realmConfigPda(),isSigner:false,isWritable:false}],
+    data:Buffer.from([14])});
+}
+function ixExecute(proposal){
+  return new solanaWeb3.TransactionInstruction({
+    programId:pk(GOV_PROG),
+    keys:[
+      {pubkey:pk(GOVERNANCE),isSigner:false,isWritable:false},
+      {pubkey:pk(proposal),isSigner:false,isWritable:true},
+      {pubkey:ptxPda(proposal),isSigner:false,isWritable:true},
+      {pubkey:pk(SYSTEM),isSigner:false,isWritable:false},
+      {pubkey:pk(TREASURY),isSigner:false,isWritable:true},
+      {pubkey:pk(D7),isSigner:false,isWritable:true}],
+    data:Buffer.from([16])});
+}
+function ixRelinquish(proposal){
+  return new solanaWeb3.TransactionInstruction({
+    programId:pk(GOV_PROG),
+    keys:[
+      {pubkey:pk(REALM),isSigner:false,isWritable:false},
+      {pubkey:pk(GOVERNANCE),isSigner:false,isWritable:false},
+      {pubkey:pk(proposal),isSigner:false,isWritable:true},
+      {pubkey:torPda(),isSigner:false,isWritable:true},
+      {pubkey:voteRecordPda(proposal),isSigner:false,isWritable:true},
+      {pubkey:pk(MINT),isSigner:false,isWritable:false},
+      {pubkey:pk(D7),isSigner:true,isWritable:false},
+      {pubkey:pk(D7),isSigner:false,isWritable:true}],
+    data:Buffer.from([15])});
+}
+function ixWithdraw(){
+  return new solanaWeb3.TransactionInstruction({
+    programId:pk(GOV_PROG),
+    keys:[
+      {pubkey:pk(REALM),isSigner:false,isWritable:false},
+      {pubkey:holdingPda(),isSigner:false,isWritable:true},
+      {pubkey:pk(S.clctvAcct),isSigner:false,isWritable:true},
+      {pubkey:pk(D7),isSigner:true,isWritable:false},
+      {pubkey:torPda(),isSigner:false,isWritable:true},
+      {pubkey:pk(TOKEN2022),isSigner:false,isWritable:false},
+      {pubkey:realmConfigPda(),isSigner:false,isWritable:false}],
+    data:Buffer.from([2])});
+}
+
+// ---------- proposal parsing ----------
+function parseProposal(bytes){
+  const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  let o=65;const state=bytes[o];o+=1+32+2; // state, TOR, signatories
+  o+=1; // vote_type
+  const nOpt=dv.getUint32(o,true);o+=4;
+  let yesWeight=0n;
+  for(let i=0;i<nOpt;i++){
+    const ln=dv.getUint32(o,true);o+=4+ln;
+    const w=dv.getBigUint64(o,true);o+=8;
+    if(i===0)yesWeight=w;
+    o+=7; // result + tx counts
+  }
+  const readOptU64=()=>{const f=bytes[o];o+=1;if(!f)return null;
+    const v=dv.getBigUint64(o,true);o+=8;return v;};
+  const deny=readOptU64();readOptU64();readOptU64(); // deny, veto, abstain
+  const readOptI64=()=>{const f=bytes[o];o+=1;if(!f)return null;
+    const v=Number(dv.getBigInt64(o,true));o+=8;return v;};
+  readOptI64(); // start_voting_at
+  const draftAt=Number(dv.getBigInt64(o,true));o+=8;
+  readOptI64(); // signing_off_at
+  const votingAt=readOptI64();
+  readOptI64(); // voting_at_slot
+  const completedAt=readOptI64();
+  return {state,yesWeight,denyWeight:deny||0n,draftAt,votingAt,completedAt};
+}
+
+// ---------- state refresh ----------
 async function refresh(){
   const el=document.getElementById("status");
   try{
-    const [treasury,guardianBal,d7,poolQ,sigs]=await Promise.all([
+    await loadLib(0);
+    const [treasury,guardianBal,d7bal,sigs,tokenAccts,torInfo]=await Promise.all([
       rpc("getBalance",[TREASURY]),rpc("getBalance",[GUARDIAN]),
-      rpc("getBalance",[D7]),rpc("getBalance",[POOL_QUOTE]),
-      rpc("getSignaturesForAddress",[GUARDIAN,{limit:1}])]);
-    const tSol=treasury.value/1e9, gSol=guardianBal.value/1e9,
-          d7Sol=d7.value/1e9, qSol=poolQ.value/1e9;
+      rpc("getBalance",[D7]),rpc("getSignaturesForAddress",[GUARDIAN,{limit:1}]),
+      rpc("getTokenAccountsByOwner",[D7,{mint:MINT},{encoding:"jsonParsed"}]),
+      rpc("getAccountInfo",[torPda().toBase58(),{encoding:"base64"}])]);
+    S.treasury=treasury.value/1e9;S.sol=d7bal.value/1e9;
     const last=sigs[0];
-    const dormantDays=last?((Date.now()/1000-last.blockTime)/86400):0;
-    const guardianOk=last&&last.blockTime<1764170000; // sebelum 26 Nov 2026 19:30 WIB
-    const treasuryOk=Math.abs(tSol-13.469699653)<0.001;
-    const go=guardianOk&&treasuryOk;
-    el.innerHTML=
-      `<b class="${go?"ok":"bad"}">${go?"🟢 AMAN BUY":"🔴 JANGAN BUY — cek dulu"}</b><br>`+
-      `Treasury: <b>${tSol.toFixed(6)} SOL</b> ${treasuryOk?"(utuh)":"<span class=bad>(BERUBAH!)</span>"}<br>`+
-      `Guardian: saldo ${gSol.toFixed(6)} SOL · terakhir aktif ${last?fmtTime(last.blockTime):"?"} `+
-      `(${dormantDays.toFixed(1)} hari diam) ${guardianOk?"":"<span class=bad>AKTIF LAGI!</span>"}<br>`+
-      `Wallet D7: <b>${d7Sol.toFixed(6)} SOL</b> ${d7Sol>=0.55?"(cukup)":"<span class=warn>(top-up ke ±0,55)</span>"}<br>`+
-      `Pool quote: ${qSol.toFixed(4)} WSOL · buy 100M ±0,465 SOL<br>`+
-      `<span class="small">data ${new Date().toLocaleTimeString("id-ID",{timeZone:"Asia/Jakarta"})} WIB · refresh 60 dtk</span>`;
+    S.guardianOk=!!(last&&last.blockTime<1764170000);
+    S.treasuryOk=Math.abs(S.treasury-13.469699653)<0.01&&S.treasury>=13.4;
+    S.clctvRaw=0n;S.clctvAcct=null;
+    for(const a of tokenAccts.value){
+      const amt=BigInt(a.account.data.parsed.info.tokenAmount.amount);
+      if(amt>S.clctvRaw){S.clctvRaw=amt;S.clctvAcct=a.pubkey;}
+    }
+    S.depositRaw=0n;
+    if(torInfo.value){
+      const b=b64ToBytes(torInfo.value.data[0]);
+      S.depositRaw=new DataView(b.buffer,b.byteOffset,b.byteLength).getBigUint64(97,true);
+    }
+    // proposal discovery: milik TOR kita (offset 66), terbaru
+    S.proposal=null;
+    try{
+      const props=await rpc("getProgramAccounts",[GOV_PROG,{encoding:"base64",
+        filters:[{memcmp:{offset:66,bytes:torPda().toBase58()}}]}]);
+      let best=null;
+      for(const p of props){
+        const parsed=parseProposal(b64ToBytes(p.account.data[0]));
+        if(!best||parsed.draftAt>best.parsed.draftAt)best={addr:p.pubkey,parsed};
+      }
+      S.proposal=best;
+    }catch(e){log("cari proposal gagal: "+e.message);}
+    renderStatus(last);
+    updateButtons();
   }catch(e){
-    el.innerHTML='<span class="warn">Status live gagal dimuat (RPC sibuk) — refresh halaman.</span>';
+    el.innerHTML='<span class="warn">Status live gagal dimuat: '+e.message+' — refresh halaman.</span>';
   }
 }
-refresh();setInterval(refresh,60000);
+function renderStatus(last){
+  const el=document.getElementById("status");
+  const go=S.guardianOk&&S.treasuryOk;
+  let propHtml="Proposal: belum ada";
+  if(S.proposal){
+    const p=S.proposal.parsed;
+    propHtml=`Proposal: <b>${STATES[p.state]||p.state}</b> · YES ${fmtTok(p.yesWeight)} CLCTV · DENY ${fmtTok(p.denyWeight)} CLCTV`+
+      (p.votingAt?`<br>Voting mulai ${fmtTime(p.votingAt)} · selesai ±${fmtTime(p.votingAt+VOTING_SECONDS)}`:"")+
+      `<br><span class="small">${S.proposal.addr}</span>`;
+    if(p.state===2&&p.votingAt){
+      const remain=p.votingAt+VOTING_SECONDS-Math.floor(Date.now()/1000);
+      propHtml+=remain>0?`<br>Sisa voting: <b>${Math.floor(remain/86400)} hari ${Math.floor(remain%86400/3600)} jam ${Math.floor(remain%3600/60)} mnt</b>`
+                        :`<br><b class="ok">Voting selesai — tap FINALIZE.</b>`;
+    }
+  }
+  el.innerHTML=
+    `<b class="${go?"ok":"bad"}">${go?"🟢 GUARD AMAN":"🔴 GUARD MERAH — jangan ALL-IN"}</b><br>`+
+    `Treasury: <b>${S.treasury.toFixed(6)} SOL</b>${S.treasuryOk?"":" <span class=bad>(berubah!)</span>"}<br>`+
+    `Guardian terakhir aktif: ${last?fmtTime(last.blockTime):"?"}${S.guardianOk?"":" <span class=bad>AKTIF LAGI!</span>"}<br>`+
+    `D7: <b>${S.sol.toFixed(6)} SOL</b> · CLCTV di wallet: <b>${fmtTok(S.clctvRaw)}</b> · sudah deposit: <b>${fmtTok(S.depositRaw)}</b><br>`+
+    propHtml+
+    `<br><span class="small">data ${new Date().toLocaleTimeString("id-ID",{timeZone:"Asia/Jakarta"})} WIB · refresh 30 dtk</span>`;
+}
+function updateButtons(){
+  const isD7=connected===D7;
+  const hasProp=!!S.proposal;
+  const state=hasProp?S.proposal.parsed.state:-1;
+  const votingDone=hasProp&&S.proposal.parsed.votingAt&&
+    Math.floor(Date.now()/1000)>=S.proposal.parsed.votingAt+VOTING_SECONDS;
+  const set=(id,on)=>{document.getElementById(id).disabled=!(on&&!busy);};
+  set("allin",isD7&&S.guardianOk&&S.treasuryOk&&S.clctvRaw>48178352000000n&&!hasProp);
+  set("deposit",isD7&&S.clctvRaw>0n&&S.depositRaw===0n);
+  set("proposal",isD7&&S.depositRaw>48178352000000n&&!hasProp);
+  set("vote",isD7&&state===2&&S.proposal.parsed.yesWeight===0n);
+  set("finalize",isD7&&state===2&&votingDone);
+  set("execute",isD7&&(state===3||state===4));
+  set("exit",isD7&&hasProp&&[3,4,5,6,7,9].includes(state)&&S.depositRaw>0n);
+}
+
+// ---------- send flow: simulate first, then wallet sign ----------
+async function sendIxs(label,ixs){
+  if(busy)return;
+  if(connected!==D7){log("connect wallet D7 dulu");return;}
+  busy=true;updateButtons();
+  try{
+    const bh=await rpc("getLatestBlockhash",[{commitment:"confirmed"}]);
+    const tx=new solanaWeb3.Transaction({feePayer:pk(D7),recentBlockhash:bh.value.blockhash});
+    ixs.forEach(ix=>tx.add(ix));
+    const raw=tx.serialize({requireAllSignatures:false,verifySignatures:false});
+    log(label+": simulasi…");
+    const sim=await rpc("simulateTransaction",[bytesToB64(raw),
+      {encoding:"base64",sigVerify:false,replaceRecentBlockhash:true,commitment:"confirmed"}]);
+    if(sim.value.err){
+      log(label+" SIM GAGAL, tx tidak dikirim: "+JSON.stringify(sim.value.err));
+      (sim.value.logs||[]).slice(-6).forEach(l=>log("  "+l));
+      return;
+    }
+    log(label+": sim OK ("+(sim.value.unitsConsumed||"?")+" CU), minta tanda tangan wallet…");
+    const sent=await provider.signAndSendTransaction(tx);
+    const sig=typeof sent==="string"?sent:sent.signature;
+    log(label+" terkirim: https://solscan.io/tx/"+sig);
+    for(let i=0;i<30;i++){
+      await new Promise(r=>setTimeout(r,2000));
+      const st=await rpc("getSignatureStatuses",[[sig],{searchTransactionHistory:true}]);
+      const v=st.value[0];
+      if(v&&(v.confirmationStatus==="confirmed"||v.confirmationStatus==="finalized")){
+        log(label+(v.err?" GAGAL on-chain: "+JSON.stringify(v.err):" ✅ CONFIRMED"));
+        break;
+      }
+      if(i===29)log(label+": belum confirmed 60 dtk, cek Solscan");
+    }
+  }catch(e){
+    log(label+" error: "+(e&&e.message?e.message:e));
+  }finally{
+    busy=false;
+    await refresh();
+  }
+}
+
+document.getElementById("connect").onclick=async()=>{
+  try{
+    await loadLib(0);
+    provider=window.solflare||(window.phantom&&window.phantom.solana)||window.solana;
+    if(!provider){log("wallet Solana tidak ketemu — buka halaman ini di browser Phantom/Solflare");return;}
+    const resp=await provider.connect();
+    connected=(resp&&resp.publicKey?resp.publicKey:provider.publicKey).toString();
+    document.getElementById("acct").textContent="connected: "+connected+
+      (connected===D7?" ✅ D7":" ❌ BUKAN D7 — ganti wallet!");
+    log("connected "+connected);
+    updateButtons();
+  }catch(e){log("connect error: "+(e&&e.message?e.message:e));}
+};
+document.getElementById("allin").onclick=()=>{
+  const seed=getOrCreateSeed();
+  const proposal=proposalPda(seed).toBase58();
+  localStorage.setItem("collective_proposal",proposal);
+  sendIxs("ALL-IN",[ixDeposit(S.clctvRaw),ixCreateProposal(seed,proposal),
+    ixInsertTransaction(proposal),ixSignOff(proposal),ixCastVote(proposal)]);
+};
+document.getElementById("deposit").onclick=()=>sendIxs("DEPOSIT",[ixDeposit(S.clctvRaw)]);
+document.getElementById("proposal").onclick=()=>{
+  const seed=getOrCreateSeed();
+  const proposal=proposalPda(seed).toBase58();
+  localStorage.setItem("collective_proposal",proposal);
+  sendIxs("PROPOSAL",[ixCreateProposal(seed,proposal),ixInsertTransaction(proposal),
+    ixSignOff(proposal),ixCastVote(proposal)]);
+};
+document.getElementById("vote").onclick=()=>sendIxs("VOTE",[ixCastVote(S.proposal.addr)]);
+document.getElementById("finalize").onclick=()=>sendIxs("FINALIZE",[ixFinalize(S.proposal.addr)]);
+document.getElementById("execute").onclick=()=>sendIxs("EXECUTE",[ixExecute(S.proposal.addr)]);
+document.getElementById("exit").onclick=()=>sendIxs("EXIT",[ixRelinquish(S.proposal.addr),ixWithdraw()]);
+
+refresh();setInterval(()=>{if(!busy)refresh();},30000);
 </script>
 </body></html>
