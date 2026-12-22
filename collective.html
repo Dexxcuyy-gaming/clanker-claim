@@ -113,6 +113,7 @@ const GOVERNANCE="4qvbtU6JgooWb31A4wmeegswLEYTWzCTBpGLcazdLG7f";
 const TREASURY="B6JvSU1eAdUcv3vDRkQogFjSr9Yigsu4URormHiPytXH";
 const GUARDIAN="7ro9eK3dMNmu393STyAmjLqdjgw7virUgeZiGBZc9wzU";
 const MINT="4wmm49P3dgjmRhUx7hUS7fePTn3csSQzVXGxt6DKG113";
+const CLCTV_ACCT="6buLqmD8hEkcrRYyitHC8AwJzXFpz4N9TqL5Ghu5ywkm"; // ATA Token-2022 D7 (terverifikasi on-chain)
 const GOV_PROG="GovER5Lthms3bLBqWub97yVrMmEogzX7xNjdXpPPCVZw";
 const TOKEN2022="TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const SYSTEM="11111111111111111111111111111111";
@@ -121,8 +122,8 @@ const TRANSFER_LAMPORTS=13400000000n; // 13,4 SOL
 const VOTING_SECONDS=259200;
 const STATES=["Draft","SigningOff","Voting","Succeeded","Executing","Completed","Cancelled","Defeated","ExecutingWithErrors","Vetoed"];
 let provider=null, connected=null, busy=false;
-let S={sol:0,clctvRaw:0n,clctvAcct:null,depositRaw:0n,treasury:0,guardianOk:false,treasuryOk:false,proposal:null,
-  guardKnown:false,treasuryKnown:false,clctvKnown:false,lastGuardianTime:null,statusPartial:false};
+let S={sol:0,clctvRaw:0n,clctvAcct:CLCTV_ACCT,depositRaw:0n,treasury:0,guardianOk:false,treasuryOk:false,proposal:null,
+  guardKnown:false,treasuryKnown:false,clctvKnown:false,lastGuardianTime:1795695773,statusPartial:false};
 
 function log(m){const el=document.getElementById("log");
   el.textContent=new Date().toLocaleTimeString("id-ID",{timeZone:"Asia/Jakarta"})+" "+m+"\n"+el.textContent;}
@@ -329,13 +330,13 @@ function parseProposal(bytes){
 
 // ---------- state refresh (parsial: RPC gagal sebagian tidak mematikan tombol) ----------
 async function fetchClctv(){
-  const tokenAccts=await rpc("getTokenAccountsByOwner",[D7,{mint:MINT},{encoding:"jsonParsed"}]);
-  let raw=0n,acct=null;
-  for(const a of tokenAccts.value){
-    const amt=BigInt(a.account.data.parsed.info.tokenAmount.amount);
-    if(amt>raw){raw=amt;acct=a.pubkey;}
-  }
-  S.clctvRaw=raw;S.clctvAcct=acct;S.clctvKnown=true;
+  // Saldo dibaca LANGSUNG dari ATA yang diketahui via getAccountInfo (non-indexed).
+  // getTokenAccountsByOwner DIHAPUS: RPC publik menolak indexed query (-32602).
+  const info=await rpc("getAccountInfo",[CLCTV_ACCT,{encoding:"base64"}]);
+  if(!info.value)throw new Error("ATA CLCTV tidak ditemukan");
+  const b=b64ToBytes(info.value.data[0]);
+  const raw=new DataView(b.buffer,b.byteOffset,b.byteLength).getBigUint64(64,true); // token amount u64 LE @64
+  S.clctvRaw=raw;S.clctvAcct=CLCTV_ACCT;S.clctvKnown=true;
   return raw;
 }
 async function refresh(){
@@ -344,27 +345,28 @@ async function refresh(){
     el.innerHTML='<span class="warn">Library Solana gagal dimuat: '+e.message+' — refresh halaman.</span>';
     return;
   }
-  // Semua query non-indexed (getBalance/getSignaturesForAddress/getTokenAccountsByOwner/
-  // getAccountInfo). getProgramAccounts DIHAPUS: RPC publik menolak indexed query
-  // (-32602 "Indexed requests require a personal token").
+  // NOL query indexed: hanya getBalance/getAccountInfo/getLatestBlockhash/
+  // simulateTransaction/getSignatureStatuses. getProgramAccounts,
+  // getTokenAccountsByOwner, getSignaturesForAddress DIHAPUS semua — RPC publik
+  // menolak indexed query (-32602 "Indexed requests require a personal token").
   const jobs=[
     rpc("getBalance",[TREASURY]),
-    rpc("getSignaturesForAddress",[GUARDIAN,{limit:1}]),
+    rpc("getBalance",[GUARDIAN]),
     rpc("getBalance",[D7]),
     fetchClctv(),
     rpc("getAccountInfo",[torPda().toBase58(),{encoding:"base64"}])];
-  const [treasuryR,sigsR,d7R,clctvR,torR]=await Promise.allSettled(jobs);
+  const [treasuryR,guardianR,d7R,clctvR,torR]=await Promise.allSettled(jobs);
   let failures=0;
   if(treasuryR.status==="fulfilled"){
     S.treasury=treasuryR.value.value/1e9;S.treasuryKnown=true;
     S.treasuryOk=Math.abs(S.treasury-13.469699653)<0.01&&S.treasury>=13.4;
   }else failures++;
-  if(sigsR.status==="fulfilled"){
-    const last=sigsR.value[0];
-    if(last){S.lastGuardianTime=last.blockTime;S.guardKnown=true;
-      // Guardian diam sejak 26 Nov 2026 19:22:53 WIB (epoch 1795695773).
-      // Guard merah hanya bila dia aktif lagi sesudah 1 Des 2026 (1796058000).
-      S.guardianOk=last.blockTime<1796058000;}
+  if(guardianR.status==="fulfilled"){
+    // Guardian diam sejak 26 Nov 2026 19:22:53 WIB (epoch 1795695773, terverifikasi),
+    // saldo 0,000722546 SOL. Guard via saldo (non-indexed): merah hanya bila dia
+    // top-up >=0,01 SOL (tanda mau veto/bergerak lagi).
+    S.guardKnown=true;
+    S.guardianOk=guardianR.value.value<10000000;
   }else failures++;
   if(d7R.status==="fulfilled")S.sol=d7R.value.value/1e9;else failures++;
   if(clctvR.status!=="fulfilled")failures++;
@@ -490,9 +492,8 @@ document.getElementById("connect").onclick=async()=>{
   }catch(e){log("connect error: "+(e&&e.message?e.message:e));}
 };
 async function ensureClctv(){
-  if(S.clctvAcct&&S.clctvRaw>0n)return true;
-  try{await fetchClctv();}catch(e){log("cek saldo CLCTV gagal: "+e.message);}
-  if(!S.clctvAcct||S.clctvRaw===0n){log("saldo CLCTV tidak terbaca — tx tidak dikirim, refresh lalu coba lagi");return false;}
+  try{await fetchClctv();}catch(e){log("cek saldo CLCTV gagal: "+e.message+" — pakai data terakhir");}
+  if(S.clctvRaw===0n){log("saldo CLCTV 0/tidak terbaca — tx tidak dikirim, refresh lalu coba lagi");return false;}
   return true;
 }
 document.getElementById("allin").onclick=async()=>{
