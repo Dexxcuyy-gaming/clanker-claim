@@ -1,0 +1,135 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SnapCue × BuffettVault — Buy $50 + Poke AI + Sell-Back</title>
+<style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px;padding-bottom:40px}h1{font-size:20px}.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:12px;margin:10px 0}button{background:#f0b90b;color:#111;border:0;border-radius:10px;padding:18px 20px;font-weight:700;font-size:17px;margin:6px 0;cursor:pointer;min-height:60px;width:100%;touch-action:manipulation}button.sec{background:#2a2f3d;color:#e8eaf0}button:disabled{opacity:.35}.small{font-size:12px;color:#9aa3b2;word-break:break-all}.ok{color:#3ddc84}.warn{color:#f0b90b}.bad{color:#ff5c5c}#log{white-space:pre-wrap;font-size:12px;background:#14171f;padding:10px;border-radius:8px;min-height:60px}.big{font-size:17px;font-weight:700}</style></head>
+<body><h1>SnapCue × BuffettVault (BSC)</h1>
+<p>Urutan: <b>1 Connect 659a → 2 Buy $50 → 3 Dust ke vault (picu AI) → 4 Pantau buyback → 5 Sell-back</b>. Jangan dust sebelum buy. AI choice 0 = sell-back langsung (rugi ±$1,22).</p>
+<button id="connect">1 · Connect Wallet 659a (BSC)</button><div id="acct" class="small">belum connect</div>
+<div class="card" id="state">State belum dibaca — connect dulu.</div>
+<button id="buy" disabled>2 · BUY SnapCue $50</button><div id="buywhy" class="small">connect dulu</div>
+<button id="dust" disabled>3 · DUST 0,000001 BNB ke Vault (picu AI)</button><div id="dustwhy" class="small">buy dulu</div>
+<button id="sell" class="sec" disabled>5 · SELL-BACK semua SnapCue</button><div id="sellwhy" class="small">belum pegang token</div>
+<button id="refresh" class="sec">Refresh state</button>
+<div id="log"></div>
+<p class="small">Token 0x357a939c5067f6a08fbf6c24e84dfcbd5cdf7777 · Vault 0xd81b4542f350843ec9b7dd3d059b3d6e9805ecc3 · Pool 0x363787b26897610946a12f8efb7866b77c8b3469. Abort otomatis bila pool BNB &gt; 4,023906 (naik &gt;20% dari 3,353255 @23 Des 01:56 WIB) atau buyback sudah jalan.</p>
+<script>
+const TOK="0x357a939c5067f6a08fbf6c24e84dfcbd5cdf7777",VAULT="0xd81b4542f350843ec9b7dd3d059b3d6e9805ecc3",
+POOL="0x363787b26897610946a12f8efb7866b77c8b3469",WBNB="0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c",
+USDT="0x55d398326f99059fF775485246999027B3197955",ROUTER="0x10ED43C718714eb63d5aA57B78B54704E256024E",
+FACTORY="0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73",BASE_POOL=3353255385758035600n,ABORT_POOL=BASE_POOL*120n/100n;
+let acct=null,busy=false,watchTimer=null,lastDecision0=null,S={};
+const $=id=>document.getElementById(id);
+const log=m=>{$("log").textContent+=new Date().toLocaleTimeString("id-ID")+" "+m+"\n";};
+const pad=a=>a.toLowerCase().replace("0x","").padStart(64,"0");
+const u256=n=>BigInt(n).toString(16).padStart(64,"0");
+const words=h=>{const b=h.replace("0x","");let o=[];for(let i=0;i+64<=b.length;i+=64)o.push(BigInt("0x"+b.slice(i,i+64)));return o;};
+const fmt=(wei,d=6)=>{const s=(Number(wei)/1e18).toFixed(d);return s;};
+async function rpc(method,params){return await window.ethereum.request({method,params});}
+async function call(to,data){return await rpc("eth_call",[{to,data},"latest"]);}
+async function sendTx(tx,label){
+  if(busy)throw new Error("tx lain masih jalan");
+  busy=true;render();
+  try{
+    log("kirim "+label+"… setujui di wallet");
+    const hash=await rpc("eth_sendTransaction",[tx]);
+    log(label+" tx "+hash+" — nunggu confirm…");
+    for(let i=0;i<90;i++){
+      await new Promise(r=>setTimeout(r,2000));
+      const rc=await rpc("eth_getTransactionReceipt",[hash]);
+      if(rc){ if(rc.status==="0x1"){log(label+" ✅ confirm block "+parseInt(rc.blockNumber,16));return hash;}
+              throw new Error(label+" revert on-chain "+hash); }
+    }
+    throw new Error(label+" belum confirm 3 menit, cek hash manual "+hash);
+  }finally{busy=false;await refresh().catch(()=>{});}
+}
+async function refresh(){
+  if(!acct)return;
+  const vs=words(await call(VAULT,"0x24a8166e"));
+  const res=words(await call(POOL,"0x0902f1ac"));
+  const t0="0x"+(await call(POOL,"0x0dfe1681")).slice(-40);
+  const tokRes=t0.toLowerCase()===TOK?res[0]:res[1],bnbRes=t0.toLowerCase()===TOK?res[1]:res[0];
+  const pair="0x"+(await call(FACTORY,"0xe6a43905"+pad(WBNB)+pad(USDT))).slice(-40);
+  const pr=words(await call(pair,"0x0902f1ac"));
+  const pt0="0x"+(await call(pair,"0x0dfe1681")).slice(-40);
+  const price=pt0.toLowerCase()===WBNB?Number(pr[1])/Number(pr[0]):Number(pr[0])/Number(pr[1]);
+  const bnbBal=BigInt(await rpc("eth_getBalance",[acct,"latest"]));
+  const tokBal=words(await call(TOK,"0x70a08231"+pad(acct)))[0];
+  S={vault:vs[0],count:vs[4],pending:vs[6]!==0n,lastChoice:vs[7],lastDecision:vs[10],bnbRes,tokRes,price,bnbBal,tokBal,
+     buyAmt:BigInt(Math.floor(50/price*1e18))};
+  if(lastDecision0===null)lastDecision0=S.lastDecision;
+  render();
+}
+function render(){
+  if(!acct)return;
+  const abortPool=S.bnbRes>ABORT_POOL,already=S.count>0n;
+  let banner="";
+  if(already)banner='<div class="big ok">BUYBACK JALAN! count='+S.count+' choice='+S.lastChoice+' ('+(Number(S.lastChoice)*5)+'% vault) → SELL-BACK SEKARANG (tombol 5)</div>';
+  else if(S.pending)banner='<div class="big warn">AI lagi mikir (pending)… pantau terus, jangan sell dulu</div>';
+  else if(lastDecision0!==null&&S.lastDecision>lastDecision0)banner='<div class="big bad">AI choice 0 — nggak buyback. SELL-BACK sekarang (tombol 5), rugi ±$1,22</div>';
+  $("state").innerHTML=banner+
+   "Vault pot: <b>"+fmt(S.vault)+" BNB</b> ($"+(Number(S.vault)/1e18*S.price).toFixed(2)+") · buybackCount <b>"+S.count+"</b> · pending <b>"+S.pending+"</b> · lastChoice <b>"+S.lastChoice+"</b><br>"+
+   "Pool: "+fmt(S.bnbRes)+" BNB / "+fmt(S.tokRes,0)+" TOK · BNB $"+S.price.toFixed(2)+"<br>"+
+   "Wallet: "+fmt(S.bnbBal)+" BNB · "+fmt(S.tokBal,0)+" SnapCue<br>"+
+   "Buy $50 = "+fmt(S.buyAmt)+" BNB"+(abortPool?' <span class="bad">ABORT: pool naik &gt;20%</span>':"");
+  const canBuy=!busy&&!abortPool&&!already&&!S.pending&&S.tokBal===0n&&S.bnbBal>=S.buyAmt+1000000000000000n;
+  $("buy").disabled=!canBuy;
+  $("buywhy").textContent=canBuy?"siap: buy "+fmt(S.buyAmt)+" BNB, minOut 97% quote segar":
+    busy?"tx jalan…":abortPool?"ABORT pool >20% — jangan buy":already?"buyback sudah jalan — jangan buy":S.pending?"AI pending — jangan buy":
+    S.tokBal>0n?"sudah pegang token — lanjut dust":"BNB kurang: butuh ±"+fmt(S.buyAmt+1000000000000000n)+" BNB, punya "+fmt(S.bnbBal);
+  const canDust=!busy&&S.tokBal>0n&&!S.pending&&!already;
+  $("dust").disabled=!canDust;
+  $("dustwhy").textContent=canDust?"siap: dust picu AI, sesudah itu halaman pantau tiap 15 detik":
+    S.tokBal===0n?"buy dulu":S.pending?"AI sudah pending":already?"buyback sudah jalan":"tx jalan…";
+  const canSell=!busy&&S.tokBal>0n;
+  $("sell").disabled=!canSell;
+  $("sellwhy").textContent=canSell?"siap: approve (bila perlu) + sell semua, minOut 97% quote segar":"belum pegang token";
+}
+async function quoteOut(amt,path){
+  const data="0xd06ca61f"+u256(amt)+u256(64)+u256(path.length)+path.map(pad).join("");
+  const w=words(await call(ROUTER,data));return w[w.length-1];
+}
+$("connect").onclick=async()=>{
+  try{
+    const accs=await rpc("eth_requestAccounts",[]);acct=accs[0];
+    try{await rpc("wallet_switchEthereumChain",[{chainId:"0x38"}]);}catch(e){log("switch BSC: "+e.message);}
+    $("acct").textContent="connect: "+acct+(acct.toLowerCase()==="0x659a2192f2db507c5ded4a859566699b64846e62"?" ✅ 659a":" ⚠️ BUKAN 659a!");
+    await refresh();log("state kebaca");
+  }catch(e){log("connect gagal: "+e.message);}
+};
+$("refresh").onclick=()=>refresh().then(()=>log("refresh ok")).catch(e=>log("refresh gagal: "+e.message));
+$("buy").onclick=async()=>{
+  try{
+    await refresh();
+    if(S.bnbRes>ABORT_POOL)throw new Error("ABORT pool naik >20%");
+    const amt=S.buyAmt,gross=await quoteOut(amt,[WBNB,TOK]);
+    const minOut=gross*99n/100n*97n/100n,deadline=Math.floor(Date.now()/1000)+600;
+    const data="0xb6f9de95"+u256(minOut)+u256(128)+pad(acct)+u256(deadline)+u256(2)+pad(WBNB)+pad(TOK);
+    log("buy "+fmt(amt)+" BNB, quote gross "+fmt(gross,0)+" TOK, minOut "+fmt(minOut,0));
+    await sendTx({from:acct,to:ROUTER,value:"0x"+amt.toString(16),data},"BUY");
+  }catch(e){log("BUY gagal: "+e.message);}
+};
+$("dust").onclick=async()=>{
+  try{
+    await sendTx({from:acct,to:VAULT,value:"0x"+(1000000000000n).toString(16)},"DUST");
+    log("dust masuk — AI kepicu, pantau tiap 15 detik");
+    if(watchTimer)clearInterval(watchTimer);
+    watchTimer=setInterval(()=>refresh().catch(()=>{}),15000);
+  }catch(e){log("DUST gagal: "+e.message);}
+};
+$("sell").onclick=async()=>{
+  try{
+    await refresh();
+    const bal=S.tokBal;if(bal===0n)throw new Error("saldo token 0");
+    const allow=words(await call(TOK,"0xdd62ed3e"+pad(acct)+pad(ROUTER)))[0];
+    if(allow<bal){
+      await sendTx({from:acct,to:TOK,data:"0x095ea7b3"+pad(ROUTER)+u256((1n<<256n)-1n)},"APPROVE");
+      await refresh();
+    }
+    const bal2=S.tokBal,quote=await quoteOut(bal2*99n/100n,[TOK,WBNB]);
+    const minOut=quote*97n/100n,deadline=Math.floor(Date.now()/1000)+600;
+    const data="0x791ac947"+u256(bal2)+u256(minOut)+u256(160)+pad(acct)+u256(deadline)+u256(2)+pad(TOK)+pad(WBNB);
+    log("sell "+fmt(bal2,0)+" TOK, quote "+fmt(quote)+" BNB, minOut "+fmt(minOut));
+    await sendTx({from:acct,to:ROUTER,data},"SELL-BACK");
+    if(watchTimer)clearInterval(watchTimer);
+  }catch(e){log("SELL gagal: "+e.message);}
+};
+</script></body></html>
