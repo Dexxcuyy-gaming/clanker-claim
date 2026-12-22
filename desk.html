@@ -1,11 +1,11 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Desk Basket — 659a Saja (Trio + Wave2)</title>
-<style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px;padding-bottom:60px}h1{font-size:20px}h2{font-size:17px;margin:22px 0 4px}.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:12px;margin:10px 0}button{background:#f0b90b;color:#111;border:0;border-radius:10px;padding:16px 18px;font-weight:700;font-size:16px;margin:6px 6px 6px 0;cursor:pointer;min-height:56px;touch-action:manipulation}button.sec{background:#2a2f3d;color:#e8eaf0}button:disabled{opacity:.35}.small{font-size:12px;color:#9aa3b2;word-break:break-all}.ready{color:#3ddc84}.wait{color:#f0b90b}.bad{color:#ff5c5c}#log{white-space:pre-wrap;font-size:12px;background:#14171f;padding:10px;border-radius:8px;margin-top:14px}</style></head>
+<style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px;padding-bottom:60px}h1{font-size:20px}h2{font-size:17px;margin:22px 0 4px}.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:12px;margin:10px 0}button{background:#f0b90b;color:#111;border:0;border-radius:10px;padding:16px 18px;font-weight:700;font-size:16px;margin:6px 6px 6px 0;cursor:pointer;min-height:56px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}button.sec{background:#2a2f3d;color:#e8eaf0}button:disabled{opacity:.35}.small{font-size:12px;color:#9aa3b2;word-break:break-all}.ready{color:#3ddc84}.wait{color:#f0b90b}.bad{color:#ff5c5c}#log{white-space:pre-wrap;font-size:12px;background:#14171f;padding:10px;border-radius:8px;margin-top:14px}</style></head>
 <body><h1>Desk Basket — 659a Saja</h1>
 <p>Semua tap dari <b>659a</b> (Rabby, BSC). Urutan per token: <b>BUY 0,001 BNB → SYNC → CONVERT</b> (trio) / langsung tunggu fallback (wave2) <b>→ DISTRIBUTE → CLAIM</b> (trio: 2 ronde distribute+claim, ronde 2 besoknya) <b>→ APPROVE → SELL</b>. Payout claim = aset basket (USDT/WBNB/QQQB dll) langsung ke 659a. Modal buy terkunci 0,001 BNB per token.</p>
 <button id="connect">CONNECT 659a (BSC)</button> <span id="acct" class="small"></span>
 <div id="warn" class="bad"></div>
-<div class="small">Saldo BNB 659a: <span id="bnb">-</span> · <button class="sec" id="refresh" style="min-height:40px;padding:8px 14px">Refresh</button></div>
+<div class="small">Saldo BNB 659a: <span id="bnb">-</span> · data <span id="fresh">memuat…</span> · <button class="sec" id="refresh" style="min-height:40px;padding:8px 14px">Refresh</button></div>
 <h2>TRIO — race totalShares 0 (buy sekarang)</h2><div id="trio"></div>
 <h2>WAVE2 — fallback Rabu 02:59–03:01 WIB (buy sebelum itu)</h2><div id="wave2"></div>
 <div id="log"></div>
@@ -28,49 +28,94 @@ const WAVE2=[
  {n:"HODL",tok:"0x077814f624376399c6D0b30a508A84fD29de7777",vault:"0x44aF20B84bB5741C28e9404238d8238B68667Ccf",div:"0xa6884e1dd228F8eb2c3cda345d655A2701Ee66F6"},
  {n:"FI",tok:"0x9b47314b80862C2b49701bcc1e5391DEF8377777",vault:"0x86c72eE1ab3658a07c0dDdB115ce42b0D1cc80Ef",div:"0x0793dBf531Ac90DFB01152c6A0B1bB092472D614"}
 ];
-const RPC="https://bsc-dataseed.binance.org";
-let acct=null,status={},busy=false;
+const ALL=[...TRIO,...WAVE2];
+// RPC fallback berurutan, tiap percobaan timeout 8 dtk
+const RPCS=["https://bsc-dataseed.binance.org","https://bsc-dataseed1.binance.org","https://bsc-dataseed2.binance.org"];
+let acct=null,status={},busy=false,refreshing=false;
 const logEl=document.getElementById('log');
 function log(m){logEl.textContent+=m+"\n";}
-async function rpc(method,params){const r=await fetch(RPC,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});const j=await r.json();if(j.error)throw new Error(j.error.message);return j.result;}
-async function call(to,data){return rpc('eth_call',[{to,data},'latest']);}
 const pad=a=>a.slice(2).toLowerCase().padStart(64,'0');
 const u256=x=>BigInt(x).toString(16).padStart(64,'0');
 const num=h=>h&&h.length>2?Number(BigInt(h))/1e18:0;
 const is659a=()=>acct&&acct.toLowerCase()===W659A;
-async function refresh(){
-  try{document.getElementById('bnb').textContent=(Number(BigInt(await rpc('eth_getBalance',[W659A,'latest'])))/1e18).toFixed(6)+' BNB';}catch(e){}
-  for(const t of [...TRIO,...WAVE2]){
+// Satu HTTP request untuk banyak eth_call (JSON-RPC batch), dipecah maks 20 subcall
+// per request (bsc-dataseed rate-limit batch >~20: error -32005) dan chunk jalan paralel.
+// reqs=[[method,params],...] Balikan: array result sejajar reqs (null bila subcall error).
+async function rpcChunk(reqs){
+  const body=JSON.stringify(reqs.map((r,i)=>({jsonrpc:'2.0',id:i,method:r[0],params:r[1]})));
+  let lastErr;
+  for(const url of RPCS){
     try{
-      const tsh=num(await call(t.div,'0x3a98ef39'));
-      const uw=num(await call(t.vault,'0x75d5363d'));
-      const bal=num(await call(t.tok,'0x70a08231'+pad(W659A)));
-      const wd=num(await call(t.div,'0xdb90127e'+pad(W659A)));
-      const ws=parseInt(await call(t.vault,'0x70f4fcca'),16)||0;
-      const lk=parseInt(await call(t.vault,'0x3f365537'),16)||0;
-      const fbAt=Math.max(lk,ws)+86400;
-      status[t.n]={tsh,uw,bal,wd,fbAt};
-    }catch(e){status[t.n]={err:e.message};}
+      const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),8000);
+      const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body,signal:ctl.signal});
+      clearTimeout(to);
+      const j=await r.json();
+      if(!Array.isArray(j))throw new Error('respons bukan batch');
+      const out=new Array(reqs.length).fill(null);let ok=0;
+      for(const item of j){if(item&&typeof item.id==='number'&&item.result!==undefined){out[item.id]=item.result;ok++;}}
+      if(ok===0)throw new Error('semua subcall error');
+      return out;
+    }catch(e){lastErr=e;}
   }
-  render();
+  throw lastErr||new Error('RPC gagal');
+}
+async function rpcBatch(reqs){
+  const chunks=[];
+  for(let i=0;i<reqs.length;i+=20)chunks.push(reqs.slice(i,i+20));
+  const parts=await Promise.all(chunks.map(rpcChunk));
+  return parts.flat();
+}
+async function call(to,data){
+  const r=await rpcBatch([['eth_call',[{to,data},'latest']]]);
+  if(r[0]==null)throw new Error('eth_call error');
+  return r[0];
+}
+const tokenReqs=t=>[
+  ['eth_call',[{to:t.div,data:'0x3a98ef39'},'latest']],              // totalShares
+  ['eth_call',[{to:t.vault,data:'0x75d5363d'},'latest']],            // waiting
+  ['eth_call',[{to:t.tok,data:'0x70a08231'+pad(W659A)},'latest']],   // saldo 659a
+  ['eth_call',[{to:t.div,data:'0xdb90127e'+pad(W659A)},'latest']],   // claimable
+  ['eth_call',[{to:t.vault,data:'0x70f4fcca'},'latest']],            // window start
+  ['eth_call',[{to:t.vault,data:'0x3f365537'},'latest']]             // last convert
+];
+function applyToken(t,r){
+  if(r.some(x=>x==null))return false; // data tidak lengkap: pertahankan status lama
+  const ws=parseInt(r[4],16)||0,lk=parseInt(r[5],16)||0;
+  status[t.n]={tsh:num(r[0]),uw:num(r[1]),bal:num(r[2]),wd:num(r[3]),fbAt:Math.max(lk,ws)+86400};
+  return true;
+}
+async function refresh(){
+  if(refreshing)return;refreshing=true;
+  try{
+    const reqs=[['eth_getBalance',[W659A,'latest']],...ALL.flatMap(tokenReqs)]; // 61 subcall, 4 request batch paralel
+    const res=await rpcBatch(reqs);
+    if(res[0]!=null)document.getElementById('bnb').textContent=(Number(BigInt(res[0]))/1e18).toFixed(6)+' BNB';
+    ALL.forEach((t,i)=>applyToken(t,res.slice(1+i*6,1+(i+1)*6)));
+    document.getElementById('fresh').textContent=new Date().toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB';
+  }catch(e){
+    // RPC gagal: tombol TIDAK dimatikan, status lama tetap dipakai
+    document.getElementById('fresh').textContent='RPC lambat/gagal, data lama dipakai — tap Refresh';
+  }
+  refreshing=false;
+  if(!busy)render();
 }
 function card(t,isTrio){
-  const s=status[t.n]||{};const now=Math.floor(Date.now()/1000);
-  if(s.err)return `<div class="card"><b>${t.n}</b> <span class="bad">RPC error: ${s.err}</span></div>`;
+  const s=status[t.n];const now=Math.floor(Date.now()/1000);
+  if(!s)return `<div class="card"><b>${t.n}</b> <span class="wait">memuat data…</span><br><span class="small">Token ${t.tok} · Vault ${t.vault}</span></div>`;
   const rivalFirst=isTrio&&s.tsh>0&&s.bal===0;
   const fbTxt=s.uw>0.001?(now>=s.fbAt?'<span class="ready">FALLBACK KEBUKA</span>':`<span class="wait">fallback ${new Date(s.fbAt*1000).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})} WIB</span>`):'pot belum convert';
   const guard=rivalFirst?'<div class="bad">⛔ RIVAL MASUK DULUAN (totalShares&gt;0, saldo 659a 0) — BUY DIKUNCI, JANGAN TAP</div>':'';
   const dis=(!is659a()||busy)?'disabled':'';
   const buyDis=(rivalFirst||s.bal>0||!is659a()||busy)?'disabled':'';
   const distDis=(s.uw<=0.001||now<s.fbAt||!is659a()||busy)?'disabled':'';
-  const trioBtns=isTrio?`<button ${dis} onclick="act('${t.n}','sync')">2 · SYNC</button><button ${dis} onclick="act('${t.n}','convert')">3 · CONVERT</button>`:'';
+  const trioBtns=isTrio?`<button ${dis} onclick="act(this,'${t.n}','sync')">2 · SYNC</button><button ${dis} onclick="act(this,'${t.n}','convert')">3 · CONVERT</button>`:'';
   const step=isTrio?4:2;
   return `<div class="card"><b>${t.n}</b> — totalShares ${s.tsh.toFixed(2)} · waiting ${s.uw.toFixed(4)} · saldo 659a ${s.bal.toFixed(0)} tok · claimable ${s.wd.toFixed(4)} · ${fbTxt}${guard}<br>
-  <button ${buyDis} onclick="act('${t.n}','buy')">1 · BUY 0,001 BNB</button>${trioBtns}
-  <button ${distDis} onclick="act('${t.n}','distribute')">${step} · DISTRIBUTE</button>
-  <button ${dis} onclick="act('${t.n}','claim')">${step+1} · CLAIM</button>
-  <button ${dis} onclick="act('${t.n}','approve')">${step+2} · APPROVE</button>
-  <button ${dis} onclick="act('${t.n}','sell')">${step+3} · SELL-BACK</button>
+  <button ${buyDis} onclick="act(this,'${t.n}','buy')">1 · BUY 0,001 BNB</button>${trioBtns}
+  <button ${distDis} onclick="act(this,'${t.n}','distribute')">${step} · DISTRIBUTE</button>
+  <button ${dis} onclick="act(this,'${t.n}','claim')">${step+1} · CLAIM</button>
+  <button ${dis} onclick="act(this,'${t.n}','approve')">${step+2} · APPROVE</button>
+  <button ${dis} onclick="act(this,'${t.n}','sell')">${step+3} · SELL-BACK</button>
   <br><span class="small">Token ${t.tok} · Vault ${t.vault}</span></div>`;
 }
 function render(){
@@ -79,50 +124,78 @@ function render(){
   document.getElementById('wave2').innerHTML=WAVE2.map(t=>card(t,false)).join('');
 }
 async function send(to,data,value,label){
-  if(busy){log('Masih proses, tunggu');return false;}
-  if(!is659a()){alert('Connect 659a dulu');return false;}
-  busy=true;render();
-  try{
-    const tx=await window.ethereum.request({method:'eth_sendTransaction',params:[{from:acct,to,data,value:value||'0x0'}]});
-    log(label+' tx: '+tx);
-    for(let i=0;i<45;i++){await new Promise(r=>setTimeout(r,2000));const rc=await rpc('eth_getTransactionReceipt',[tx]);if(rc){log(label+(rc.status==='0x1'?' ✅ sukses':' ❌ revert'));busy=false;await refresh();return rc.status==='0x1';}}
-    log(label+' belum ada receipt, cek explorer');
-  }catch(e){log(label+' batal/gagal: '+e.message);}
-  busy=false;render();return false;
+  const tx=await window.ethereum.request({method:'eth_sendTransaction',params:[{from:acct,to,data,value:value||'0x0'}]});
+  log(label+' tx: '+tx);
+  for(let i=0;i<45;i++){
+    await new Promise(r=>setTimeout(r,2000));
+    let rc=null;
+    try{rc=(await rpcBatch([['eth_getTransactionReceipt',[tx]]]))[0];}catch(e){}
+    if(rc){log(label+(rc.status==='0x1'?' ✅ sukses':' ❌ revert'));return rc.status==='0x1';}
+  }
+  log(label+' belum ada receipt, cek explorer');
+  return false;
 }
 function swapData(inTok,outTok,amtRaw){
   return '0xef7ec2e7'+u256(32)+pad(inTok)+pad(outTok)+u256(amtRaw)+u256(0)+u256(160)+u256(0);
 }
-window.act=async(name,what)=>{
-  const t=[...TRIO,...WAVE2].find(x=>x.n===name);
-  await refresh();
-  const s=status[name];
-  if(what==='buy'){
-    if(TRIO.includes(t)&&s.tsh>0&&s.bal===0){log(name+' ABORT: rival masuk duluan');return;}
-    if(s.bal>0){log(name+' sudah pegang, skip buy');return;}
-    await send(PORTAL,swapData(ZERO,t.tok,1000000000000000n),BUY_WEI,'BUY '+name);
-  }
-  if(what==='sync')await send(t.vault,'0xfff6cae9','0x0','SYNC '+name);
-  if(what==='convert')await send(t.vault,'0x91bbdcc7','0x0','CONVERT '+name);
-  if(what==='distribute'){
-    const uwRaw=BigInt(await call(t.vault,'0x75d5363d'));
-    if(uwRaw===0n){log(name+' waiting 0, belum bisa distribute');return;}
-    await send(t.vault,'0x91c05b0b'+u256(uwRaw),'0x0','DISTRIBUTE '+name);
-  }
-  if(what==='claim')await send(t.div,'0x413f18a8'+pad(W659A),'0x0','CLAIM '+name);
-  if(what==='approve')await send(t.tok,'0x095ea7b3'+pad(PORTAL)+'f'.repeat(64),'0x0','APPROVE '+name);
-  if(what==='sell'){
-    const balRaw=BigInt(await call(t.tok,'0x70a08231'+pad(W659A)));
-    if(balRaw===0n){log(name+' saldo 0, tidak ada yang dijual');return;}
-    await send(PORTAL,swapData(t.tok,ZERO,balRaw),'0x0','SELL-BACK '+name);
+window.act=async(btn,name,what)=>{
+  if(busy)return;
+  if(!is659a()){alert('Connect 659a dulu');return;}
+  const t=ALL.find(x=>x.n===name);
+  // Feedback instan + lock sinkron SEBELUM await apa pun: klik pertama langsung terdaftar,
+  // klik kedua tertelan lock (bukan sebaliknya). DOM tidak di-render ulang di sini.
+  busy=true;
+  const label=what.toUpperCase()+' '+name;
+  btn.disabled=true;btn.textContent='⏳ '+label+'…';
+  document.querySelectorAll('#trio button,#wave2 button').forEach(b=>b.disabled=true);
+  log(label+' diklik, proses…');
+  try{
+    if(what==='buy'){
+      // Guard segar HANYA token ini (2 subcall, 1 request) — bukan refresh 10 token.
+      let s=status[name];
+      try{
+        const r=await rpcBatch([
+          ['eth_call',[{to:t.div,data:'0x3a98ef39'},'latest']],
+          ['eth_call',[{to:t.tok,data:'0x70a08231'+pad(W659A)},'latest']]
+        ]);
+        if(r[0]!=null&&r[1]!=null)s={...(s||{}),tsh:num(r[0]),bal:num(r[1])};
+      }catch(e){log(name+' cek guard RPC gagal, pakai data terakhir');}
+      if(TRIO.includes(t)){
+        if(!s||s.tsh===undefined){log(name+' ABORT: totalShares belum terverifikasi');return;}
+        if(s.tsh>0&&s.bal===0){log(name+' ABORT: rival masuk duluan');return;}
+      }
+      if(s&&s.bal>0){log(name+' sudah pegang, skip buy');return;}
+      await send(PORTAL,swapData(ZERO,t.tok,1000000000000000n),BUY_WEI,'BUY '+name);
+    }
+    if(what==='sync')await send(t.vault,'0xfff6cae9','0x0','SYNC '+name);
+    if(what==='convert')await send(t.vault,'0x91bbdcc7','0x0','CONVERT '+name);
+    if(what==='distribute'){
+      const uwRaw=BigInt(await call(t.vault,'0x75d5363d'));
+      if(uwRaw===0n){log(name+' waiting 0, belum bisa distribute');return;}
+      await send(t.vault,'0x91c05b0b'+u256(uwRaw),'0x0','DISTRIBUTE '+name);
+    }
+    if(what==='claim')await send(t.div,'0x413f18a8'+pad(W659A),'0x0','CLAIM '+name);
+    if(what==='approve')await send(t.tok,'0x095ea7b3'+pad(PORTAL)+'f'.repeat(64),'0x0','APPROVE '+name);
+    if(what==='sell'){
+      const balRaw=BigInt(await call(t.tok,'0x70a08231'+pad(W659A)));
+      if(balRaw===0n){log(name+' saldo 0, tidak ada yang dijual');return;}
+      await send(PORTAL,swapData(t.tok,ZERO,balRaw),'0x0','SELL-BACK '+name);
+    }
+  }catch(e){log(label+' batal/gagal: '+(e&&e.message||e));}
+  finally{
+    busy=false;
+    await refresh(); // batch paralel, lalu render sekali
+    render();
   }
 };
 document.getElementById('connect').onclick=async()=>{
   const a=await window.ethereum.request({method:'eth_requestAccounts'});acct=a[0];
   document.getElementById('acct').textContent=acct;
-  await window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x38'}]}).catch(()=>{});
+  render(); // tombol langsung aktif, tidak menunggu refresh
+  window.ethereum.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x38'}]}).catch(()=>{});
   refresh();
 };
 document.getElementById('refresh').onclick=refresh;
-refresh();setInterval(render,5000);
+render();refresh();
+setInterval(()=>{if(!busy&&!document.hidden)refresh();},30000); // poll 30 dtk, render hanya sesudah data baru
 </script></body></html>
