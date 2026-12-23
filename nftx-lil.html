@@ -1,0 +1,165 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NFTX LIL — Redeem Lil Nouns diskon (Ethereum)</title>
+<style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px;padding-bottom:40px}h1{font-size:20px}.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:12px;margin:10px 0}button{background:#f0b90b;color:#111;border:0;border-radius:10px;padding:16px 20px;font-weight:700;font-size:16px;margin:6px 6px 6px 0;cursor:pointer;min-height:56px;touch-action:manipulation}button.sec{background:#2a2f3d;color:#e8eaf0}button.sel{background:#3ddc84}button:disabled{opacity:.4}.small{font-size:12px;color:#9aa3b2;word-break:break-all}.ready{color:#3ddc84}.wait{color:#f0b90b}.bad{color:#ff5c5c}#log{white-space:pre-wrap;font-size:12px;background:#14171f;padding:10px;border-radius:8px;max-height:320px;overflow:auto}table{width:100%;font-size:14px}td{padding:2px 0}a{color:#f0b90b}</style></head>
+<body><h1>NFTX LIL — beli token diskon, redeem Lil Nouns (Ethereum L1)</h1>
+<p>Token <b>LIL</b> lagi ±$19,8, tapi <b>1,04 LIL bisa ditukar 1 NFT Lil Nouns</b> yang floor-nya <b>0,035 ETH (±$52,6)</b>. Urutan: bridge ETH ke L1 → buy LIL di Sushi → redeem jadi NFT → list jual sedikit di bawah floor. Tiap langkah halaman <b>simulasi dulu</b>, baru Kirim jalan. Floor baru pump +184% — bisa revert, jadi <b>gerak cepat + list di bawah floor</b>.</p>
+<div class="card"><b>Angka cek 24 Des 00:15 WIB (live di bawah)</b>
+<p class="small">Buy 1,04 LIL = 0,013718 ETH ($20,63) → redeem (fee 4% sudah termasuk di 1,04) → jual floor 0,035 − fee OpenSea 1% = $52,11. <b>Net ±+$31,5/NFT</b>; 2 NFT modal $41,37 net ±+$62,9; 3 NFT modal $62,23 net ±+$94,1. Breakeven harga jual cuma 0,0139 ETH. Max loss kalau exit di top bid 0,0119: ±−$2,9/NFT. Gas L1 lagi murah (±0,17 gwei).</p>
+<p class="small"><b>Funding:</b> 659a di L1 cuma 0,000098 ETH. Saldo BSC 0,2016 BNB (±$90,5) cukup. Bridge BNB (BSC) → ETH (Ethereum) ke 659a <span class="small">0x659a2192F2DB507C5dEd4a859566699b64846E62</span> via <a href="https://relay.link/bridge" target="_blank">Relay</a> — nominal persis per jumlah NFT tampil di langkah 0. Alternatif: ETH RH 0,0246 + Base 0,0128 (dua bridge, lebih ribet).</p>
+<p class="small"><b>Catatan approve:</b> nggak perlu. Vault = token LIL itu sendiri, redeem burn langsung dari wallet lu (terbukti sim tanpa approve). Hemat 1 tx.</p></div>
+<button id="connect">Connect Wallet 659a (Ethereum)</button> <span id="acct" class="small"></span>
+<div id="conn-status" class="small"></div>
+<div class="card"><b>Jumlah NFT</b><br>
+<button class="nbtn sec" data-n="1">1 NFT</button><button class="nbtn sel" data-n="2">2 NFT (rekomendasi)</button><button class="nbtn sec" data-n="3">3 NFT</button>
+<p class="small">2 = modal ±$41, exit paling masuk akal (volume ±8 sale/hari, cuma 2 listing di floor). 3 net lebih gede tapi listing ke-3 nekan floor.</p></div>
+<div class="card"><b>Live</b> <button class="sec" id="refresh" style="min-height:40px;padding:8px 14px">Refresh</button>
+<table>
+<tr><td>Harga LIL (pool Sushi)</td><td id="g-price">…</td></tr>
+<tr><td>Quote buy (ETH)</td><td id="g-quote">…</td></tr>
+<tr><td>Floor Lil Nouns</td><td id="g-floor">…</td></tr>
+<tr><td>Net estimasi jual di floor</td><td id="g-net">…</td></tr>
+<tr><td>Saldo 659a: ETH L1</td><td id="g-eth">…</td></tr>
+<tr><td>Saldo 659a: LIL</td><td id="g-lil">…</td></tr>
+<tr><td>Saldo 659a: NFT Lil Nouns</td><td id="g-nft">…</td></tr>
+<tr><td>Vault: NFT tersedia</td><td id="g-vault">…</td></tr>
+</table></div>
+<div class="card"><b>0 · Bridge ETH ke L1</b>
+<p class="small" id="bridge-txt">…</p>
+<a href="https://relay.link/bridge" target="_blank"><button class="sec">Buka Relay Bridge</button></a></div>
+<div class="card"><b>1 · Buy LIL (Sushi, exact-out)</b>
+<p class="small">Guard harga: buy otomatis <b>abort</b> kalau biaya per NFT lewat 0,0139 ETH (breakeven) — artinya diskon sudah disapu arb.</p>
+<button id="buy" disabled>Buy LIL</button></div>
+<div class="card"><b>2 · Redeem jadi NFT random</b>
+<p class="small">Burn 1,04 LIL per NFT, dapat Lil Nouns random dari vault (500 NFT). Simulasi dulu sebelum kirim.</p>
+<button id="redeem" disabled>Redeem NFT</button></div>
+<div class="card"><b>3 · List jual di bawah floor</b>
+<p class="small">List di <b>0,033–0,034 ETH</b> (sedikit di bawah floor 0,035 biar cepat laku). Creator earnings kalau optional set <b>0%</b>. Cek trait NFT yang dapat — yang langka bisa list lebih tinggi.</p>
+<a href="https://opensea.io/collection/lil-nouns" target="_blank"><button class="sec">OpenSea Lil Nouns</button></a>
+<a href="https://blur.io/collection/lil-nouns" target="_blank"><button class="sec">Blur Lil Nouns</button></a></div>
+<div id="log"></div>
+<script>
+const W659="0x659a2192F2DB507C5dEd4a859566699b64846E62";
+const LIL="0x18222a762bf67024193de25e1cdc7aa6e614c695";
+const NFT="0x4b10701bfd7bfedc47d50562b76b436fbb5bdb3b";
+const POOL="0xbE172880996FA4F154F930f310139f03108e8ca6";
+const ROUTER="0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f";
+const WETH="0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2";
+const RPCS=["https://ethereum-rpc.publicnode.com","https://eth.llamarpc.com","https://rpc.ankr.com/eth"];
+const CHAIN="0x1", E18=10n**18n, BREAKEVEN=13900000000000000n; // 0.0139 ETH per NFT
+let N=2, acct=null, busy=false, chainId=null, provider=null;
+let quoteWei=null, floorEth=0.035, ethUsd=1504, lilBal=0n, ethBal=0n;
+const $=id=>document.getElementById(id);
+function log(m){$("log").textContent+=m+"\n";$("log").scrollTop=$("log").scrollHeight;}
+function fmt(wei,d=6){const s=(Number(wei)/1e18);return s.toFixed(d).replace(/\.?0+$/,"");}
+function pad(a){return "000000000000000000000000"+a.slice(2).toLowerCase();}
+function word(v){return BigInt(v).toString(16).padStart(64,"0");}
+async function rpc(method,params){
+  for(const url of RPCS){try{
+    const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+    const j=await r.json(); if(j.result!==undefined) return j.result; if(j.error) throw new Error(j.error.message||"rpc error");
+  }catch(e){}}
+  throw new Error("semua RPC gagal");
+}
+async function call(to,data,from,value){
+  const tx={to,data}; if(from)tx.from=from; if(value)tx.value="0x"+value.toString(16);
+  return rpc("eth_call",[tx,"latest"]);
+}
+function words(hex){const h=hex.slice(2),out=[];for(let i=0;i+64<=h.length;i+=64)out.push(BigInt("0x"+h.slice(i,i+64)));return out;}
+async function refresh(){
+  try{
+    const amtOut=104n*BigInt(N)*10n**16n; // 1.04*N
+    const data="0x1f00ca74"+word(amtOut)+word(64)+word(2)+pad(WETH)+pad(LIL);
+    const [q,res,ethB,lilB,nftB,supply]=await Promise.all([
+      call(ROUTER,data,W659), call(POOL,"0x0902f1ac"),
+      rpc("eth_getBalance",[W659,"latest"]),
+      call(LIL,"0x70a08231"+pad(W659)), call(NFT,"0x70a08231"+pad(W659)),
+      call(LIL,"0x18160ddd")
+    ]);
+    quoteWei=words(q)[2]; ethBal=BigInt(ethB); lilBal=words(lilB)[0];
+    const r=words(res); const priceEth=Number(r[1])/Number(r[0]);
+    try{const cg=await (await fetch("https://api.coingecko.com/api/v3/nfts/lil-nouns")).json();
+      if(cg.floor_price&&cg.floor_price.native_currency)floorEth=cg.floor_price.native_currency;
+      if(cg.floor_price&&cg.floor_price.usd&&floorEth)ethUsd=cg.floor_price.usd/floorEth;}catch(e){}
+    $("g-price").textContent=priceEth.toFixed(5)+" ETH (±$"+(priceEth*ethUsd).toFixed(2)+")";
+    $("g-quote").textContent=fmt(quoteWei)+" ETH (±$"+(Number(quoteWei)/1e18*ethUsd).toFixed(2)+") buat "+(1.04*N).toFixed(2)+" LIL";
+    $("g-floor").textContent=floorEth+" ETH (±$"+(floorEth*ethUsd).toFixed(2)+")";
+    const net=(floorEth*0.99*N-Number(quoteWei)/1e18)*ethUsd;
+    $("g-net").innerHTML="<b class='"+(net>0?"ready":"bad")+"'>"+(net>=0?"+":"")+"$"+net.toFixed(2)+"</b> ("+N+" NFT, sebelum gas ±$0,2)";
+    $("g-eth").textContent=fmt(ethBal)+" ETH";
+    $("g-lil").textContent=fmt(lilBal,4)+" LIL";
+    $("g-nft").textContent=words(nftB)[0].toString()+" NFT";
+    $("g-vault").textContent=fmt(words(supply)[0],0)+" NFT (supply LIL)";
+    const need=Number(quoteWei)/1e18+0.002;
+    $("bridge-txt").innerHTML="Bridge <b>BNB di BSC → ETH di Ethereum</b>, terima minimal <b>"+need.toFixed(4)+" ETH</b> (±$"+(need*ethUsd).toFixed(0)+", sudah termasuk buffer gas) ke 659a. Di Relay: From BSC/BNB, To Ethereum/ETH, recipient 659a. Tunggu ETH masuk (saldo live di atas), baru langkah 1.";
+    updateButtons();
+  }catch(e){log("Refresh gagal: "+e.message);}
+}
+function acctOk(){return acct&&acct.toLowerCase()===W659.toLowerCase();}
+function chainOk(){return chainId==="0x1"||chainId===1;}
+function updateButtons(){
+  const ok=acctOk()&&chainOk()&&!busy;
+  $("buy").disabled=!ok||quoteWei===null;
+  $("buy").textContent="Buy "+(1.04*N).toFixed(2)+" LIL"+(quoteWei?" (±"+fmt(quoteWei,4)+" ETH)":"");
+  $("redeem").disabled=!ok||lilBal<104n*BigInt(N)*10n**16n;
+  $("redeem").textContent="Redeem "+N+" NFT"+(lilBal<104n*BigInt(N)*10n**16n?" (LIL kurang: "+fmt(lilBal,4)+")":"");
+  if(acct&&!acctOk())$("conn-status").innerHTML="<span class='bad'>Wallet bukan 659a — ganti akun ke 659a.</span>";
+  else if(acct&&!chainOk())$("conn-status").innerHTML="<span class='wait'>Network bukan Ethereum — klik Connect lagi buat switch.</span>";
+  else if(acct)$("conn-status").innerHTML="<span class='ready'>Connect 659a · Ethereum ✓</span>";
+}
+document.querySelectorAll(".nbtn").forEach(b=>b.onclick=()=>{N=Number(b.dataset.n);
+  document.querySelectorAll(".nbtn").forEach(x=>x.className="nbtn sec");b.className="nbtn sel";refresh();});
+$("refresh").onclick=refresh;
+$("connect").onclick=async()=>{
+  if(busy)return; busy=true;
+  try{
+    provider=window.ethereum;
+    if(!provider){log("Wallet nggak ketemu — buka halaman ini di browser Rabby.");return;}
+    const accs=await provider.request({method:"eth_requestAccounts"});
+    acct=accs[0]; $("acct").textContent=acct;
+    try{await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN}]});}catch(e){log("Switch chain: "+e.message);}
+    chainId=await provider.request({method:"eth_chainId"});
+    log("Connect: "+acct+" chain "+chainId);
+  }catch(e){log("Connect gagal: "+e.message);}
+  busy=false; updateButtons(); refresh();
+};
+async function send(to,data,value,label){
+  // simulasi dulu dari 659a
+  await call(to,data,W659,value);
+  log(label+": simulasi OK, kirim…");
+  const tx={from:W659,to,data}; if(value)tx.value="0x"+value.toString(16);
+  const hash=await provider.request({method:"eth_sendTransaction",params:[tx]});
+  log(label+" tx: "+hash+" — tunggu confirm, lalu Refresh.");
+  return hash;
+}
+$("buy").onclick=async()=>{
+  if(busy)return; busy=true; updateButtons();
+  try{
+    await refresh();
+    const perNft=quoteWei/BigInt(N);
+    if(perNft>BREAKEVEN){log("ABORT: biaya per NFT "+fmt(perNft,5)+" ETH lewat breakeven 0,0139 — diskon sudah disapu. Jangan buy.");return;}
+    if(ethBal<quoteWei+500000000000000n){log("ETH L1 kurang: punya "+fmt(ethBal)+" ETH, butuh ±"+fmt(quoteWei+500000000000000n)+" ETH. Bridge dulu (langkah 0).");return;}
+    const amtOut=104n*BigInt(N)*10n**16n;
+    const maxIn=quoteWei*102n/100n; // cap +2%
+    if(!confirm("Buy "+(1.04*N).toFixed(2)+" LIL, bayar maks "+fmt(maxIn,5)+" ETH (±$"+(Number(maxIn)/1e18*ethUsd).toFixed(2)+")?"))return;
+    const deadline=BigInt(Math.floor(Date.now()/1000)+600);
+    // swapETHForExactTokens(amountOut,path,to,deadline) fb3bdb41
+    const data="0xfb3bdb41"+word(amtOut)+word(128)+pad(W659)+word(deadline)+word(2)+pad(WETH)+pad(LIL);
+    await send(ROUTER,data,maxIn,"Buy LIL");
+  }catch(e){log("Buy gagal: "+e.message);}
+  busy=false; updateButtons();
+};
+$("redeem").onclick=async()=>{
+  if(busy)return; busy=true; updateButtons();
+  try{
+    await refresh();
+    if(lilBal<104n*BigInt(N)*10n**16n){log("LIL kurang buat redeem "+N+" NFT.");return;}
+    if(!confirm("Redeem "+N+" NFT random? Burn "+(1.04*N).toFixed(2)+" LIL."))return;
+    // redeem(amount, specificIds=[]) c4a0db96
+    const data="0xc4a0db96"+word(N)+word(64)+word(0);
+    await send(LIL,data,0n,"Redeem");
+    log("Habis confirm: cek NFT masuk, lalu list 0,033–0,034 ETH (langkah 3).");
+  }catch(e){log("Redeem gagal: "+e.message);}
+  busy=false; updateButtons();
+};
+refresh(); setInterval(refresh,20000);
+</script></body></html>
