@@ -1,0 +1,338 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ignix 后量子猫 — Stream Capture (X Layer)</title>
+<style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaf0;margin:0;padding:16px;padding-bottom:40px}h1{font-size:20px}h2{font-size:16px;margin:4px 0}.card{background:#1a1e27;border:1px solid #2a2f3d;border-radius:12px;padding:12px;margin:10px 0}button{background:#f0b90b;color:#111;border:0;border-radius:10px;padding:16px 20px;font-weight:700;font-size:16px;margin:6px 6px 6px 0;cursor:pointer;min-height:56px;touch-action:manipulation}button.sec{background:#2a2f3d;color:#e8eaf0}button:disabled{opacity:.4}input{background:#14171f;color:#e8eaf0;border:1px solid #2a2f3d;border-radius:8px;padding:12px;font-size:15px;width:150px}.small{font-size:12px;color:#9aa3b2;word-break:break-all}.ready{color:#3ddc84}.wait{color:#f0b90b}.bad{color:#ff5c5c}#log{white-space:pre-wrap;font-size:12px;background:#14171f;padding:10px;border-radius:8px;max-height:320px;overflow:auto}.step{border-left:4px solid #2a2f3d;padding-left:8px;margin:10px 0}.step.act{border-left-color:#f0b90b}table{width:100%;font-size:14px}td{padding:2px 0}a{color:#f0b90b}</style></head>
+<body><h1>Ignix 后量子猫 — ambil stream kosong (X Layer)</h1>
+<p>Token ini lagi bagi dividen <b>wGMEx</b> selama 24 jam, tapi holder eligible-nya kosong (<b>totalShares = 0</b>). Buy dari wallet <b>659a</b> → jadi sole holder → sisa stream ngalir ke lu sampai selesai <b>Kamis 24 Des 18:33 WIB</b> → claim → jual balik. Tiap langkah halaman <b>simulasi dulu</b>, baru Kirim jalan. <b>Jangan jual token sebelum stream selesai</b> — sisa stream hangus. Claim boleh kapan aja buat yang sudah accrued.</p>
+<div class="card"><b>Angka (cek 23 Des 19:59 WIB, live di kartu bawah)</b>
+<p class="small">Sisa stream 0,5068 wGMEx (±$10,98), nyusut ±$0,49/jam — makin cepat buy makin gede capture. Buy defense 0,03 wGMEx (±$0,65 → ±235 ribu token, jauh di atas minimum 20 ribu). Buy tax 1%, sell tax 2%. Net estimasi <b>±+$10,3</b> kalau sole sampai selesai; max loss receh (±$0,1–0,5) kalau rival masuk dan out-buy.</p>
+<p class="small"><b>Funding:</b> 659a di X Layer OKB-nya 0. Bridge <b>±0,05 OKB (±$4,3)</b> — cukup buat swap + semua gas. Rute: <a href="https://relay.link/bridge/x-layer?toChainId=196" target="_blank">Relay</a> BNB di BSC (atau ETH di Base) → OKB di X Layer ke alamat 659a <span class="small">0x659a2192F2DB507C5dEd4a859566699b64846E62</span>, atau withdraw OKB dari OKX ke network X Layer. Tunggu OKB masuk (cek saldo live di bawah), baru lanjut langkah 1.</p></div>
+<button id="connect">Connect Wallet 659a (X Layer)</button> <span id="acct" class="small"></span>
+<div id="conn-status" class="small"></div>
+<div id="manual-add" class="card" style="display:none;border-color:#f0b90b">
+<b>Tambah network X Layer manual</b>
+<p class="small">Switch otomatis gagal. Tambah manual di wallet → Add custom network → isi persis:</p>
+<table>
+<tr><td>Network name</td><td>X Layer</td></tr>
+<tr><td>Chain ID</td><td>196</td></tr>
+<tr><td>RPC URL</td><td>https://rpc.xlayer.tech</td></tr>
+<tr><td>Currency symbol</td><td>OKB</td></tr>
+<tr><td>Decimals</td><td>18</td></tr>
+</table>
+<p class="small">Simpan, ganti network aktif ke <b>X Layer</b>, lalu klik <b>Connect Wallet</b> lagi.</p>
+</div>
+<div class="card"><b>Global (live)</b> <button class="sec" id="refresh-all" style="min-height:40px;padding:8px 14px">Refresh semua</button>
+<table>
+<tr><td>Saldo 659a: OKB</td><td id="g-okb">…</td></tr>
+<tr><td>Blok sekarang</td><td id="g-block">…</td></tr>
+</table></div>
+<div id="cards"></div>
+<div id="log"></div>
+<script>
+const W659="0x659a2192F2DB507C5dEd4a859566699b64846E62";
+const MGR="0x96b51c57e5346d0c0198899243cf851d1e23c309";
+const ROUTER="0x4f0c28f5926afda16bf2506d5d9e57ea190f9bca";
+const QUOTER="0xd1b797d92d87b688193a2b976efc8d577d204343";
+const WOKB="0xe538905cf8410324e03a5a23c1c177a474d59b2b";
+const USDC="0xb6ceceab302e2e4948951ee7843fc24e92933061";
+const RPC="https://rpc.xlayer.tech";
+const CHAIN="0xc4";
+const E18=10n**18n;
+const SEL={bal:"70a08231",approve:"095ea7b3",allow:"dd62ed3e",tokens:"e4860339",stream:"c203204a",totalShares:"3a98ef39",shares:"ce7c2ac2",withdrawable:"4ee629d3",claim:"1e83409a",buy:"a59ac6dd",sell:"6a272462",quoteIn:"cdca1753",exactIn:"b858183f"};
+const TOKENS=[
+ {sym:"CAT",label:"后量子猫",token:"0xdd79fac338fe55dc1ae396662cebfa5eee46eeee",tracker:"0xddffae5210aaae466793c299765ec11cd917ba8d",quote:"0x459d3ae62b86cc6125e06260dddfd3afed24a877",quoteSym:"wGMEx",mid:USDC,midSym:"USDC",quoteUsd:21.66,swapOkb:"0.01",buyIn:"0.03",defSwapOkb:"0.05",defBuyIn:"0.15"}
+];
+let acct=null,busy=false,chainId=null,provider=null,attached=false;
+const S={};
+for(const t of TOKENS)S[t.sym]={streamRem:null,streamEnd:0,totalShares:null,myShares:0n,withdrawable:0n,bal:0n,quoteBal:0n,allowQ:0n,allowT:0n,curve:null};
+const logEl=document.getElementById('log');
+function log(m){logEl.textContent+=m+"\n";logEl.scrollTop=logEl.scrollHeight;}
+function setStatus(h){document.getElementById('conn-status').innerHTML=h;}
+function acctOk(){return acct&&acct.toLowerCase()===W659.toLowerCase();}
+function normChain(c){if(c===null||c===undefined)return null;if(typeof c==="number")return "0x"+c.toString(16);return String(c).toLowerCase();}
+function chainOk(){return normChain(chainId)===CHAIN;}
+function errText(e){if(!e)return"error tidak dikenal";const code=(e.code!==undefined?e.code:(e.data&&e.data.code!==undefined?e.data.code:"?"));return"code "+code+" — "+(e.message||String(e));}
+function showManual(s){const el=document.getElementById('manual-add');if(el)el.style.display=s?"block":"none";}
+function getProvider(){
+  const cands=[];
+  if(window.ethereum){if(Array.isArray(window.ethereum.providers)&&window.ethereum.providers.length)cands.push(...window.ethereum.providers);else cands.push(window.ethereum);}
+  if(window.bitkeep&&window.bitkeep.ethereum)cands.push(window.bitkeep.ethereum);
+  if(window.bitget&&window.bitget.ethereum)cands.push(window.bitget.ethereum);
+  const ok=cands.filter(p=>p&&typeof p.request==="function");
+  if(!ok.length)return null;
+  return ok.find(p=>p.isRabby)||ok[0];
+}
+function attachProvider(p){
+  if(!p||attached||!p.on)return;attached=true;
+  p.on("accountsChanged",a=>{acct=(a&&a[0])||null;renderAcct();refreshAll();});
+  p.on("chainChanged",c=>{chainId=normChain(c);renderAcct();if(chainOk())showManual(false);});
+}
+async function readChain(p){const c=await p.request({method:"eth_chainId"});chainId=normChain(c);return chainId;}
+function renderAcct(){
+  const el=document.getElementById('acct');
+  if(!acct){el.textContent='';setStatus('<span class="wait">Belum connect — pakai wallet 659a.</span>');return;}
+  el.textContent=acct+(acctOk()?' ✅ 659a':' ⚠ BUKAN 659a');
+  if(!acctOk())setStatus('<span class="bad"><b>Wallet salah — ganti ke 659a ('+W659+'). Kirim diblokir.</b></span>');
+  else if(!chainOk())setStatus('<span class="wait">659a terhubung, tapi chain bukan X Layer ('+(chainId||'?')+') — klik Connect lagi buat switch.</span>');
+  else setStatus('<span class="ready">659a di X Layer ✅ — siap.</span>');
+}
+async function ensureChain(p){
+  await readChain(p);
+  if(chainOk())return{ok:true};
+  setStatus('<span class="wait">Switch ke X Layer…</span>');
+  let switchErr=null;
+  try{await p.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN}]});}catch(e){switchErr=e;}
+  if(!switchErr){await readChain(p);if(chainOk())return{ok:true};switchErr={code:"?",message:"switch selesai tapi chainId masih "+chainId};}
+  if(switchErr.code===4001)return{ok:false,error:switchErr,stage:"switch"};
+  setStatus('<span class="wait">Chain belum dikenal wallet — menambahkan X Layer…</span>');
+  try{await p.request({method:"wallet_addEthereumChain",params:[{chainId:CHAIN,chainName:"X Layer",nativeCurrency:{name:"OKB",symbol:"OKB",decimals:18},rpcUrls:[RPC]}]});}catch(e){return{ok:false,error:e,stage:"add",switchError:switchErr};}
+  try{await p.request({method:"wallet_switchEthereumChain",params:[{chainId:CHAIN}]});}catch(e){}
+  await readChain(p);
+  if(chainOk())return{ok:true};
+  return{ok:false,error:{code:"?",message:"setelah add, chainId masih "+chainId},stage:"verify",switchError:switchErr};
+}
+async function rpc(method,params){
+  for(let a=0;a<4;a++){
+    try{
+      const r=await fetch(RPC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+      const d=await r.json();
+      if(d.error)throw d.error;
+      return d.result;
+    }catch(e){if(a===3)throw e;await new Promise(r=>setTimeout(r,800));}
+  }
+}
+function waddr(a){return "0".repeat(24)+a.slice(2).toLowerCase();}
+function wuint(n){return n.toString(16).padStart(64,"0");}
+function words(r){if(!r||r==="0x")return[];const b=r.slice(2);const out=[];for(let i=0;i<b.length;i+=64)out.push(b.slice(i,i+64));return out;}
+async function call(to,data){return rpc("eth_call",[{to,data},"latest"]);}
+async function callU(to,data){const r=await call(to,data);return r&&r!=="0x"?BigInt(r):0n;}
+function fmt(n,dec){if(n===null||n===undefined)return"…";return (Number(n)/1e18).toFixed(dec===undefined?6:dec);}
+function fmtTok(n){if(n===null||n===undefined)return"…";return Math.floor(Number(n)/1e18).toLocaleString("id-ID");}
+function parseAmt(s){const v=parseFloat(String(s).replace(",","."));if(!isFinite(v)||v<=0)return null;return BigInt(Math.round(v*1e18));}
+function pathBytes(tokens,fees){
+  let hex="";
+  for(let i=0;i<tokens.length;i++){hex+=tokens[i].slice(2).toLowerCase();if(i<fees.length)hex+=fees[i].toString(16).padStart(6,"0");}
+  return hex;
+}
+function encBytes(hex){
+  const len=hex.length/2;const pad=(32-(len%32))%32;
+  return wuint(BigInt(len))+hex+"00".repeat(pad);
+}
+async function quoteSwap(pathHex,amtIn){
+  const data="0x"+SEL.quoteIn+wuint(64n)+wuint(amtIn)+encBytes(pathHex);
+  const r=await call(QUOTER,data);return BigInt("0x"+r.slice(2,66));
+}
+async function simTx(tx){
+  const t={from:W659,to:tx.to,data:tx.data};
+  if(tx.value)t.value="0x"+tx.value.toString(16);
+  return rpc("eth_call",[t,"latest"]);
+}
+async function sendTx(label,tx){
+  if(busy){log("⏳ lagi ada tx jalan — tunggu dulu.");return null;}
+  if(!acctOk()||!chainOk()){log("⛔ Kirim diblokir: wallet/chain belum bener.");return null;}
+  busy=true;renderButtons();
+  try{
+    log("▶ Simulasi "+label+"…");
+    await simTx(tx);
+    log("✅ Simulasi lolos. Kirim "+label+" — konfirmasi di wallet.");
+    const t={from:W659,to:tx.to,data:tx.data};
+    if(tx.value)t.value="0x"+tx.value.toString(16);
+    const hash=await provider.request({method:"eth_sendTransaction",params:[t]});
+    log("📨 Tx: "+hash+" — nunggu receipt…");
+    for(let i=0;i<60;i++){
+      const rc=await rpc("eth_getTransactionReceipt",[hash]).catch(()=>null);
+      if(rc){if(rc.status==="0x1"){log("✅ "+label+" mendarat.");await refreshAll();return hash;}log("❌ "+label+" revert di chain.");return null;}
+      await new Promise(r=>setTimeout(r,3000));
+    }
+    log("⏳ Receipt belum keluar — cek explorer.");return hash;
+  }catch(e){log("❌ "+label+" gagal: "+errText(e));return null;}
+  finally{busy=false;renderButtons();}
+}
+function curveExpectedBuy(curve,amtIn){
+  const net=amtIn*(10000n-curve.buyTax)/10000n;
+  return curve.vt*net/(curve.vq+net)*99n/100n;
+}
+function curveExpectedSell(curve,amtIn){
+  const net=amtIn*(10000n-curve.sellTax)/10000n;
+  return curve.vq*net/(curve.vt+net);
+}
+function buildCards(){
+  const wrap=document.getElementById('cards');wrap.innerHTML="";
+  for(const t of TOKENS){
+    const d=document.createElement('div');d.className="card";d.id="card-"+t.sym;
+    d.innerHTML=`<h2>${t.label} — stream ${t.quoteSym}</h2>
+    <table>
+    <tr><td>Sisa stream</td><td id="${t.sym}-rem">…</td></tr>
+    <tr><td>Stream selesai</td><td id="${t.sym}-end">…</td></tr>
+    <tr><td>totalShares (eligible)</td><td id="${t.sym}-ts">…</td></tr>
+    <tr><td>Share lu / withdrawable</td><td id="${t.sym}-my">…</td></tr>
+    <tr><td>Saldo token / ${t.quoteSym}</td><td id="${t.sym}-bal">…</td></tr>
+    </table>
+    <div class="small" id="${t.sym}-warn"></div>
+    <div class="step"><b>0. Bridge OKB ke X Layer</b> (±0,05 OKB via Relay/OKX, lihat kotak Funding di atas). Saldo OKB live di kartu Global — kalau masih 0, jangan lanjut.</div>
+    <div class="step"><b>1. Swap OKB → ${t.quoteSym}</b> (Uniswap V3: WOKB→${t.midSym}→${t.quoteSym})<br>
+    <input id="${t.sym}-swapamt" value="${t.swapOkb}"> OKB
+    <button id="${t.sym}-swap">Swap</button>
+    <button class="sec" id="${t.sym}-preset-def">Preset Defense gede</button>
+    <div class="small" id="${t.sym}-swapq"></div></div>
+    <div class="step"><b>2. Approve ${t.quoteSym} ke Ignix</b><br>
+    <input id="${t.sym}-buyamt" value="${t.buyIn}"> ${t.quoteSym}
+    <button id="${t.sym}-approve">Approve</button>
+    <div class="small" id="${t.sym}-allowq"></div></div>
+    <div class="step"><b>3. Buy ${t.label}</b> (minOut 95%, target ≥200.000 token defense)<br>
+    <button id="${t.sym}-buy">Buy</button>
+    <div class="small" id="${t.sym}-buyq"></div></div>
+    <div class="step"><b>4. Claim dividen</b> (boleh kapan aja; yang pasti setelah stream selesai Kamis 18:33)<br>
+    <button id="${t.sym}-claim">Claim ${t.quoteSym}</button></div>
+    <div class="step"><b>5. Jual balik ${t.label}</b> (setelah claim terakhir / stream selesai — JANGAN sebelumnya)<br>
+    <button id="${t.sym}-sell">Approve + Jual semua</button>
+    <div class="small" id="${t.sym}-sellq"></div></div>
+    <div class="step"><b>6. Swap ${t.quoteSym} → OKB</b> (balikin hasil ke OKB)<br>
+    <button class="sec" id="${t.sym}-sellq2">Swap semua ${t.quoteSym} → OKB</button></div>
+    <div class="small">Token ${t.token}<br>Tracker ${t.tracker}<br>Quote ${t.quote}</div>`;
+    wrap.appendChild(d);
+    document.getElementById(t.sym+"-preset-def").onclick=()=>{
+      document.getElementById(t.sym+"-swapamt").value=t.defSwapOkb;
+      document.getElementById(t.sym+"-buyamt").value=t.defBuyIn;
+      log(t.label+": preset Defense gede dimuat (swap "+t.defSwapOkb+" OKB, buy "+t.defBuyIn+" "+t.quoteSym+").");
+    };
+    document.getElementById(t.sym+"-swap").onclick=async()=>{
+      const amt=parseAmt(document.getElementById(t.sym+"-swapamt").value);
+      if(!amt){log("Jumlah OKB nggak valid.");return;}
+      const path=pathBytes([WOKB,t.mid,t.quote],[500,500]);
+      try{
+        const out=await quoteSwap(path,amt);
+        document.getElementById(t.sym+"-swapq").textContent="Quote: ±"+fmt(out)+" "+t.quoteSym+" (minOut 95% = "+fmt(out*95n/100n)+")";
+        const data="0x"+SEL.exactIn+wuint(32n)+wuint(128n)+waddr(W659)+wuint(amt)+wuint(out*95n/100n)+encBytes(path);
+        await sendTx(t.label+" swap OKB→"+t.quoteSym,{to:ROUTER,data,value:amt});
+      }catch(e){log("Quote swap gagal: "+errText(e));}
+    };
+    document.getElementById(t.sym+"-approve").onclick=async()=>{
+      const amt=parseAmt(document.getElementById(t.sym+"-buyamt").value);
+      if(!amt){log("Jumlah buy nggak valid.");return;}
+      const data="0x"+SEL.approve+waddr(MGR)+wuint(amt);
+      await sendTx(t.label+" approve "+t.quoteSym,{to:t.quote,data});
+    };
+    document.getElementById(t.sym+"-buy").onclick=async()=>{
+      const amt=parseAmt(document.getElementById(t.sym+"-buyamt").value);
+      if(!amt){log("Jumlah buy nggak valid.");return;}
+      await refreshToken(t);
+      const s=S[t.sym];
+      if(Math.floor(Date.now()/1000)>=s.streamEnd){log("⛔ Stream sudah selesai — buy nggak ada gunanya.");return;}
+      if(s.totalShares>0n&&s.myShares===0n){
+        if(!confirm("⚠ RIVAL SUDAH MASUK (totalShares "+fmtTok(s.totalShares)+"). Buy ini bakal kebagi. Lanjut hanya kalau jumlah buy lu jauh lebih gede dari rival. Lanjut?")){log("Buy dibatalkan — rival sudah masuk.");return;}
+      }
+      if(s.quoteBal<amt){log("⛔ Saldo "+t.quoteSym+" kurang ("+fmt(s.quoteBal)+" < "+fmt(amt)+"). Swap dulu (langkah 1).");return;}
+      if(s.allowQ<amt){log("⛔ Allowance kurang — Approve dulu (langkah 2).");return;}
+      const exp=curveExpectedBuy(s.curve,amt);
+      document.getElementById(t.sym+"-buyq").textContent="Estimasi dapat ±"+fmtTok(exp)+" token (minOut 95% = "+fmtTok(exp*95n/100n)+")";
+      if(exp<20000n*E18){log("⛔ Estimasi <20.000 token — naikin jumlah buy.");return;}
+      const data="0x"+SEL.buy+waddr(t.token)+wuint(amt)+wuint(exp*95n/100n);
+      await sendTx(t.label+" buy",{to:MGR,data});
+    };
+    document.getElementById(t.sym+"-claim").onclick=async()=>{
+      const data="0x"+SEL.claim+waddr(t.quote);
+      try{await simTx({to:t.tracker,data});}catch(e){log(t.label+" claim: belum ada yang bisa diklaim (sim revert) — tunggu accrual/stream selesai.");return;}
+      await sendTx(t.label+" claim",{to:t.tracker,data});
+    };
+    document.getElementById(t.sym+"-sell").onclick=async()=>{
+      await refreshToken(t);
+      const s=S[t.sym];
+      if(s.bal===0n){log(t.label+": saldo token 0 — nggak ada yang dijual.");return;}
+      if(Math.floor(Date.now()/1000)<s.streamEnd){
+        if(!confirm("⚠ Stream BELUM selesai. Jual sekarang = sisa stream hangus buat lu. Yakin jual?")){log("Jual dibatalkan — stream belum selesai.");return;}
+      }
+      const exp=curveExpectedSell(s.curve,s.bal);
+      document.getElementById(t.sym+"-sellq").textContent="Estimasi balik ±"+fmt(exp)+" "+t.quoteSym+" (minOut 95%)";
+      if(s.allowT<s.bal){
+        const ok=await sendTx(t.label+" approve token",{to:t.token,data:"0x"+SEL.approve+waddr(MGR)+wuint(s.bal)});
+        if(!ok)return;
+        await refreshToken(t);
+      }
+      const data="0x"+SEL.sell+waddr(t.token)+wuint(S[t.sym].bal)+wuint(exp*95n/100n);
+      await sendTx(t.label+" jual balik",{to:MGR,data});
+    };
+    document.getElementById(t.sym+"-sellq2").onclick=async()=>{
+      await refreshToken(t);
+      const s=S[t.sym];
+      if(s.quoteBal===0n){log(t.label+": saldo "+t.quoteSym+" 0.");return;}
+      const path=pathBytes([t.quote,t.mid,WOKB],[500,500]);
+      try{
+        const out=await quoteSwap(path,s.quoteBal);
+        log(t.label+" quote balik: ±"+fmt(out)+" OKB");
+        const allowR=await callU(t.quote,"0x"+SEL.allow+waddr(W659)+waddr(ROUTER));
+        if(allowR<s.quoteBal){
+          const ok=await sendTx(t.label+" approve "+t.quoteSym+" ke router",{to:t.quote,data:"0x"+SEL.approve+waddr(ROUTER)+wuint(s.quoteBal)});
+          if(!ok)return;
+        }
+        const data="0x"+SEL.exactIn+wuint(32n)+wuint(128n)+waddr(W659)+wuint(S[t.sym].quoteBal)+wuint(out*95n/100n)+encBytes(path);
+        await sendTx(t.label+" swap "+t.quoteSym+"→OKB",{to:ROUTER,data});
+      }catch(e){log("Swap balik gagal: "+errText(e));}
+    };
+  }
+}
+function renderButtons(){
+  const dis=busy||!acctOk()||!chainOk();
+  for(const t of TOKENS)for(const id of ["swap","approve","buy","claim","sell","sellq2"]){
+    const el=document.getElementById(t.sym+"-"+id);if(el)el.disabled=dis;
+  }
+}
+async function refreshToken(t){
+  const s=S[t.sym];
+  const [streamR,ts,mySh,wd,bal,qb,aq,at,tokR]=await Promise.all([
+    call(t.tracker,"0x"+SEL.stream+waddr(t.quote)),
+    callU(t.tracker,"0x"+SEL.totalShares),
+    callU(t.tracker,"0x"+SEL.shares+waddr(W659)),
+    callU(t.tracker,"0x"+SEL.withdrawable+waddr(t.quote)+waddr(W659)),
+    callU(t.token,"0x"+SEL.bal+waddr(W659)),
+    callU(t.quote,"0x"+SEL.bal+waddr(W659)),
+    callU(t.quote,"0x"+SEL.allow+waddr(W659)+waddr(MGR)),
+    callU(t.token,"0x"+SEL.allow+waddr(W659)+waddr(MGR)),
+    call(MGR,"0x"+SEL.tokens+waddr(t.token))
+  ]);
+  const sw=words(streamR);
+  const rate=BigInt("0x"+sw[0]),start=Number(BigInt("0x"+sw[1])),end=Number(BigInt("0x"+sw[2]));
+  const now=Math.floor(Date.now()/1000);
+  s.streamEnd=end;s.streamRem=rate*BigInt(Math.max(0,end-now));
+  s.totalShares=ts;s.myShares=mySh;s.withdrawable=wd;s.bal=bal;s.quoteBal=qb;s.allowQ=aq;s.allowT=at;
+  const tw=words(tokR);
+  s.curve={buyTax:BigInt("0x"+tw[3]),sellTax:BigInt("0x"+tw[4]),vq:BigInt("0x"+tw[9]),vt:BigInt("0x"+tw[10])};
+  const remUsd=Number(s.streamRem)/1e18*t.quoteUsd;
+  document.getElementById(t.sym+"-rem").textContent=fmt(s.streamRem)+" "+t.quoteSym+" (±$"+remUsd.toFixed(2)+")";
+  const endDate=new Date(end*1000);
+  document.getElementById(t.sym+"-end").textContent=endDate.toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})+" WIB"+(now>=end?" — SELESAI":" ("+((end-now)/3600).toFixed(1)+" jam lagi)");
+  document.getElementById(t.sym+"-ts").textContent=fmtTok(ts)+(ts===0n?" — kosong, sole-holder capture ✅":"");
+  document.getElementById(t.sym+"-my").textContent=fmtTok(mySh)+" / "+fmt(wd)+" "+t.quoteSym;
+  document.getElementById(t.sym+"-bal").textContent=fmtTok(bal)+" token / "+fmt(qb)+" "+t.quoteSym;
+  document.getElementById(t.sym+"-allowq").textContent="Allowance "+t.quoteSym+" ke Ignix: "+fmt(aq);
+  const warn=document.getElementById(t.sym+"-warn");
+  if(now>=end)warn.innerHTML='<span class="wait">Stream selesai. Claim lalu jual balik.</span>';
+  else if(ts>0n&&mySh===0n)warn.innerHTML='<span class="bad">⚠ Rival sudah masuk (totalShares '+fmtTok(ts)+'). Buy normal bakal kebagi — pakai Preset Defense gede biar share lu dominan.</span>';
+  else if(ts>0n&&mySh>0n){const pct=Number(mySh*10000n/ts)/100;warn.innerHTML='<span class="ready">Share lu sekarang ±'+pct.toFixed(1)+'% dari stream.</span>';}
+  else warn.innerHTML='<span class="ready">Belum ada rival — buy sekarang = 100% sisa stream.</span>';
+}
+async function refreshAll(){
+  try{
+    const [okb,blk]=await Promise.all([rpc("eth_getBalance",[W659,"latest"]),rpc("eth_blockNumber",[])]);
+    document.getElementById('g-okb').textContent=fmt(BigInt(okb))+" OKB";
+    document.getElementById('g-block').textContent=parseInt(blk,16).toLocaleString("id-ID");
+    for(const t of TOKENS)await refreshToken(t);
+  }catch(e){log("Refresh gagal: "+errText(e));}
+  renderButtons();
+}
+document.getElementById('connect').onclick=async()=>{
+  provider=getProvider();
+  if(!provider){setStatus('<span class="bad">Wallet nggak ketemu — buka halaman ini di browser Rabby/Bitget.</span>');return;}
+  attachProvider(provider);
+  try{
+    const accs=await provider.request({method:"eth_requestAccounts"});
+    acct=accs&&accs[0];
+    const r=await ensureChain(provider);
+    if(!r.ok){showManual(true);setStatus('<span class="bad">Gagal switch/add X Layer ('+r.stage+'): '+errText(r.error)+'</span>');}
+    else showManual(false);
+  }catch(e){setStatus('<span class="bad">Connect gagal: '+errText(e)+'</span>');}
+  renderAcct();refreshAll();
+};
+document.getElementById('refresh-all').onclick=refreshAll;
+buildCards();renderAcct();refreshAll();
+setInterval(()=>{if(!busy)refreshAll();},30000);
+</script></body></html>
