@@ -6,6 +6,7 @@
 <button id="connect">CONNECT 659a (BSC)</button> <span id="acct" class="small"></span>
 <div id="warn" class="bad"></div>
 <div class="small">Saldo BNB 659a: <span id="bnb">-</span> · data <span id="fresh">memuat…</span> · <button class="sec" id="refresh" style="min-height:40px;padding:8px 14px">Refresh</button></div>
+<h2>BASKET BARU — DRAT + 2 SNOWBALL, race totalShares 0 (buy sekarang, fallback Kamis 13:36–13:40)</h2><div id="basket"></div>
 <h2>TRIO — race totalShares 0 (buy sekarang)</h2><div id="trio"></div>
 <h2>WAVE2 — fallback Rabu 02:59–03:01 WIB (buy sebelum itu)</h2><div id="wave2"></div>
 <div id="log"></div>
@@ -28,7 +29,12 @@ const WAVE2=[
  {n:"HODL",tok:"0x077814f624376399c6D0b30a508A84fD29de7777",vault:"0x44aF20B84bB5741C28e9404238d8238B68667Ccf",div:"0xa6884e1dd228F8eb2c3cda345d655A2701Ee66F6"},
  {n:"FI",tok:"0x9b47314b80862C2b49701bcc1e5391DEF8377777",vault:"0x86c72eE1ab3658a07c0dDdB115ce42b0D1cc80Ef",div:"0x0793dBf531Ac90DFB01152c6A0B1bB092472D614"}
 ];
-const ALL=[...TRIO,...WAVE2];
+const BASKET=[
+ {n:"DRAT",tok:"0xcEBCF17Da95DeC52457C852f0c62f9374DC57777",vault:"0x9b5A5a61AD189bebfF9ef3F43AD457be3A3c6B84",div:"0xB1Db3fbe07d1571105743268c00C1bDDAE54329b"},
+ {n:"SNOWBALL·0Db7",tok:"0x0Db724B05E24C970a42F82D2e2924d5Cb1DB7777",vault:"0xF5524d2131BF78533728f23E5a06bB18C7EB9B16",div:"0x4d84081C546a6789d4a634292A6C5132cce94D81"},
+ {n:"SNOWBALL·86fD",tok:"0x86fDA0DFba615F0E043333bbe8Daf7E16E3F7777",vault:"0xA4FA7C461EebD627C7175686D045bDaC43739455",div:"0x80B658f40aD39DC8007D21323d2f0D107185F183"}
+];
+const ALL=[...BASKET,...TRIO,...WAVE2];
 // RPC fallback berurutan, tiap percobaan timeout 8 dtk
 const RPCS=["https://bsc-dataseed.binance.org","https://bsc-dataseed1.binance.org","https://bsc-dataseed2.binance.org"];
 let acct=null,status={},busySet=new Set(),refreshing=false;
@@ -99,17 +105,18 @@ async function refresh(){
   refreshing=false;
   render(); // selalu render sesudah data baru; lock per-token menjaga tombol yang sedang proses
 }
-function card(t,isTrio){
+function card(t,mode){
+  const isTrio=mode==='trio';
   const s=status[t.n];const now=Math.floor(Date.now()/1000);
   if(!s)return `<div class="card"><b>${t.n}</b> <span class="wait">memuat data…</span><br><span class="small">Token ${t.tok} · Vault ${t.vault}</span></div>`;
-  const rivalFirst=isTrio&&s.tsh>0&&s.bal===0;
+  const rivalFirst=mode!=='wave2'&&s.tsh>0&&s.bal===0;
   const fbTxt=s.uw>0.001?(now>=s.fbAt?'<span class="ready">FALLBACK KEBUKA</span>':`<span class="wait">fallback ${new Date(s.fbAt*1000).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})} WIB</span>`):'pot belum convert';
   const guard=rivalFirst?'<div class="bad">⛔ RIVAL MASUK DULUAN (totalShares&gt;0, saldo 659a 0) — BUY DIKUNCI, JANGAN TAP</div>':'';
   const busy=busySet.has(t.n);
   const dis=(!is659a()||busy)?'disabled':'';
   const buyDis=(rivalFirst||s.bal>0||!is659a()||busy)?'disabled':'';
   const distDis=(s.uw<=0.001||now<s.fbAt||!is659a()||busy)?'disabled':'';
-  const buyWhy=buyDis?`<div class="wait small">BUY mati: ${rivalFirst?'rival masuk duluan (trio race kalah)':s.bal>0?'659a sudah pegang token ini':!acct?'wallet belum connect — tap CONNECT 659a di atas':!is659a()?'wallet terhubung bukan 659a ('+acct+') — ganti akun di Rabby':'tx token ini sedang proses, tunggu receipt'}</div>`:'';
+  const buyWhy=buyDis?`<div class="wait small">BUY mati: ${rivalFirst?'rival masuk duluan (race totalShares 0 kalah)':s.bal>0?'659a sudah pegang token ini':!acct?'wallet belum connect — tap CONNECT 659a di atas':!is659a()?'wallet terhubung bukan 659a ('+acct+') — ganti akun di Rabby':'tx token ini sedang proses, tunggu receipt'}</div>`:'';
   const trioBtns=isTrio?`<button ${dis} onclick="act(this,'${t.n}','sync')">2 · SYNC</button><button ${dis} onclick="act(this,'${t.n}','convert')">3 · CONVERT</button>`:'';
   const step=isTrio?4:2;
   return `<div class="card"><b>${t.n}</b> — totalShares ${s.tsh.toFixed(2)} · waiting ${s.uw.toFixed(4)} · saldo 659a ${s.bal.toFixed(0)} tok · claimable ${s.wd.toFixed(4)} · ${fbTxt}${guard}<br>
@@ -122,8 +129,9 @@ function card(t,isTrio){
 }
 function render(){
   document.getElementById('warn').textContent=acct&&!is659a()?'⚠️ Wallet terhubung BUKAN 659a — tombol dikunci. Ganti akun ke 659a di Rabby.':'';
-  document.getElementById('trio').innerHTML=TRIO.map(t=>card(t,true)).join('');
-  document.getElementById('wave2').innerHTML=WAVE2.map(t=>card(t,false)).join('');
+  document.getElementById('basket').innerHTML=BASKET.map(t=>card(t,'basket')).join('');
+  document.getElementById('trio').innerHTML=TRIO.map(t=>card(t,'trio')).join('');
+  document.getElementById('wave2').innerHTML=WAVE2.map(t=>card(t,'wave2')).join('');
 }
 async function send(to,data,value,label){
   const tx=await window.ethereum.request({method:'eth_sendTransaction',params:[{from:acct,to,data,value:value||'0x0'}]});
@@ -161,7 +169,7 @@ window.act=async(btn,name,what)=>{
         ]);
         if(r[0]!=null&&r[1]!=null)s={...(s||{}),tsh:num(r[0]),bal:num(r[1])};
       }catch(e){log(name+' cek guard RPC gagal, pakai data terakhir');}
-      if(TRIO.includes(t)){
+      if(TRIO.includes(t)||BASKET.includes(t)){
         if(!s||s.tsh===undefined){log(name+' ABORT: totalShares belum terverifikasi');return;}
         if(s.tsh>0&&s.bal===0){log(name+' ABORT: rival masuk duluan');return;}
       }
