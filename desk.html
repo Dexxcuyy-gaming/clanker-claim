@@ -6,12 +6,15 @@
 <button id="connect">CONNECT 659a (BSC)</button> <span id="acct" class="small"></span>
 <div id="warn" class="bad"></div>
 <div class="small">Saldo BNB 659a: <span id="bnb">-</span> · data <span id="fresh">memuat…</span> · <button class="sec" id="refresh" style="min-height:40px;padding:8px 14px">Refresh</button></div>
+<h2>DOGE (7672) — fallback Kamis 13:32:06 WIB, capture ±$1,01</h2><div id="doge"></div>
 <h2>BASKET BARU — DRAT + 2 SNOWBALL, race totalShares 0 (buy sekarang, fallback Kamis 13:36–13:40)</h2><div id="basket"></div>
 <h2>TRIO — race totalShares 0 (buy sekarang)</h2><div id="trio"></div>
 <h2>WAVE2 — fallback Rabu 02:59–03:01 WIB (buy sebelum itu)</h2><div id="wave2"></div>
 <div id="log"></div>
 <script>
 const W659A="0x659a2192f2db507c5ded4a859566699b64846e62";
+const W7672="0x76720cd9fc0a6923236d706dE0f0e2700bd50a8e".toLowerCase();
+const DOGE={n:"DOGE",tok:"0x4ABEf33760c398B4175ec9c88c04eb2cD2367777",vault:"0x8Ea0722a7ff0cd02eF2eB1Ecd6e7361177531382",div:"0x3a87456fb940AAC66fe3811B644142dc43797aFc"};
 const PORTAL="0xe2cE6ab80874Fa9Fa2aAE65D277Dd6B8e65C9De0";
 const ZERO="0x0000000000000000000000000000000000000000";
 const BUY_WEI="0x38d7ea4c68000"; // 0.001 BNB terkunci
@@ -35,6 +38,7 @@ const BASKET=[
  {n:"SNOWBALL·86fD",tok:"0x86fDA0DFba615F0E043333bbe8Daf7E16E3F7777",vault:"0xA4FA7C461EebD627C7175686D045bDaC43739455",div:"0x80B658f40aD39DC8007D21323d2f0D107185F183"}
 ];
 const ALL=[...BASKET,...TRIO,...WAVE2];
+const is7672=()=>!!acct&&String(acct).trim().toLowerCase()===W7672;
 // RPC fallback berurutan, tiap percobaan timeout 8 dtk
 const RPCS=["https://bsc-dataseed.binance.org","https://bsc-dataseed1.binance.org","https://bsc-dataseed2.binance.org"];
 let acct=null,status={},busySet=new Set(),refreshing=false;
@@ -82,21 +86,23 @@ const tokenReqs=t=>[
   ['eth_call',[{to:t.tok,data:'0x70a08231'+pad(W659A)},'latest']],   // saldo 659a
   ['eth_call',[{to:t.div,data:'0xdb90127e'+pad(W659A)},'latest']],   // claimable
   ['eth_call',[{to:t.vault,data:'0x70f4fcca'},'latest']],            // window start
-  ['eth_call',[{to:t.vault,data:'0x3f365537'},'latest']]             // last convert
+  ['eth_call',[{to:t.vault,data:'0x3f365537'},'latest']],            // last convert
+  ['eth_call',[{to:t.tok,data:'0x70a08231'+pad(W7672)},'latest']],   // saldo 7672
+  ['eth_call',[{to:t.div,data:'0xdb90127e'+pad(W7672)},'latest']]    // claimable 7672
 ];
 function applyToken(t,r){
   if(r.some(x=>x==null))return false; // data tidak lengkap: pertahankan status lama
   const ws=parseInt(r[4],16)||0,lk=parseInt(r[5],16)||0;
-  status[t.n]={tsh:num(r[0]),uw:num(r[1]),bal:num(r[2]),wd:num(r[3]),fbAt:Math.max(lk,ws)+86400};
+  status[t.n]={tsh:num(r[0]),uw:num(r[1]),bal:num(r[2]),wd:num(r[3]),fbAt:Math.max(lk,ws)+86400,bal767:num(r[6]),wd767:num(r[7])};
   return true;
 }
 async function refresh(){
   if(refreshing)return;refreshing=true;
   try{
-    const reqs=[['eth_getBalance',[W659A,'latest']],...ALL.flatMap(tokenReqs)]; // 61 subcall, 4 request batch paralel
+    const reqs=[['eth_getBalance',[W659A,'latest']],...[...ALL,DOGE].flatMap(tokenReqs)];
     const res=await rpcBatch(reqs);
     if(res[0]!=null)document.getElementById('bnb').textContent=(Number(BigInt(res[0]))/1e18).toFixed(6)+' BNB';
-    ALL.forEach((t,i)=>applyToken(t,res.slice(1+i*6,1+(i+1)*6)));
+    [...ALL,DOGE].forEach((t,i)=>applyToken(t,res.slice(1+i*8,1+(i+1)*8)));
     document.getElementById('fresh').textContent=new Date().toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB';
   }catch(e){
     // RPC gagal: tombol TIDAK dimatikan, status lama tetap dipakai
@@ -127,8 +133,29 @@ function card(t,mode){
   <button ${dis} onclick="act(this,'${t.n}','sell')">${step+3} · SELL-BACK</button>
   <br><span class="small">Token ${t.tok} · Vault ${t.vault}</span></div>`;
 }
+function dogeCard(){
+  const t=DOGE,s=status[t.n];const now=Math.floor(Date.now()/1000);
+  if(!s)return `<div class="card"><b>DOGE</b> <span class="wait">memuat data…</span><br><span class="small">Token ${t.tok} · Vault ${t.vault}</span></div>`;
+  const share=s.tsh>0?(100*s.bal767/s.tsh):0;
+  const fbTxt=s.uw>0.001?(now>=s.fbAt?'<span class="ready">FALLBACK KEBUKA — DISTRIBUTE SEKARANG</span>':`<span class="wait">fallback ${new Date(s.fbAt*1000).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})} WIB</span>`):'pot kosong';
+  const busy=busySet.has(t.n);
+  const distDis=(s.uw<=0.001||now<s.fbAt||!is659a()||busy)?'disabled':'';
+  const claimDis=(!is659a()||busy)?'disabled':'';
+  const sellDis=(!is7672()||busy)?'disabled':'';
+  const why659=!acct?'connect 659a (Rabby) dulu':!is659a()?'wallet terhubung bukan 659a — ganti akun di Rabby':'';
+  const why767=!acct?'connect 7672 (Bitget) dulu':!is7672()?'wallet terhubung bukan 7672 — ganti ke Bitget 7672':'';
+  return `<div class="card"><b>DOGE</b> — saldo 7672 ${s.bal767.toFixed(2)} tok · share ${share.toFixed(2)}% · totalShares ${s.tsh.toFixed(2)} · waiting ${s.uw.toFixed(4)} · claimable 7672 ${s.wd767.toFixed(4)} · ${fbTxt}<br>
+  <button ${distDis} onclick="act(this,'DOGE','distribute')">1 · DISTRIBUTE (659a)</button>
+  <button ${claimDis} onclick="act(this,'DOGE','claim7672')">2 · CLAIM ke 7672 (659a)</button>
+  ${why659?`<div class="wait small">DISTRIBUTE/CLAIM mati: ${why659}${now<s.fbAt?' · DISTRIBUTE juga terkunci sampai fallback 13:32:06':''}</div>`:''}
+  <button ${sellDis} onclick="act(this,'DOGE','approve')">3 · APPROVE (7672)</button>
+  <button ${sellDis} onclick="act(this,'DOGE','sell7672')">4 · SELL-BACK (7672)</button>
+  ${why767?`<div class="wait small">APPROVE/SELL mati: ${why767} · 7672 butuh BNB gas (saldo 0 — top-up ±0,0005 BNB dulu)</div>`:''}
+  <br><span class="small">Token ${t.tok} · Vault ${t.vault} · payout claim masuk ke 7672, sell sesudah claim beres</span></div>`;
+}
 function render(){
-  document.getElementById('warn').textContent=acct&&!is659a()?'⚠️ Wallet terhubung BUKAN 659a — tombol dikunci. Ganti akun ke 659a di Rabby.':'';
+  document.getElementById('warn').textContent=acct&&!is659a()&&!is7672()?'⚠️ Wallet terhubung bukan 659a/7672 — tombol dikunci.':acct&&is7672()?'ℹ️ Terhubung 7672: hanya APPROVE/SELL DOGE aktif. Distribute/claim pakai 659a.':'';
+  document.getElementById('doge').innerHTML=dogeCard();
   document.getElementById('basket').innerHTML=BASKET.map(t=>card(t,'basket')).join('');
   document.getElementById('trio').innerHTML=TRIO.map(t=>card(t,'trio')).join('');
   document.getElementById('wave2').innerHTML=WAVE2.map(t=>card(t,'wave2')).join('');
@@ -150,8 +177,9 @@ function swapData(inTok,outTok,amtRaw){
 }
 window.act=async(btn,name,what)=>{
   if(busySet.has(name))return; // lock per-token: token lain tetap bisa ditap
-  if(!is659a()){alert('Connect 659a dulu');return;}
-  const t=ALL.find(x=>x.n===name);
+  const t=name==='DOGE'?DOGE:ALL.find(x=>x.n===name);
+  if(name==='DOGE'&&(what==='approve'||what==='sell7672')){if(!is7672()){alert('Connect 7672 dulu');return;}}
+  else if(!is659a()){alert('Connect 659a dulu');return;}
   // Feedback instan + lock sinkron SEBELUM await apa pun: klik pertama langsung terdaftar,
   // klik kedua token yang sama tertelan lock. Token lain tidak ikut mati.
   busySet.add(name);
@@ -184,6 +212,12 @@ window.act=async(btn,name,what)=>{
       await send(t.vault,'0x91c05b0b'+u256(uwRaw),'0x0','DISTRIBUTE '+name);
     }
     if(what==='claim')await send(t.div,'0x413f18a8'+pad(W659A),'0x0','CLAIM '+name);
+    if(what==='claim7672')await send(t.div,'0x413f18a8'+pad(W7672),'0x0','CLAIM DOGE ke 7672');
+    if(what==='sell7672'){
+      const balRaw=BigInt(await call(t.tok,'0x70a08231'+pad(W7672)));
+      if(balRaw===0n){log(name+' saldo 7672 0, tidak ada yang dijual');return;}
+      await send(PORTAL,swapData(t.tok,ZERO,balRaw),'0x0','SELL-BACK DOGE (7672)');
+    }
     if(what==='approve')await send(t.tok,'0x095ea7b3'+pad(PORTAL)+'f'.repeat(64),'0x0','APPROVE '+name);
     if(what==='sell'){
       const balRaw=BigInt(await call(t.tok,'0x70a08231'+pad(W659A)));
