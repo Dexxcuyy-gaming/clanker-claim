@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BLOCK Farm — Entry</title>
+<script src="https://unpkg.com/@solana/web3.js@1.98.4/lib/index.iife.min.js"></script>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b0f14;color:#e8eef4;margin:0;padding:16px;max-width:560px;margin:auto}
+h1{font-size:22px} .card{background:#141b24;border:1px solid #263242;border-radius:14px;padding:14px;margin:12px 0}
+.big{font-size:20px;font-weight:700} .ok{color:#3ddc84}.bad{color:#ff5c5c}.mut{color:#93a4b5;font-size:13px}
+button{display:block;width:100%;padding:20px;margin:10px 0;font-size:18px;font-weight:700;border:0;border-radius:14px;background:#2f81f7;color:#fff}
+button:disabled{background:#33404f;color:#8fa1b3} button.green{background:#1a9e54} button.orange{background:#d97a16} button.red{background:#c0392b}
+#log{white-space:pre-wrap;font-size:13px;color:#b9c9d8;word-break:break-all}
+</style></head><body>
+<h1>BLOCK Farm (Raydium)</h1>
+<div class="card">
+<div>Gate rival staked: <span class="big" id="rival">…</span> / maks $75 <span id="gate"></span></div>
+<div>Pot reward: <span class="big" id="pot">…</span> BLOCK</div>
+<div>Share kalau masuk $49,5: <span class="big" id="share">…</span></div>
+<div class="mut">Emisi Rabu 30 Des 04:50 WIB → Rabu 6 Jan 04:50 WIB (7 hari). Deposit sebelum open bisa.</div>
+<div class="mut" id="upd"></div>
+</div>
+<div class="card">
+<div>Wallet: <span id="wallet">belum connect</span></div>
+<div>Saldo D7: <span class="big" id="bal">…</span> SOL</div>
+<div>LP di wallet: <span id="lpbal">…</span> · BLOCK: <span id="blockbal">…</span></div>
+<button id="connect">1. CONNECT WALLET (D7)</button>
+<button id="entry" class="green" disabled>2. ENTRY $49,5 — swap + LP + stake (1 tx)</button>
+<button id="harvest" class="orange" disabled>3. HARVEST reward BLOCK</button>
+<button id="sell" class="orange" disabled>4. JUAL BLOCK → SOL</button>
+<button id="exit" class="red" disabled>5. EXIT — unstake + tarik LP jadi SOL</button>
+<div class="mut">Tombol entry hanya aktif kalau gate LOLOS (rival ≤ $75) + saldo cukup. Urutan: 1 → 2 sekarang. Selama emisi: 3 lalu 4 tiap hari. Terakhir / kalau share anjlok &lt;15%: 3 → 5 → 4.</div>
+</div>
+<div class="card"><div id="log"></div></div>
+<script>
+const {Connection,PublicKey,Transaction,TransactionInstruction,SystemProgram}=solanaWeb3;
+const conn=new Connection('https://api.mainnet-beta.solana.com','confirmed');
+const P=s=>new PublicKey(s);
+const D7='D7C75fGzeRpMkVD89DMKyFMq8CacV3SDWhQbKFMJMpCW';
+const TOKEN=P('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'),TOKEN22=P('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'),ATA=P('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
+const WSOL=P('So11111111111111111111111111111111111111112'),BLOCK=P('BLc1zrQ8dADCfiLk8LgafTqnDH55iixcFZXpWMDi3syF'),LPM=P('BJFH7YLHmMA39R1EKoJLorxBzAyMa4vGcKNU17Qssnxh');
+const POOL='Ar1XdQT8Qn8H25BiCj5TXK4xzTCttVesKWiLJGc9T3E9',CPMM=P('CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C'),FARM=P('FarmqiPv5eAj3j1GMdMCMUGXqPUvmquZtMy86QH6rzhG');
+const LEDGER=P('8dj9hZ2S7eytemZVX8juxouaN9TihAWANL2dRsdaWtqB');
+const $=id=>document.getElementById(id);
+const log=m=>{$('log').textContent+=m+'\n'};
+let provider=null,owner=null,gateOk=false,busy=false,state={};
+const ata=(o,m)=>PublicKey.findProgramAddressSync([o.toBuffer(),TOKEN.toBuffer(),m.toBuffer()],ATA)[0];
+const u64=v=>{const b=new Uint8Array(8);let x=BigInt(v);for(let i=0;i<8;i++){b[i]=Number(x&255n);x>>=8n}return b};
+const cat=(...a)=>{let n=a.reduce((s,x)=>s+x.length,0),o=new Uint8Array(n),p=0;for(const x of a){o.set(x,p);p+=x.length}return Buffer.from(o)};
+const hex=h=>Buffer.from(h.match(/../g).map(x=>parseInt(x,16)));
+const ix=(prog,keys,data)=>new TransactionInstruction({programId:prog,keys:keys.map(([k,w,s])=>({pubkey:typeof k==='string'?P(k):k,isWritable:!!w,isSigner:!!s})),data});
+async function refresh(){
+ try{
+  const [lpv,rew,vA,vB,sup,bal,priceR]=await Promise.all([
+   conn.getTokenAccountBalance(P('9sY6aWaCb4rVbrfDifGAwJKveF8vNnEkjwbMn6Sv9SjY')),
+   conn.getTokenAccountBalance(P('Cc1JbtD5RbEuS2Ymz15rTZ4qyNwmoxxDkqQS73VWPfkn')),
+   conn.getTokenAccountBalance(P('DUNoY9xbfGMrQjGqAWRLsxrjD65okJLrefnUUn24iWga')),
+   conn.getTokenAccountBalance(P('6p7ErKJ7UfaWe1FzEQxaFTxnqVDJTge7LXzyDi27ndM1')),
+   conn.getTokenSupply(LPM),conn.getBalance(P(D7)),
+   fetch('https://api-v3.raydium.io/mint/price?mints=So11111111111111111111111111111111111111112').then(r=>r.json()).catch(()=>null)]);
+  const solUsd=priceR?Number(priceR.data[WSOL.toBase58()]):60.39;
+  const A=Number(vA.value.amount),B=Number(vB.value.amount),S=Number(sup.value.amount);
+  const lpUsd=(A/1e9*solUsd*2)/(S/1e9);
+  const rivalUsd=Number(lpv.value.uiAmount)*lpUsd;
+  state={A,B,S,lpUsd,solUsd,rivalUsd,bal};
+  gateOk=rivalUsd<=75;
+  $('rival').textContent='$'+rivalUsd.toFixed(2);
+  $('gate').innerHTML=gateOk?'<span class="ok big">LOLOS ✅</span>':'<span class="bad big">GAGAL ❌ JANGAN ENTRY</span>';
+  $('pot').textContent=Number(rew.value.uiAmount).toLocaleString('id-ID',{maximumFractionDigits:0});
+  $('share').textContent=(49.5/(49.5+rivalUsd)*100).toFixed(2)+'%';
+  $('bal').textContent=(bal/1e9).toFixed(6);
+  $('upd').textContent='Update '+new Date().toLocaleTimeString('id-ID')+' · SOL $'+solUsd.toFixed(2)+' · LP $'+lpUsd.toFixed(4);
+  if(owner){
+   const lpB=await conn.getTokenAccountBalance(ata(owner,LPM)).catch(()=>null);
+   const blB=await conn.getTokenAccountBalance(ata(owner,BLOCK)).catch(()=>null);
+   state.lpWallet=lpB?Number(lpB.value.amount):0; state.blockWallet=blB?Number(blB.value.amount):0;
+   $('lpbal').textContent=lpB?lpB.value.uiAmountString:'0';
+   $('blockbal').textContent=blB?Number(blB.value.uiAmount).toLocaleString('id-ID',{maximumFractionDigits:0}):'0';
+  }
+  syncButtons();
+ }catch(e){log('refresh err: '+e.message)}
+}
+function syncButtons(){
+ const c=!!owner&&!busy;
+ $('entry').disabled=!(c&&gateOk&&state.bal>0.845e9);
+ $('harvest').disabled=!c; $('sell').disabled=!(c&&state.blockWallet>0); $('exit').disabled=!c;
+}
+async function send(tx,label){
+ if(busy)return; busy=true; syncButtons();
+ try{
+  tx.feePayer=owner;
+  tx.recentBlockhash=(await conn.getLatestBlockhash()).blockhash;
+  const sim=await conn.simulateTransaction(tx);
+  if(sim.value.err){log(label+' SIMULASI GAGAL: '+JSON.stringify(sim.value.err)+' — tx TIDAK dikirim.');return}
+  log(label+' simulasi OK, minta tanda tangan…');
+  const sig=await provider.signAndSendTransaction(tx);
+  const id=sig.signature||sig;
+  log(label+' terkirim: https://solscan.io/tx/'+id);
+  await conn.confirmTransaction(id,'confirmed');
+  log(label+' CONFIRMED ✅');
+ }catch(e){log(label+' err: '+(e.message||e))}
+ busy=false; refresh();
+}
+$('connect').onclick=async()=>{
+ provider=window.solana||window.solflare;
+ if(!provider){log('Wallet Solana tidak ketemu. Buka halaman ini di browser dalam wallet D7 (Phantom/Solflare).');return}
+ try{const r=await provider.connect();owner=r.publicKey||provider.publicKey;
+  $('wallet').textContent=owner.toBase58()+(owner.toBase58()===D7?' ✅ D7':' ⚠️ BUKAN D7!');
+  log('Connected '+owner.toBase58()); refresh();
+ }catch(e){log('connect err: '+e.message)}
+};
+const ataIx=m=>ix(ATA,[[owner,1,1],[ata(owner,m),1],[owner,0],[m,0],[SystemProgram.programId,0],[TOKEN,0]],Buffer.from([1]));
+const swapIx=(inMint,outMint,amtIn,minOut)=>{
+ const aIn=inMint.equals(WSOL)?ata(owner,WSOL):ata(owner,BLOCK),aOut=outMint.equals(WSOL)?ata(owner,WSOL):ata(owner,BLOCK);
+ const vIn=inMint.equals(WSOL)?'DUNoY9xbfGMrQjGqAWRLsxrjD65okJLrefnUUn24iWga':'6p7ErKJ7UfaWe1FzEQxaFTxnqVDJTge7LXzyDi27ndM1';
+ const vOut=outMint.equals(WSOL)?'DUNoY9xbfGMrQjGqAWRLsxrjD65okJLrefnUUn24iWga':'6p7ErKJ7UfaWe1FzEQxaFTxnqVDJTge7LXzyDi27ndM1';
+ return ix(CPMM,[[owner,0,1],['GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL',0],['D4FPEruKEHrG5TenZ2mpDGEfu1iUvTiqBxvpU8HLBvC2',0],[POOL,1],[aIn,1],[aOut,1],[vIn,1],[vOut,1],[TOKEN,0],[TOKEN,0],[inMint,0],[outMint,0],['57gCbYffthqswnrgWXegpWC9mm18Fjkh2MRLiGDkFP4w',1]],
+  cat(hex('8fbe5adac41e33de'),u64(amtIn),u64(minOut)))};
+$('entry').onclick=async()=>{
+ await refresh(); if(!gateOk){log('GATE GAGAL — entry dibatalkan.');return}
+ const {A,B,S,lpUsd}=state;
+ const lp=Math.floor(49.5/lpUsd*1e9);
+ const needA=Math.ceil(lp/S*A),needB=Math.ceil(lp/S*B);
+ const buyIn=Math.ceil(needB*A/(0.9975*(B-needB))*1.003);
+ const needA2=Math.ceil(lp/S*(A+buyIn));
+ const wrap=Math.floor(needA2*1.004)+buyIn;
+ log('Entry: LP '+(lp/1e9).toFixed(4)+' · wrap '+(wrap/1e9).toFixed(6)+' SOL');
+ const tx=new Transaction();
+ tx.add(ataIx(WSOL));
+ tx.add(SystemProgram.transfer({fromPubkey:owner,toPubkey:ata(owner,WSOL),lamports:wrap}));
+ tx.add(ix(TOKEN,[[ata(owner,WSOL),1]],Buffer.from([17])));
+ tx.add(ataIx(LPM)); tx.add(ataIx(BLOCK));
+ tx.add(swapIx(WSOL,BLOCK,buyIn,needB));
+ tx.add(ix(CPMM,[[owner,0,1],['GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL',0],[POOL,1],[ata(owner,LPM),1],[ata(owner,WSOL),1],[ata(owner,BLOCK),1],['DUNoY9xbfGMrQjGqAWRLsxrjD65okJLrefnUUn24iWga',1],['6p7ErKJ7UfaWe1FzEQxaFTxnqVDJTge7LXzyDi27ndM1',1],[TOKEN,0],[TOKEN22,0],[WSOL,0],[BLOCK,0],[LPM,1]],
+  cat(hex('f223c68952e1f2b6'),u64(lp),u64(Math.floor(needA2*1.004)),u64(Math.floor(needB*1.03)))));
+ tx.add(ix(FARM,[[TOKEN,0],[SystemProgram.programId,0],['Beu6tAnqwqk9rjoiWXDf2aKALD9hCDFLwJfqjWbvLtT1',1],['7t9nyxN21iX9LZHWo4qpe65dUPogwY3mk4E3VEit6yXg',0],['9sY6aWaCb4rVbrfDifGAwJKveF8vNnEkjwbMn6Sv9SjY',1],[LEDGER,1],[owner,1,1],[ata(owner,LPM),1],['Cc1JbtD5RbEuS2Ymz15rTZ4qyNwmoxxDkqQS73VWPfkn',1],[ata(owner,BLOCK),1]],
+  cat(Buffer.from([1]),u64(lp))));
+ send(tx,'ENTRY');
+};
+const farmWithdraw=amt=>ix(FARM,[[TOKEN,0],['Beu6tAnqwqk9rjoiWXDf2aKALD9hCDFLwJfqjWbvLtT1',1],['7t9nyxN21iX9LZHWo4qpe65dUPogwY3mk4E3VEit6yXg',0],['9sY6aWaCb4rVbrfDifGAwJKveF8vNnEkjwbMn6Sv9SjY',1],[LEDGER,1],[owner,1,1],[ata(owner,LPM),1],['Cc1JbtD5RbEuS2Ymz15rTZ4qyNwmoxxDkqQS73VWPfkn',1],[ata(owner,BLOCK),1]],
+ cat(Buffer.from([2]),u64(amt)));
+$('harvest').onclick=()=>{const tx=new Transaction();tx.add(ataIx(BLOCK));tx.add(farmWithdraw(0));send(tx,'HARVEST')};
+$('sell').onclick=async()=>{
+ await refresh(); const amt=state.blockWallet; if(!amt){log('BLOCK 0');return}
+ const {A,B}=state; const out=Math.floor(A*(amt*0.9975)/(B+amt*0.9975)*0.98);
+ const tx=new Transaction(); tx.add(ataIx(WSOL)); tx.add(swapIx(BLOCK,WSOL,amt,out));
+ tx.add(ix(TOKEN,[[ata(owner,WSOL),1],[owner,1],[owner,0,1]],Buffer.from([9])));
+ send(tx,'JUAL BLOCK');
+};
+$('exit').onclick=async()=>{
+ await refresh();
+ // unstake amount = ledger deposited: baca lpVault share dari akun ledger (offset dicari via saldo LP wallet sesudah unstake tidak bisa) -> pakai angka entry tersimpan di halaman: baca ledger raw
+ const info=await conn.getAccountInfo(LEDGER);
+ if(!info){log('Ledger belum ada — belum entry?');return}
+ // deposited u64: cari di layout v6 (state 1 + owner 32 + farm 32 + deposited 8) offset 65; fallback scan
+ let dep=Number(info.data.readBigUInt64LE(80));
+ log('Ledger deposited (offset80): '+dep);
+ if(!dep||dep>1e15){log('Angka deposited tidak masuk akal — STOP, jangan lanjut. Lapor ke Muse.');return}
+ const {A,B,S}=state;
+ const minA=Math.floor(dep/S*A*0.98),minB=Math.floor(dep/S*B*0.98);
+ const tx=new Transaction();
+ tx.add(ataIx(WSOL));tx.add(ataIx(BLOCK));tx.add(ataIx(LPM));
+ tx.add(farmWithdraw(dep));
+ tx.add(ix(CPMM,[[owner,0,1],['GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL',0],[POOL,1],[ata(owner,LPM),1],[ata(owner,WSOL),1],[ata(owner,BLOCK),1],['DUNoY9xbfGMrQjGqAWRLsxrjD65okJLrefnUUn24iWga',1],['6p7ErKJ7UfaWe1FzEQxaFTxnqVDJTge7LXzyDi27ndM1',1],[TOKEN,0],[TOKEN22,0],[WSOL,0],[BLOCK,0],[LPM,1]],
+  cat(hex('b712469c946da122'),u64(dep),u64(minA),u64(minB))));
+ tx.add(ix(TOKEN,[[ata(owner,WSOL),1],[owner,1],[owner,0,1]],Buffer.from([9])));
+ send(tx,'EXIT');
+};
+refresh(); setInterval(refresh,20000);
+</script></body></html>
