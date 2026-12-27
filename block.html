@@ -41,13 +41,13 @@ async function rpc(method,params){
  for(let i=0;i<RPCS.length;i++){
   const url=RPCS[(rpcIdx+i)%RPCS.length];
   try{
-   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(12000)});
    if(!r.ok)throw new Error(url+' HTTP '+r.status);
    const j=await r.json();
-   if(j.error)throw new Error(url+' '+JSON.stringify(j.error).slice(0,120));
+   if(j.error)throw new Error(url+' '+JSON.stringify(j.error).slice(0,160));
    rpcIdx=(rpcIdx+i)%RPCS.length;
    return j.result;
-  }catch(e){lastErr=e}
+  }catch(e){lastErr=e;await new Promise(r2=>setTimeout(r2,600))}
  }
  throw lastErr;
 }
@@ -57,7 +57,7 @@ const conn={
  getBalance:async pk=>(await rpc('getBalance',[pk.toBase58()])).value,
  getLatestBlockhash:async()=>(await rpc('getLatestBlockhash',[{commitment:'confirmed'}])).value,
  getAccountInfo:async pk=>{const r=await rpc('getAccountInfo',[pk.toBase58(),{encoding:'base64',commitment:'confirmed'}]);if(!r.value)return null;return{...r.value,data:Buffer.from(r.value.data[0],'base64')}},
- simulateTransaction:async tx=>rpc('simulateTransaction',[tx.serialize({requireAllSignatures:false,verifySignatures:false}).toString('base64'),{sigVerify:false,commitment:'confirmed'}]),
+ simulateTransaction:async tx=>rpc('simulateTransaction',[tx.serialize({requireAllSignatures:false,verifySignatures:false}).toString('base64'),{sigVerify:false,commitment:'confirmed',encoding:'base64'}]),
  confirmTransaction:async id=>{for(let i=0;i<45;i++){const r=await rpc('getSignatureStatuses',[[id],{searchTransactionHistory:true}]);const s=r.value[0];if(s){if(s.err)throw new Error('tx err '+JSON.stringify(s.err));if(s.confirmationStatus==='confirmed'||s.confirmationStatus==='finalized')return s}await new Promise(r2=>setTimeout(r2,2000))}throw new Error('confirm timeout — cek solscan')},
 };
 const P=s=>new PublicKey(s);
@@ -75,6 +75,7 @@ const cat=(...a)=>{let n=a.reduce((s,x)=>s+x.length,0),o=new Uint8Array(n),p=0;f
 const hex=h=>Buffer.from(h.match(/../g).map(x=>parseInt(x,16)));
 const ix=(prog,keys,data)=>new TransactionInstruction({programId:prog,keys:keys.map(([k,w,s])=>({pubkey:typeof k==='string'?P(k):k,isWritable:!!w,isSigner:!!s})),data});
 async function refresh(){
+ if(busy)return;
  try{
   const [lpv,rew,vA,vB,sup,bal,priceR]=await Promise.all([
    conn.getTokenAccountBalance(P('9sY6aWaCb4rVbrfDifGAwJKveF8vNnEkjwbMn6Sv9SjY')),
@@ -111,19 +112,21 @@ function syncButtons(){
  $('harvest').disabled=!c; $('sell').disabled=!(c&&state.blockWallet>0); $('exit').disabled=!c;
 }
 async function send(tx,label){
- if(busy)return; busy=true; syncButtons();
+ if(busy){log(label+': lagi ada proses jalan, tunggu sampai selesai.');return}
+ busy=true; syncButtons();
  try{
+  log(label+': ambil blockhash + simulasi…');
   tx.feePayer=owner;
   tx.recentBlockhash=(await conn.getLatestBlockhash()).blockhash;
   const sim=await conn.simulateTransaction(tx);
-  if(sim.value.err){log(label+' SIMULASI GAGAL: '+JSON.stringify(sim.value.err)+' — tx TIDAK dikirim.');return}
-  log(label+' simulasi OK, minta tanda tangan…');
+  if(sim.value.err){log(label+' SIMULASI GAGAL: '+JSON.stringify(sim.value.err)+' — tx TIDAK dikirim, saldo aman.');busy=false;syncButtons();return}
+  log(label+' simulasi OK, minta tanda tangan di wallet… (cek popup wallet)');
   const sig=await provider.signAndSendTransaction(tx);
   const id=sig.signature||sig;
   log(label+' terkirim: https://solscan.io/tx/'+id);
   await conn.confirmTransaction(id,'confirmed');
   log(label+' CONFIRMED ✅');
- }catch(e){log(label+' err: '+(e.message||e))}
+ }catch(e){log(label+' err: '+(e.message||e)+' — kalau popup wallet ditolak/ditutup, tap lagi tombolnya.')}
  busy=false; refresh();
 }
 $('connect').onclick=async()=>{
@@ -142,6 +145,7 @@ const swapIx=(inMint,outMint,amtIn,minOut)=>{
  return ix(CPMM,[[owner,0,1],['GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL',0],['D4FPEruKEHrG5TenZ2mpDGEfu1iUvTiqBxvpU8HLBvC2',0],[POOL,1],[aIn,1],[aOut,1],[vIn,1],[vOut,1],[TOKEN,0],[TOKEN,0],[inMint,0],[outMint,0],['57gCbYffthqswnrgWXegpWC9mm18Fjkh2MRLiGDkFP4w',1]],
   cat(hex('8fbe5adac41e33de'),u64(amtIn),u64(minOut)))};
 $('entry').onclick=async()=>{
+ if(busy){log('Lagi proses, tunggu…');return}
  await refresh(); if(!gateOk){log('GATE GAGAL — entry dibatalkan.');return}
  const {A,B,S,lpUsd}=state;
  const lp=Math.floor(49.5/lpUsd*1e9);
@@ -191,5 +195,5 @@ $('exit').onclick=async()=>{
  tx.add(ix(TOKEN,[[ata(owner,WSOL),1],[owner,1],[owner,0,1]],Buffer.from([9])));
  send(tx,'EXIT');
 };
-refresh(); setInterval(refresh,20000);
+refresh(); setInterval(refresh,30000);
 </script></body></html>
