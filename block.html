@@ -32,33 +32,52 @@ button:disabled{background:#33404f;color:#8fa1b3} button.green{background:#1a9e5
 <div class="card"><div id="log"></div></div>
 <script>
 const {Connection,PublicKey,Transaction,TransactionInstruction,SystemProgram}=solanaWeb3;
-// Multi-RPC fallback: api.mainnet-beta 403 dari browser (27 Des). Urutan terbukti jalan dgn Origin github.io:
-// pocket (semua metode + burst 6 paralel 200), publicnode, solana.dad (1 req/s), foundation terakhir.
-const RPCS=['https://solana.api.pocket.network','https://solana.publicnode.com','https://solana.dad','https://api.mainnet-beta.solana.com'];
+// v5 (27 Des 20:05): penyebab sign tidak muncul = Buffer.from() di ataIx — Buffer BUKAN global
+// di browser (web3.js iife tidak mengeksposnya; di node ada, makanya sim VM lolos). Throw-nya
+// unhandled sesudah log "Entry: LP…" jadi halaman diam. v5: Buffer diambil dari
+// PublicKey.toBuffer().constructor (polyfill bawaan bundle) — Uint8Array polos TIDAK cukup,
+// serialize() web3 throw "Expected Buffer" (terbukti tes real 27 Des).
+// log SEBELUM tiap await, timeout semua fetch/RPC, error handler tampil di log, busy reset finally,
+// simulasi RPC gagal total -> tetap minta sign dgn peringatan (tx terbukti sim OK dari VM 27 Des,
+// wallet menampilkan detail sebelum approve). Sim yang balik err on-chain tetap STOP.
+// RPC order: publicnode + dad duluan (burst 7 paralel 200, Origin github.io+UA Android, 27 Des);
+// pocket kena 429 dari HP cutia -> ketiga; api.mainnet-beta selalu 403 dari browser -> dibuang.
+const RPCS=['https://solana.publicnode.com','https://solana.dad','https://solana.api.pocket.network','https://solana-rpc.publicnode.com'];
+const RPC_TIMEOUT=(typeof window!=='undefined'&&window.__RPC_TIMEOUT_MS)||7000;
 let rpcIdx=0;
+function fetchTimeout(url,opts,ms){
+ const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+ const t=ctl?setTimeout(()=>ctl.abort(),ms):null;
+ const o=Object.assign({},opts||{});
+ if(ctl)o.signal=ctl.signal;
+ return fetch(url,o).finally(()=>{if(t)clearTimeout(t)});
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function rpc(method,params){
- let lastErr;
+ const errs=[];
  for(let i=0;i<RPCS.length;i++){
   const url=RPCS[(rpcIdx+i)%RPCS.length];
   try{
-   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(12000)});
-   if(!r.ok)throw new Error(url+' HTTP '+r.status);
+   const r=await fetchTimeout(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})},RPC_TIMEOUT);
+   if(!r.ok)throw new Error(url.replace('https://','')+' HTTP '+r.status);
    const j=await r.json();
-   if(j.error)throw new Error(url+' '+JSON.stringify(j.error).slice(0,160));
+   if(j.error)throw new Error(url.replace('https://','')+' '+JSON.stringify(j.error).slice(0,160));
    rpcIdx=(rpcIdx+i)%RPCS.length;
    return j.result;
-  }catch(e){lastErr=e;await new Promise(r2=>setTimeout(r2,600))}
+  }catch(e){errs.push(e.message||String(e));if(i<RPCS.length-1)await sleep(250)}
  }
- throw lastErr;
+ throw new Error(method+' gagal di semua RPC: '+errs.join(' | '));
 }
+const b64ToBytes=s=>{const bin=atob(s),o=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)o[i]=bin.charCodeAt(i);return o};
+const readU64LE=(data,off)=>Number(new DataView(data.buffer,data.byteOffset,data.byteLength).getBigUint64(off,true));
 const conn={
  getTokenAccountBalance:pk=>rpc('getTokenAccountBalance',[pk.toBase58()]),
  getTokenSupply:pk=>rpc('getTokenSupply',[pk.toBase58()]),
  getBalance:async pk=>(await rpc('getBalance',[pk.toBase58()])).value,
  getLatestBlockhash:async()=>(await rpc('getLatestBlockhash',[{commitment:'confirmed'}])).value,
- getAccountInfo:async pk=>{const r=await rpc('getAccountInfo',[pk.toBase58(),{encoding:'base64',commitment:'confirmed'}]);if(!r.value)return null;return{...r.value,data:Buffer.from(r.value.data[0],'base64')}},
+ getAccountInfo:async pk=>{const r=await rpc('getAccountInfo',[pk.toBase58(),{encoding:'base64',commitment:'confirmed'}]);if(!r.value)return null;return Object.assign({},r.value,{data:b64ToBytes(r.value.data[0])})},
  simulateTransaction:async tx=>rpc('simulateTransaction',[tx.serialize({requireAllSignatures:false,verifySignatures:false}).toString('base64'),{sigVerify:false,commitment:'confirmed',encoding:'base64'}]),
- confirmTransaction:async id=>{for(let i=0;i<45;i++){const r=await rpc('getSignatureStatuses',[[id],{searchTransactionHistory:true}]);const s=r.value[0];if(s){if(s.err)throw new Error('tx err '+JSON.stringify(s.err));if(s.confirmationStatus==='confirmed'||s.confirmationStatus==='finalized')return s}await new Promise(r2=>setTimeout(r2,2000))}throw new Error('confirm timeout — cek solscan')},
+ confirmTransaction:async id=>{const deadline=Date.now()+90000;while(Date.now()<deadline){const r=await rpc('getSignatureStatuses',[[id],{searchTransactionHistory:true}]);const s=r.value[0];if(s){if(s.err)throw new Error('tx err '+JSON.stringify(s.err));if(s.confirmationStatus==='confirmed'||s.confirmationStatus==='finalized')return s}await sleep(2000)}throw new Error('confirm timeout 90 dtk — cek solscan sebelum tap apa pun lagi')},
 };
 const P=s=>new PublicKey(s);
 const D7='D7C75fGzeRpMkVD89DMKyFMq8CacV3SDWhQbKFMJMpCW';
@@ -68,85 +87,109 @@ const POOL='Ar1XdQT8Qn8H25BiCj5TXK4xzTCttVesKWiLJGc9T3E9',CPMM=P('CPMMoo8L3F4NbT
 const LEDGER=P('8dj9hZ2S7eytemZVX8juxouaN9TihAWANL2dRsdaWtqB');
 const $=id=>document.getElementById(id);
 const log=m=>{$('log').textContent+=m+'\n'};
-let provider=null,owner=null,gateOk=false,busy=false,state={};
+let provider=null,owner=null,gateOk=false,busy=false,state={},refreshPromise=null;
+const Buf=P(D7).toBuffer().constructor; // Buffer polyfill dari bundle web3, bukan global
 const ata=(o,m)=>PublicKey.findProgramAddressSync([o.toBuffer(),TOKEN.toBuffer(),m.toBuffer()],ATA)[0];
 const u64=v=>{const b=new Uint8Array(8);let x=BigInt(v);for(let i=0;i<8;i++){b[i]=Number(x&255n);x>>=8n}return b};
-const cat=(...a)=>{let n=a.reduce((s,x)=>s+x.length,0),o=new Uint8Array(n),p=0;for(const x of a){o.set(x,p);p+=x.length}return Buffer.from(o)};
-const hex=h=>Buffer.from(h.match(/../g).map(x=>parseInt(x,16)));
+const cat=(...a)=>{let n=a.reduce((s,x)=>s+x.length,0),o=new Uint8Array(n),p=0;for(const x of a){o.set(x,p);p+=x.length}return Buf.from(o)};
+const hex=h=>Buf.from(h.match(/../g).map(x=>parseInt(x,16)));
 const ix=(prog,keys,data)=>new TransactionInstruction({programId:prog,keys:keys.map(([k,w,s])=>({pubkey:typeof k==='string'?P(k):k,isWritable:!!w,isSigner:!!s})),data});
-async function refresh(){
- if(busy)return;
- try{
-  const [lpv,rew,vA,vB,sup,bal,priceR]=await Promise.all([
-   conn.getTokenAccountBalance(P('9sY6aWaCb4rVbrfDifGAwJKveF8vNnEkjwbMn6Sv9SjY')),
-   conn.getTokenAccountBalance(P('Cc1JbtD5RbEuS2Ymz15rTZ4qyNwmoxxDkqQS73VWPfkn')),
-   conn.getTokenAccountBalance(P('DUNoY9xbfGMrQjGqAWRLsxrjD65okJLrefnUUn24iWga')),
-   conn.getTokenAccountBalance(P('6p7ErKJ7UfaWe1FzEQxaFTxnqVDJTge7LXzyDi27ndM1')),
-   conn.getTokenSupply(LPM),conn.getBalance(P(D7)),
-   fetch('https://api-v3.raydium.io/mint/price?mints=So11111111111111111111111111111111111111112').then(r=>r.json()).catch(()=>null)]);
-  const solUsd=priceR?Number(priceR.data[WSOL.toBase58()]):60.39;
-  const A=Number(vA.value.amount),B=Number(vB.value.amount),S=Number(sup.value.amount);
-  const lpUsd=(A/1e9*solUsd*2)/(S/1e9);
-  const rivalUsd=Number(lpv.value.uiAmount)*lpUsd;
-  state={A,B,S,lpUsd,solUsd,rivalUsd,bal};
-  gateOk=rivalUsd<=75;
-  $('rival').textContent='$'+rivalUsd.toFixed(2);
-  $('gate').innerHTML=gateOk?'<span class="ok big">LOLOS ✅</span>':'<span class="bad big">GAGAL ❌ JANGAN ENTRY</span>';
-  $('pot').textContent=Number(rew.value.uiAmount).toLocaleString('id-ID',{maximumFractionDigits:0});
-  $('share').textContent=(49.5/(49.5+rivalUsd)*100).toFixed(2)+'%';
-  $('bal').textContent=(bal/1e9).toFixed(6);
-  $('upd').textContent='Update '+new Date().toLocaleTimeString('id-ID')+' · SOL $'+solUsd.toFixed(2)+' · LP $'+lpUsd.toFixed(4)+' · RPC '+RPCS[rpcIdx].replace('https://','');
-  if(owner){
-   const lpB=await conn.getTokenAccountBalance(ata(owner,LPM)).catch(()=>null);
-   const blB=await conn.getTokenAccountBalance(ata(owner,BLOCK)).catch(()=>null);
-   state.lpWallet=lpB?Number(lpB.value.amount):0; state.blockWallet=blB?Number(blB.value.amount):0;
-   $('lpbal').textContent=lpB?lpB.value.uiAmountString:'0';
-   $('blockbal').textContent=blB?Number(blB.value.uiAmount).toLocaleString('id-ID',{maximumFractionDigits:0}):'0';
-  }
-  syncButtons();
- }catch(e){log('refresh err: '+e.message)}
+function refresh(){
+ if(refreshPromise)return refreshPromise; // gabung refresh yg lagi jalan, jangan burst dobel (429)
+ refreshPromise=(async()=>{
+  try{
+   const [lpv,rew,vA,vB,sup,bal,priceR]=await Promise.all([
+    conn.getTokenAccountBalance(P('9sY6aWaCb4rVbrfDifGAwJKveF8vNnEkjwbMn6Sv9SjY')),
+    conn.getTokenAccountBalance(P('Cc1JbtD5RbEuS2Ymz15rTZ4qyNwmoxxDkqQS73VWPfkn')),
+    conn.getTokenAccountBalance(P('DUNoY9xbfGMrQjGqAWRLsxrjD65okJLrefnUUn24iWga')),
+    conn.getTokenAccountBalance(P('6p7ErKJ7UfaWe1FzEQxaFTxnqVDJTge7LXzyDi27ndM1')),
+    conn.getTokenSupply(LPM),conn.getBalance(P(D7)),
+    fetchTimeout('https://api-v3.raydium.io/mint/price?mints=So11111111111111111111111111111111111111112',{},6000).then(r=>r.json()).catch(()=>null)]);
+   const solUsd=priceR&&priceR.data?Number(priceR.data[WSOL.toBase58()]):60.39;
+   const A=Number(vA.value.amount),B=Number(vB.value.amount),S=Number(sup.value.amount);
+   const lpUsd=(A/1e9*solUsd*2)/(S/1e9);
+   const rivalUsd=Number(lpv.value.uiAmount)*lpUsd;
+   state={A,B,S,lpUsd,solUsd,rivalUsd,bal,lpWallet:state.lpWallet,blockWallet:state.blockWallet};
+   gateOk=rivalUsd<=75;
+   $('rival').textContent='$'+rivalUsd.toFixed(2);
+   $('gate').innerHTML=gateOk?'<span class="ok big">LOLOS ✅</span>':'<span class="bad big">GAGAL ❌ JANGAN ENTRY</span>';
+   $('pot').textContent=Number(rew.value.uiAmount).toLocaleString('id-ID',{maximumFractionDigits:0});
+   $('share').textContent=(49.5/(49.5+rivalUsd)*100).toFixed(2)+'%';
+   $('bal').textContent=(bal/1e9).toFixed(6);
+   $('upd').textContent='Update '+new Date().toLocaleTimeString('id-ID')+' · SOL $'+solUsd.toFixed(2)+' · LP $'+lpUsd.toFixed(4)+' · RPC '+RPCS[rpcIdx].replace('https://','');
+   if(owner){
+    const lpB=await conn.getTokenAccountBalance(ata(owner,LPM)).catch(()=>null);
+    const blB=await conn.getTokenAccountBalance(ata(owner,BLOCK)).catch(()=>null);
+    state.lpWallet=lpB?Number(lpB.value.amount):0; state.blockWallet=blB?Number(blB.value.amount):0;
+    $('lpbal').textContent=lpB?lpB.value.uiAmountString:'0';
+    $('blockbal').textContent=blB?Number(blB.value.uiAmount).toLocaleString('id-ID',{maximumFractionDigits:0}):'0';
+   }
+   syncButtons();
+   return true;
+  }catch(e){log('refresh err: '+(e.message||e));return false}
+  finally{refreshPromise=null}
+ })();
+ return refreshPromise;
 }
 function syncButtons(){
  const c=!!owner&&!busy;
+ $('connect').disabled=busy;
  $('entry').disabled=!(c&&gateOk&&state.bal>0.845e9);
  $('harvest').disabled=!c; $('sell').disabled=!(c&&state.blockWallet>0); $('exit').disabled=!c;
 }
-async function send(tx,label){
+// Semua tombol lewat guarded(): busy dari awal (termasuk refresh+build tx), error apa pun tampil
+// di log (tidak ada lagi unhandled rejection diam), busy SELALU reset di finally.
+async function guarded(label,fn){
  if(busy){log(label+': lagi ada proses jalan, tunggu sampai selesai.');return}
  busy=true; syncButtons();
- try{
-  log(label+': ambil blockhash + simulasi…');
-  tx.feePayer=owner;
-  tx.recentBlockhash=(await conn.getLatestBlockhash()).blockhash;
-  const sim=await conn.simulateTransaction(tx);
-  if(sim.value.err){log(label+' SIMULASI GAGAL: '+JSON.stringify(sim.value.err)+' — tx TIDAK dikirim, saldo aman.');busy=false;syncButtons();return}
-  log(label+' simulasi OK, minta tanda tangan di wallet… (cek popup wallet)');
-  const sig=await provider.signAndSendTransaction(tx);
-  const id=sig.signature||sig;
-  log(label+' terkirim: https://solscan.io/tx/'+id);
-  await conn.confirmTransaction(id,'confirmed');
-  log(label+' CONFIRMED ✅');
- }catch(e){log(label+' err: '+(e.message||e)+' — kalau popup wallet ditolak/ditutup, tap lagi tombolnya.')}
- busy=false; refresh();
+ try{await fn()}
+ catch(e){log(label+' err: '+(e.message||e)+' — saldo tidak bergerak kecuali log bilang terkirim. Tap lagi kalau perlu.')}
+ finally{busy=false; syncButtons(); refresh()}
 }
-$('connect').onclick=async()=>{
+async function sendTx(tx,label){
+ tx.feePayer=owner;
+ log(label+': ambil blockhash…');
+ try{tx.recentBlockhash=(await conn.getLatestBlockhash()).blockhash}
+ catch(e){log(label+' ⚠️ blockhash RPC gagal total ('+(e.message||e)+') — lanjut, wallet yang isi blockhash.')}
+ log(label+': simulasi…');
+ try{
+  const sim=await conn.simulateTransaction(tx);
+  if(sim.value.err){log(label+' SIMULASI GAGAL on-chain: '+JSON.stringify(sim.value.err)+' — tx TIDAK dikirim, saldo aman. STOP, lapor Muse.');return}
+  log(label+' simulasi OK.');
+ }catch(e){
+  log(label+' ⚠️ simulasi RPC gagal total ('+(e.message||e)+') — tx ini sudah terbukti sim OK dari VM, lanjut minta tanda tangan. CEK detail popup wallet sebelum approve.');
+ }
+ log(label+': minta tanda tangan di wallet… (cek popup wallet, approve di sana)');
+ const sig=await provider.signAndSendTransaction(tx);
+ const id=sig.signature||sig;
+ log(label+' terkirim: https://solscan.io/tx/'+id);
+ log(label+': tunggu konfirmasi…');
+ await conn.confirmTransaction(id);
+ log(label+' CONFIRMED ✅');
+}
+$('connect').onclick=()=>guarded('CONNECT',async()=>{
  provider=window.solana||window.solflare;
  if(!provider){log('Wallet Solana tidak ketemu. Buka halaman ini di browser dalam wallet D7 (Phantom/Solflare).');return}
- try{const r=await provider.connect();owner=r.publicKey||provider.publicKey;
-  $('wallet').textContent=owner.toBase58()+(owner.toBase58()===D7?' ✅ D7':' ⚠️ BUKAN D7!');
-  log('Connected '+owner.toBase58()); refresh();
- }catch(e){log('connect err: '+e.message)}
-};
-const ataIx=m=>ix(ATA,[[owner,1,1],[ata(owner,m),1],[owner,0],[m,0],[SystemProgram.programId,0],[TOKEN,0]],Buffer.from([1]));
+ log('CONNECT: minta koneksi wallet…');
+ const r=await provider.connect();owner=r.publicKey||provider.publicKey;
+ $('wallet').textContent=owner.toBase58()+(owner.toBase58()===D7?' ✅ D7':' ⚠️ BUKAN D7!');
+ log('Connected '+owner.toBase58());
+ await refresh();
+});
+const ataIx=m=>ix(ATA,[[owner,1,1],[ata(owner,m),1],[owner,0],[m,0],[SystemProgram.programId,0],[TOKEN,0]],Buf.from([1]));
 const swapIx=(inMint,outMint,amtIn,minOut)=>{
  const aIn=inMint.equals(WSOL)?ata(owner,WSOL):ata(owner,BLOCK),aOut=outMint.equals(WSOL)?ata(owner,WSOL):ata(owner,BLOCK);
  const vIn=inMint.equals(WSOL)?'DUNoY9xbfGMrQjGqAWRLsxrjD65okJLrefnUUn24iWga':'6p7ErKJ7UfaWe1FzEQxaFTxnqVDJTge7LXzyDi27ndM1';
  const vOut=outMint.equals(WSOL)?'DUNoY9xbfGMrQjGqAWRLsxrjD65okJLrefnUUn24iWga':'6p7ErKJ7UfaWe1FzEQxaFTxnqVDJTge7LXzyDi27ndM1';
  return ix(CPMM,[[owner,0,1],['GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL',0],['D4FPEruKEHrG5TenZ2mpDGEfu1iUvTiqBxvpU8HLBvC2',0],[POOL,1],[aIn,1],[aOut,1],[vIn,1],[vOut,1],[TOKEN,0],[TOKEN,0],[inMint,0],[outMint,0],['57gCbYffthqswnrgWXegpWC9mm18Fjkh2MRLiGDkFP4w',1]],
   cat(hex('8fbe5adac41e33de'),u64(amtIn),u64(minOut)))};
-$('entry').onclick=async()=>{
- if(busy){log('Lagi proses, tunggu…');return}
- await refresh(); if(!gateOk){log('GATE GAGAL — entry dibatalkan.');return}
+$('entry').onclick=()=>guarded('ENTRY',async()=>{
+ log('ENTRY: cek gate + saldo…');
+ const ok=await refresh();
+ if(!state.A){log('ENTRY STOP: data pool belum kebaca (RPC gagal). Tunggu refresh sukses, tap lagi.');return}
+ if(!ok)log('ENTRY ⚠️ refresh gagal, pakai data terakhir di layar.');
+ if(!gateOk){log('GATE GAGAL — entry dibatalkan.');return}
+ if(!(state.bal>0.845e9)){log('ENTRY STOP: saldo D7 kurang dari ±0,845 SOL.');return}
  const {A,B,S,lpUsd}=state;
  const lp=Math.floor(49.5/lpUsd*1e9);
  const needA=Math.ceil(lp/S*A),needB=Math.ceil(lp/S*B);
@@ -154,46 +197,56 @@ $('entry').onclick=async()=>{
  const needA2=Math.ceil(lp/S*(A+buyIn));
  const wrap=Math.floor(needA2*1.004)+buyIn;
  log('Entry: LP '+(lp/1e9).toFixed(4)+' · wrap '+(wrap/1e9).toFixed(6)+' SOL');
+ log('ENTRY: bangun tx…');
  const tx=new Transaction();
  tx.add(ataIx(WSOL));
  tx.add(SystemProgram.transfer({fromPubkey:owner,toPubkey:ata(owner,WSOL),lamports:wrap}));
- tx.add(ix(TOKEN,[[ata(owner,WSOL),1]],Buffer.from([17])));
+ tx.add(ix(TOKEN,[[ata(owner,WSOL),1]],Buf.from([17])));
  tx.add(ataIx(LPM)); tx.add(ataIx(BLOCK));
  tx.add(swapIx(WSOL,BLOCK,buyIn,needB));
  tx.add(ix(CPMM,[[owner,0,1],['GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL',0],[POOL,1],[ata(owner,LPM),1],[ata(owner,WSOL),1],[ata(owner,BLOCK),1],['DUNoY9xbfGMrQjGqAWRLsxrjD65okJLrefnUUn24iWga',1],['6p7ErKJ7UfaWe1FzEQxaFTxnqVDJTge7LXzyDi27ndM1',1],[TOKEN,0],[TOKEN22,0],[WSOL,0],[BLOCK,0],[LPM,1]],
   cat(hex('f223c68952e1f2b6'),u64(lp),u64(Math.floor(needA2*1.004)),u64(Math.floor(needB*1.03)))));
  tx.add(ix(FARM,[[TOKEN,0],[SystemProgram.programId,0],['Beu6tAnqwqk9rjoiWXDf2aKALD9hCDFLwJfqjWbvLtT1',1],['7t9nyxN21iX9LZHWo4qpe65dUPogwY3mk4E3VEit6yXg',0],['9sY6aWaCb4rVbrfDifGAwJKveF8vNnEkjwbMn6Sv9SjY',1],[LEDGER,1],[owner,1,1],[ata(owner,LPM),1],['Cc1JbtD5RbEuS2Ymz15rTZ4qyNwmoxxDkqQS73VWPfkn',1],[ata(owner,BLOCK),1]],
-  cat(Buffer.from([1]),u64(lp))));
- send(tx,'ENTRY');
-};
+  cat(Buf.from([1]),u64(lp))));
+ await sendTx(tx,'ENTRY');
+});
 const farmWithdraw=amt=>ix(FARM,[[TOKEN,0],['Beu6tAnqwqk9rjoiWXDf2aKALD9hCDFLwJfqjWbvLtT1',1],['7t9nyxN21iX9LZHWo4qpe65dUPogwY3mk4E3VEit6yXg',0],['9sY6aWaCb4rVbrfDifGAwJKveF8vNnEkjwbMn6Sv9SjY',1],[LEDGER,1],[owner,1,1],[ata(owner,LPM),1],['Cc1JbtD5RbEuS2Ymz15rTZ4qyNwmoxxDkqQS73VWPfkn',1],[ata(owner,BLOCK),1]],
- cat(Buffer.from([2]),u64(amt)));
-$('harvest').onclick=()=>{const tx=new Transaction();tx.add(ataIx(BLOCK));tx.add(farmWithdraw(0));send(tx,'HARVEST')};
-$('sell').onclick=async()=>{
+ cat(Buf.from([2]),u64(amt)));
+$('harvest').onclick=()=>guarded('HARVEST',async()=>{
+ log('HARVEST: bangun tx…');
+ const tx=new Transaction();tx.add(ataIx(BLOCK));tx.add(farmWithdraw(0));
+ await sendTx(tx,'HARVEST');
+});
+$('sell').onclick=()=>guarded('JUAL BLOCK',async()=>{
+ log('JUAL BLOCK: cek saldo BLOCK…');
  await refresh(); const amt=state.blockWallet; if(!amt){log('BLOCK 0');return}
+ if(!state.A){log('JUAL STOP: data pool belum kebaca.');return}
  const {A,B}=state; const out=Math.floor(A*(amt*0.9975)/(B+amt*0.9975)*0.98);
+ log('JUAL BLOCK: bangun tx…');
  const tx=new Transaction(); tx.add(ataIx(WSOL)); tx.add(swapIx(BLOCK,WSOL,amt,out));
- tx.add(ix(TOKEN,[[ata(owner,WSOL),1],[owner,1],[owner,0,1]],Buffer.from([9])));
- send(tx,'JUAL BLOCK');
-};
-$('exit').onclick=async()=>{
+ tx.add(ix(TOKEN,[[ata(owner,WSOL),1],[owner,1],[owner,0,1]],Buf.from([9])));
+ await sendTx(tx,'JUAL BLOCK');
+});
+$('exit').onclick=()=>guarded('EXIT',async()=>{
+ log('EXIT: cek data pool + ledger…');
  await refresh();
- // unstake amount = ledger deposited: baca lpVault share dari akun ledger (offset dicari via saldo LP wallet sesudah unstake tidak bisa) -> pakai angka entry tersimpan di halaman: baca ledger raw
+ if(!state.A){log('EXIT STOP: data pool belum kebaca.');return}
  const info=await conn.getAccountInfo(LEDGER);
  if(!info){log('Ledger belum ada — belum entry?');return}
- // deposited u64: cari di layout v6 (state 1 + owner 32 + farm 32 + deposited 8) offset 65; fallback scan
- let dep=Number(info.data.readBigUInt64LE(80));
+ let dep=readU64LE(info.data,80);
  log('Ledger deposited (offset80): '+dep);
  if(!dep||dep>1e15){log('Angka deposited tidak masuk akal — STOP, jangan lanjut. Lapor ke Muse.');return}
  const {A,B,S}=state;
  const minA=Math.floor(dep/S*A*0.98),minB=Math.floor(dep/S*B*0.98);
+ log('EXIT: bangun tx…');
  const tx=new Transaction();
  tx.add(ataIx(WSOL));tx.add(ataIx(BLOCK));tx.add(ataIx(LPM));
  tx.add(farmWithdraw(dep));
  tx.add(ix(CPMM,[[owner,0,1],['GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL',0],[POOL,1],[ata(owner,LPM),1],[ata(owner,WSOL),1],[ata(owner,BLOCK),1],['DUNoY9xbfGMrQjGqAWRLsxrjD65okJLrefnUUn24iWga',1],['6p7ErKJ7UfaWe1FzEQxaFTxnqVDJTge7LXzyDi27ndM1',1],[TOKEN,0],[TOKEN22,0],[WSOL,0],[BLOCK,0],[LPM,1]],
   cat(hex('b712469c946da122'),u64(dep),u64(minA),u64(minB))));
- tx.add(ix(TOKEN,[[ata(owner,WSOL),1],[owner,1],[owner,0,1]],Buffer.from([9])));
- send(tx,'EXIT');
-};
-refresh(); setInterval(refresh,30000);
+ tx.add(ix(TOKEN,[[ata(owner,WSOL),1],[owner,1],[owner,0,1]],Buf.from([9])));
+ await sendTx(tx,'EXIT');
+});
+log('block.html v5 — kalau log ini tidak tampil, yang kebuka masih cache lama, pakai ?v=5');
+refresh(); setInterval(()=>{if(!busy)refresh()},30000);
 </script></body></html>
