@@ -32,7 +32,34 @@ button:disabled{background:#33404f;color:#8fa1b3} button.green{background:#1a9e5
 <div class="card"><div id="log"></div></div>
 <script>
 const {Connection,PublicKey,Transaction,TransactionInstruction,SystemProgram}=solanaWeb3;
-const conn=new Connection('https://api.mainnet-beta.solana.com','confirmed');
+// Multi-RPC fallback: api.mainnet-beta 403 dari browser (27 Des). Urutan terbukti jalan dgn Origin github.io:
+// pocket (semua metode + burst 6 paralel 200), publicnode, solana.dad (1 req/s), foundation terakhir.
+const RPCS=['https://solana.api.pocket.network','https://solana.publicnode.com','https://solana.dad','https://api.mainnet-beta.solana.com'];
+let rpcIdx=0;
+async function rpc(method,params){
+ let lastErr;
+ for(let i=0;i<RPCS.length;i++){
+  const url=RPCS[(rpcIdx+i)%RPCS.length];
+  try{
+   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+   if(!r.ok)throw new Error(url+' HTTP '+r.status);
+   const j=await r.json();
+   if(j.error)throw new Error(url+' '+JSON.stringify(j.error).slice(0,120));
+   rpcIdx=(rpcIdx+i)%RPCS.length;
+   return j.result;
+  }catch(e){lastErr=e}
+ }
+ throw lastErr;
+}
+const conn={
+ getTokenAccountBalance:pk=>rpc('getTokenAccountBalance',[pk.toBase58()]),
+ getTokenSupply:pk=>rpc('getTokenSupply',[pk.toBase58()]),
+ getBalance:async pk=>(await rpc('getBalance',[pk.toBase58()])).value,
+ getLatestBlockhash:async()=>(await rpc('getLatestBlockhash',[{commitment:'confirmed'}])).value,
+ getAccountInfo:async pk=>{const r=await rpc('getAccountInfo',[pk.toBase58(),{encoding:'base64',commitment:'confirmed'}]);if(!r.value)return null;return{...r.value,data:Buffer.from(r.value.data[0],'base64')}},
+ simulateTransaction:async tx=>rpc('simulateTransaction',[tx.serialize({requireAllSignatures:false,verifySignatures:false}).toString('base64'),{sigVerify:false,commitment:'confirmed'}]),
+ confirmTransaction:async id=>{for(let i=0;i<45;i++){const r=await rpc('getSignatureStatuses',[[id],{searchTransactionHistory:true}]);const s=r.value[0];if(s){if(s.err)throw new Error('tx err '+JSON.stringify(s.err));if(s.confirmationStatus==='confirmed'||s.confirmationStatus==='finalized')return s}await new Promise(r2=>setTimeout(r2,2000))}throw new Error('confirm timeout — cek solscan')},
+};
 const P=s=>new PublicKey(s);
 const D7='D7C75fGzeRpMkVD89DMKyFMq8CacV3SDWhQbKFMJMpCW';
 const TOKEN=P('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'),TOKEN22=P('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'),ATA=P('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
@@ -67,7 +94,7 @@ async function refresh(){
   $('pot').textContent=Number(rew.value.uiAmount).toLocaleString('id-ID',{maximumFractionDigits:0});
   $('share').textContent=(49.5/(49.5+rivalUsd)*100).toFixed(2)+'%';
   $('bal').textContent=(bal/1e9).toFixed(6);
-  $('upd').textContent='Update '+new Date().toLocaleTimeString('id-ID')+' · SOL $'+solUsd.toFixed(2)+' · LP $'+lpUsd.toFixed(4);
+  $('upd').textContent='Update '+new Date().toLocaleTimeString('id-ID')+' · SOL $'+solUsd.toFixed(2)+' · LP $'+lpUsd.toFixed(4)+' · RPC '+RPCS[rpcIdx].replace('https://','');
   if(owner){
    const lpB=await conn.getTokenAccountBalance(ata(owner,LPM)).catch(()=>null);
    const blB=await conn.getTokenAccountBalance(ata(owner,BLOCK)).catch(()=>null);
