@@ -81,7 +81,7 @@ const conn={
 const P=s=>new PublicKey(s);
 const D7='D7C75fGzeRpMkVD89DMKyFMq8CacV3SDWhQbKFMJMpCW';
 const TOKEN=P('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'),TOKEN22=P('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'),ATA=P('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
-const WSOL=P('So11111111111111111111111111111111111111112'),BLOCK=P('BLc1zrQ8dADCfiLk8LgafTqnDH55iixcFZXpWMDi3syF'),LPM=P('BJFH7YLHmMA39R1EKoJLorxBzAyMa4vGcKNU17Qssnxh');
+const WSOL=P('So11111111111111111111111111111111111111112'),BLOCK=P('BLc1zrQ8dADCfiLk8LgafTqnDH55iixcFZXpWMDi3syF'),LPM=P('BJFH7YLHmMA39R1EKoJLorxBzAyMa4vGcKNU17Qssnxh'),FINE=P('12HxmYWc4JRH7cThBgvapPZBbgzq5qJd8baASAwdpurp');
 const POOL='Ar1XdQT8Qn8H25BiCj5TXK4xzTCttVesKWiLJGc9T3E9',CPMM=P('CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C'),FARM=P('FarmqiPv5eAj3j1GMdMCMUGXqPUvmquZtMy86QH6rzhG');
 const LEDGER=P('8dj9hZ2S7eytemZVX8juxouaN9TihAWANL2dRsdaWtqB');
 const $=id=>document.getElementById(id);
@@ -208,11 +208,12 @@ $('exit').onclick=()=>guarded('EXIT',async()=>{
  const tx=new Transaction();
  tx.add(ataIx(WSOL));tx.add(ataIx(BLOCK));tx.add(ataIx(LPM));
  tx.add(farmWithdraw(dep));
- tx.add(ix(CPMM,[[owner,0,1],['GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL',0],[POOL,1],[ata(owner,LPM),1],[ata(owner,WSOL),1],[ata(owner,BLOCK),1],['DUNoY9xbfGMrQjGqAWRLsxrjD65okJLrefnUUn24iWga',1],['6p7ErKJ7UfaWe1FzEQxaFTxnqVDJTge7LXzyDi27ndM1',1],[TOKEN,0],[TOKEN22,0],[WSOL,0],[BLOCK,0],[LPM,1]],
+ // CPMM Withdraw wajib akun memo_program di akhir (tanpa ini Custom 3005 AccountNotEnoughKeys, terbukti 31 Des)
+ tx.add(ix(CPMM,[[owner,0,1],['GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL',0],[POOL,1],[ata(owner,LPM),1],[ata(owner,WSOL),1],[ata(owner,BLOCK),1],['DUNoY9xbfGMrQjGqAWRLsxrjD65okJLrefnUUn24iWga',1],['6p7ErKJ7UfaWe1FzEQxaFTxnqVDJTge7LXzyDi27ndM1',1],[TOKEN,0],[TOKEN22,0],[WSOL,0],[BLOCK,0],[LPM,1],['MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr',0]],
   cat(hex('b712469c946da122'),u64(dep),u64(minA),u64(minB))));
  tx.add(closeAta(LPM));
  await sendTx(tx,'EXIT');
 });
-log('modal2jt.html v1 — urutan 1 CONNECT, 2 EXIT BLOCK, 3 JUAL BLOCK, 4 JUAL FINE');
+log('modal2jt.html v2 — fix memo_program CPMM withdraw + FINE const. Urutan 1 CONNECT, 2 EXIT BLOCK, 3 JUAL BLOCK, 4 JUAL FINE');
 refresh(); setInterval(()=>{if(!busy)refresh()},30000);
 </script></body></html>
